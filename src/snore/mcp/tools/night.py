@@ -7,6 +7,7 @@ and thinning match the web Day page.
 from __future__ import annotations
 
 import asyncio
+import math
 
 from datetime import date
 from typing import TYPE_CHECKING, Any, get_args
@@ -59,6 +60,17 @@ async def load_night(
         raise ValidationError(f"Unknown channels: {', '.join(unknown)}")
     service = NightTimelineService(db_session, profile_id)
     timeline = await get_night_timeline(db_session, night_date, profile_id, device_id)
+    for bound in (offset_start, offset_end):
+        if bound is not None and (not math.isfinite(bound) or bound < 0):
+            raise ValidationError("offsets must be finite and ≥ 0")
+    if (
+        offset_start is not None
+        and offset_end is not None
+        and offset_end <= offset_start
+    ):
+        raise ValidationError("offset_start must be before offset_end")
+    if timeline.night_start is None:
+        return timeline, [], (0.0, 0.0)
     window = (
         offset_start if offset_start is not None else 0.0,
         offset_end if offset_end is not None else timeline.duration_seconds,

@@ -81,3 +81,58 @@ async def test_unknown_channel_and_bad_window_are_validation_errors(
 async def test_missing_night_is_validation_error(async_db_session, test_profile):
     with pytest.raises(ValidationError):
         await get_night_timeline(async_db_session, NIGHT, test_profile.id)
+
+
+async def test_render_night_tool_on_all_disabled_night_returns_empty_png(
+    async_db_session, async_test_profile, async_test_device
+):
+    from contextlib import asynccontextmanager
+    from unittest.mock import patch
+
+    import fastmcp
+
+    from snore.database.models import Day, Session
+    from snore.mcp.server import StaticRuntime, make_server
+
+    day = Day(
+        device_id=async_test_device.id,
+        date=NIGHT,
+        session_count=1,
+        total_therapy_hours=0,
+    )
+    async_db_session.add(day)
+    await async_db_session.flush()
+    async_db_session.add(
+        Session(
+            device_id=async_test_device.id,
+            day_id=day.id,
+            device_session_id="off",
+            start_time=START,
+            end_time=START + timedelta(hours=1),
+            duration_seconds=3600,
+            enabled=False,
+        )
+    )
+    await async_db_session.flush()
+
+    @asynccontextmanager
+    async def _scope():
+        yield async_db_session
+
+    @asynccontextmanager
+    async def _lifespan(*_a, **_k):
+        yield StaticRuntime(
+            base_scope_provider=_scope, profile_id=async_test_profile.id
+        )
+
+    with patch("snore.mcp.server._lifespan", _lifespan):
+        async with fastmcp.Client(make_server()) as client:
+            result = await client.call_tool("render_night", {"date": str(NIGHT)})
+            bad = await client.call_tool(
+                "render_night",
+                {"date": str(NIGHT), "offset_start": 5, "offset_end": 1},
+                raise_on_error=False,
+            )
+
+    assert result.content[0].type == "image"
+    assert bad.is_error
