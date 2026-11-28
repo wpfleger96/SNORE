@@ -452,6 +452,16 @@ describe('WaveformChart', () => {
         expect(opts.axes[1].incrs?.every(Number.isInteger)).toBe(true)
     })
 
+    it('test_categorical_extra_series_step_like_the_first', () => {
+        mount(WaveformChart, {
+            props: { ...LONG_PROPS, categorical: true, values: [1, 3], extraValues: [[1, 3]] },
+        })
+
+        const opts = mockState.lastOpts as unknown as { series: Array<{ paths?: unknown }> }
+        expect(opts.series[2]!.paths).toBeDefined()
+        expect(opts.series[2]!.paths).toBe(opts.series[1]!.paths)
+    })
+
     it('test_continuous_channel_has_no_step_path', () => {
         mount(WaveformChart, { props: LONG_PROPS })
 

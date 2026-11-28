@@ -264,6 +264,7 @@ function createChart(): void {
     isInitialRender = true
 
     const colors = chartColors()
+    const stepped = props.categorical ? { paths: uPlot.paths.stepped!({ align: 1 }) } : {}
     const width = containerRef.value.clientWidth || 800
     const height = 240
 
@@ -329,9 +330,7 @@ function createChart(): void {
                 label: props.label,
                 stroke: colors.series,
                 width: 1,
-                ...(props.categorical
-                    ? { paths: uPlot.paths.stepped!({ align: 1 }) }
-                    : { fill: colors.fill }),
+                ...(props.categorical ? stepped : { fill: colors.fill }),
                 // uPlot auto-shows point markers when visible samples are sparse, which
                 // makes the interim cache slice flash dots until the denser fetch lands.
                 points: { show: false },
@@ -340,6 +339,7 @@ function createChart(): void {
                 label: `${props.label} ${i + 2}`,
                 stroke: colors.extra[i % colors.extra.length],
                 width: 1,
+                ...stepped,
                 points: { show: false },
             })),
         ],
