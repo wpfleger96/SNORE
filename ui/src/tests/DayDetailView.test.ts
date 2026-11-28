@@ -5,6 +5,15 @@ import type { DayDetail } from '@/types'
 vi.mock('@/api/days', () => ({
     getDay: vi.fn(),
     getDayExperimental: vi.fn(),
+    getNightTimeline: vi.fn(() => Promise.resolve(null)),
+    getNightWaveform: vi.fn(),
+}))
+
+const routerReplace = vi.fn()
+const routeQuery: Record<string, string> = {}
+vi.mock('vue-router', () => ({
+    useRoute: () => ({ query: routeQuery }),
+    useRouter: () => ({ replace: routerReplace }),
 }))
 
 // Stub InfoHint so stat-card labels render as plain text (no Popover/teleport),
@@ -13,14 +22,30 @@ vi.mock('@/components/InfoHint.vue', () => ({
     default: { template: '<span class="info-hint-stub" />' },
 }))
 
-vi.mock('@lucide/vue', () => ({
+vi.mock('@lucide/vue', async () => ({
+    ...(await vi.importActual<object>('@lucide/vue')),
     AlertTriangle: { template: '<svg class="alert-stub" />' },
     Loader2: { template: '<svg class="loader-stub" />' },
     ArrowLeft: { template: '<svg class="arrow-stub" />' },
     FlaskConical: { template: '<svg class="flask-stub" />' },
 }))
 
-import { getDay, getDayExperimental } from '@/api/days'
+// Records the props the Day page hands the charts, without mounting uPlot.
+vi.mock('@/components/NightChartsView.vue', async () => {
+    const { defineComponent, h } = await vi.importActual<typeof import('vue')>('vue')
+    return {
+        default: defineComponent({
+            name: 'NightChartsView',
+            props: ['timeline', 'deviceId', 'cacheRegistry'],
+            setup: (props) => () =>
+                h('div', { class: 'night-charts-stub' }, `device ${props.deviceId}`),
+        }),
+    }
+})
+
+import { getDay, getDayExperimental, getNightTimeline } from '@/api/days'
+import type { NightTimeline } from '@/types'
+import type { WaveformCacheRegistry } from '@/utils/waveformCache'
 import DayDetailView from '@/views/DayDetailView.vue'
 
 // Only the fields DayDetailView reads are populated.
@@ -189,7 +214,7 @@ describe('DayDetailView date changes', () => {
         await wrapper.setProps({ dayDate: NEXT_DATE })
         await flushPromises()
 
-        expect(getDay).toHaveBeenLastCalledWith(NEXT_DATE)
+        expect(getDay).toHaveBeenLastCalledWith(NEXT_DATE, undefined, expect.any(AbortSignal))
         expect(findCard(wrapper, 'Total Hours')?.text()).toContain('3.0')
     })
 
@@ -320,5 +345,143 @@ describe('DayDetailView leak redline', () => {
         expect(findCard(wrapper, 'Time Over Redline')).toBeUndefined()
         expect(findCard(wrapper, 'Large Leak')).toBeUndefined()
         expect(wrapper.text()).not.toContain('Large Leak Spans')
+    })
+})
+
+function makeTimeline(overrides: Partial<NightTimeline> = {}): NightTimeline {
+    return {
+        date: '2026-05-03',
+        device_id: 1,
+        other_device_ids: [],
+        night_start: '2026-05-03T22:00:00',
+        duration_seconds: 28000,
+        sessions: [],
+        excluded_session_count: 0,
+        overlaps: [],
+        mask_on_spans: null,
+        lanes: [],
+        completeness: { derived_large_leak_truncated: false },
+        channels: ['flow'],
+        ...overrides,
+    }
+}
+
+describe('DayDetailView night charts', () => {
+    beforeEach(() => {
+        vi.clearAllMocks()
+        delete routeQuery.device
+    })
+
+    it('test_section_renders_with_an_enabled_session', async () => {
+        vi.mocked(getNightTimeline).mockResolvedValue(makeTimeline())
+        const wrapper = await mountDay(makeDay())
+
+        expect(wrapper.text()).toContain('Night charts')
+        expect(wrapper.find('.night-charts-stub').text()).toBe('device 1')
+    })
+
+    it('test_section_absent_without_an_enabled_session', async () => {
+        vi.mocked(getNightTimeline).mockResolvedValue(makeTimeline({ night_start: null }))
+        const wrapper = await mountDay(makeDay())
+
+        expect(wrapper.text()).not.toContain('Night charts')
+    })
+
+    it('test_excluded_sessions_are_noted', async () => {
+        vi.mocked(getNightTimeline).mockResolvedValue(makeTimeline({ excluded_session_count: 2 }))
+        const wrapper = await mountDay(makeDay())
+
+        expect(wrapper.text()).toContain('2 disabled sessions not shown')
+    })
+
+    it('test_timeline_failure_leaves_the_day_page_intact', async () => {
+        vi.mocked(getNightTimeline).mockRejectedValue(new Error('boom'))
+        const wrapper = await mountDay(makeDay({ total_therapy_hours: 7 }))
+
+        expect(wrapper.find('.error-state').exists()).toBe(false)
+        expect(findCard(wrapper, 'Total Hours')?.text()).toContain('7.0')
+    })
+
+    it('test_no_switcher_for_a_single_device', async () => {
+        vi.mocked(getNightTimeline).mockResolvedValue(makeTimeline())
+        const wrapper = await mountDay(makeDay())
+
+        expect(wrapper.find('[aria-label="Device"]').exists()).toBe(false)
+    })
+
+    async function mountTwoDevices() {
+        vi.mocked(getDay).mockResolvedValueOnce(makeDay({ total_therapy_hours: 7 }))
+        vi.mocked(getNightTimeline).mockResolvedValueOnce(makeTimeline({ other_device_ids: [2] }))
+        const wrapper = mountView()
+        await flushPromises()
+        return wrapper
+    }
+
+    function pickDevice(wrapper: VueWrapper, id: number): void {
+        wrapper.findComponent({ name: 'SelectRoot' }).vm.$emit('update:modelValue', String(id))
+    }
+
+    it('test_switching_device_reloads_day_timeline_and_charts_for_that_device', async () => {
+        const wrapper = await mountTwoDevices()
+        const registry = wrapper
+            .findComponent({ name: 'NightChartsView' })
+            .props('cacheRegistry') as WaveformCacheRegistry
+        registry
+            .getCache('flow')
+            .store(
+                { startSec: 0, endSec: 28000, maxPoints: 2000 },
+                { timestamps: [0, 1], values: [1, 2], unit: 'L/min', resolution: 'native' },
+                28000,
+            )
+        vi.mocked(getDay).mockResolvedValueOnce(makeDay({ total_therapy_hours: 3 }))
+        vi.mocked(getNightTimeline).mockResolvedValueOnce(
+            makeTimeline({ device_id: 2, other_device_ids: [1] }),
+        )
+
+        pickDevice(wrapper, 2)
+        await flushPromises()
+
+        expect(getDay).toHaveBeenLastCalledWith('2026-05-03', 2, expect.any(AbortSignal))
+        expect(getNightTimeline).toHaveBeenLastCalledWith('2026-05-03', 2, expect.any(AbortSignal))
+        expect(findCard(wrapper, 'Total Hours')?.text()).toContain('3.0')
+        expect(wrapper.find('.night-charts-stub').text()).toBe('device 2')
+        // The old device's chunks are gone, so no chart can show device 1's samples.
+        expect(registry.getCache('flow').resolve(0, 28000, 28000).slice).toBeNull()
+        expect(routerReplace).toHaveBeenCalledWith({ query: { device: '2' } })
+    })
+
+    it('test_late_response_for_a_superseded_device_is_ignored', async () => {
+        const wrapper = await mountTwoDevices()
+        let resolveLate: (d: DayDetail) => void = () => {}
+        let lateSignal: AbortSignal | undefined
+        vi.mocked(getDay)
+            .mockImplementationOnce((_d, _id, signal) => {
+                lateSignal = signal
+                return new Promise((r) => (resolveLate = r))
+            })
+            .mockResolvedValueOnce(makeDay({ total_therapy_hours: 7 }))
+        vi.mocked(getNightTimeline)
+            .mockResolvedValueOnce(makeTimeline({ device_id: 2, other_device_ids: [1] }))
+            .mockResolvedValueOnce(makeTimeline({ other_device_ids: [2] }))
+
+        // Device 2's load is still in flight when the user switches back to device 1.
+        pickDevice(wrapper, 2)
+        pickDevice(wrapper, 1)
+        await flushPromises()
+        resolveLate(makeDay({ total_therapy_hours: 3 }))
+        await flushPromises()
+
+        expect(lateSignal?.aborted).toBe(true)
+        expect(findCard(wrapper, 'Total Hours')?.text()).toContain('7.0')
+        expect(wrapper.find('.night-charts-stub').text()).toBe('device 1')
+    })
+
+    it('test_device_query_restores_the_choice', async () => {
+        routeQuery.device = '2'
+        vi.mocked(getNightTimeline).mockResolvedValue(makeTimeline({ device_id: 2 }))
+        await mountDay(makeDay())
+
+        expect(getDay).toHaveBeenCalledWith('2026-05-03', 2, expect.any(AbortSignal))
+        expect(getNightTimeline).toHaveBeenCalledWith('2026-05-03', 2, expect.any(AbortSignal))
     })
 })

@@ -4,7 +4,8 @@ import { flushPromises } from '@vue/test-utils'
 vi.mock('@/api/waveforms')
 
 import { getWaveformData } from '@/api/waveforms'
-import { WaveformWindowCache } from '@/utils/waveformCache'
+import { WaveformWindowCache, type WaveformSlice } from '@/utils/waveformCache'
+import { sessionFetcher } from '@/utils/waveformSources'
 import { prefetchAdjacentWindows } from '@/utils/waveformPrefetch'
 import { SERVER_MAX_POINTS } from '@/constants/waveform'
 import type { WaveformDataResponse } from '@/types'
@@ -27,9 +28,13 @@ function makeResponse(overrides: Partial<WaveformDataResponse> = {}): WaveformDa
     }
 }
 
-// Evenly spaced points across [start, end]; returned == points so store() can decide exactness
-// against the requested max_points.
-function makeWindow(start: number, end: number, points: number): WaveformDataResponse {
+// Evenly spaced points across [start, end], at the resolution `thinning` reports.
+function makeWindow(
+    start: number,
+    end: number,
+    points: number,
+    thinning: WaveformDataResponse['thinning'] = 'none',
+): WaveformDataResponse {
     const timestamps = Array.from(
         { length: points },
         (_, i) => start + (i * (end - start)) / (points - 1),
@@ -39,14 +44,25 @@ function makeWindow(start: number, end: number, points: number): WaveformDataRes
         values: timestamps.map(() => 1),
         returned_samples: points,
         total_samples: points,
+        thinning,
     })
+}
+
+/** A response as the cache stores it, for seeding a cache directly. */
+function asSlice(r: WaveformDataResponse): WaveformSlice {
+    return {
+        timestamps: r.timestamps,
+        values: r.values,
+        unit: r.unit,
+        resolution: r.thinning === 'lttb' ? 'lossy' : 'native',
+    }
 }
 
 // Store a full-night overview directly (bypassing the composable) to seed a cache under test.
 function seedOverview(cache: WaveformWindowCache, points: number): void {
     cache.store(
         { startSec: 0, endSec: DURATION, maxPoints: 2000 },
-        makeWindow(0, DURATION, points),
+        asSlice(makeWindow(0, DURATION, points, 'lttb')),
         DURATION,
     )
 }
@@ -54,8 +70,7 @@ function seedOverview(cache: WaveformWindowCache, points: number): void {
 function optsFor(cache: WaveformWindowCache, startSec: number, endSec: number) {
     return {
         cache,
-        sessionId: 1,
-        waveformType: 'flow',
+        fetch: sessionFetcher(1, 'flow', DURATION),
         startSec,
         endSec,
         durationSec: DURATION,
@@ -71,7 +86,11 @@ describe('prefetchAdjacentWindows', () => {
     it('test_covered_dense_neighbors_trigger_no_fetch', async () => {
         const cache = new WaveformWindowCache()
         // Exact overview (returned 3 < 2000): every sub-window resolves as a hit.
-        cache.store({ startSec: 0, endSec: DURATION, maxPoints: 2000 }, makeResponse(), DURATION)
+        cache.store(
+            { startSec: 0, endSec: DURATION, maxPoints: 2000 },
+            asSlice(makeResponse()),
+            DURATION,
+        )
 
         prefetchAdjacentWindows(optsFor(cache, 40, 60))
         await flushPromises()
@@ -108,7 +127,7 @@ describe('prefetchAdjacentWindows', () => {
         // 1/10-width headroom probe is too sparse and misses.
         cache.store(
             { startSec: 0, endSec: DURATION, maxPoints: 6000 },
-            makeWindow(0, DURATION, 6000),
+            asSlice(makeWindow(0, DURATION, 6000, 'lttb')),
             DURATION,
         )
         // The headroom fetch of the current window returns exact, covering every deeper drag.
@@ -134,7 +153,7 @@ describe('prefetchAdjacentWindows', () => {
         // An exact chunk covering just the headroom probe [47.5, 52.5] — but neither zoom neighbor.
         cache.store(
             { startSec: 47, endSec: 53, maxPoints: 2000 },
-            makeWindow(47, 53, 100),
+            asSlice(makeWindow(47, 53, 100)),
             DURATION,
         )
         mockGetWaveformData.mockImplementation((_id, _type, params) => {
@@ -162,7 +181,7 @@ describe('prefetchAdjacentWindows', () => {
         const cache = new WaveformWindowCache()
         cache.store(
             { startSec: 0, endSec: DURATION, maxPoints: 6000 },
-            makeWindow(0, DURATION, 6000),
+            asSlice(makeWindow(0, DURATION, 6000, 'lttb')),
             DURATION,
         )
         mockGetWaveformData.mockResolvedValue(makeWindow(0, DURATION, 5000))

@@ -6,7 +6,12 @@ vi.mock('@/api/waveforms')
 
 import { getWaveformData } from '@/api/waveforms'
 import { useWaveformWindow } from '@/composables/useWaveformWindow'
-import { createWaveformCacheRegistry } from '@/utils/waveformCache'
+import { createWaveformCacheRegistry, type WaveformSlice } from '@/utils/waveformCache'
+import { sessionFetcher } from '@/utils/waveformSources'
+
+function asSlice(r: WaveformDataResponse, resolution: WaveformSlice['resolution']): WaveformSlice {
+    return { timestamps: r.timestamps, values: r.values, unit: r.unit, resolution }
+}
 import { ZOOM_FETCH_DEBOUNCE_MS } from '@/constants/waveform'
 import type { WaveformDataResponse } from '@/types'
 
@@ -26,8 +31,8 @@ function makeResponse(overrides: Partial<WaveformDataResponse> = {}): WaveformDa
     }
 }
 
-// A dense full-night response that reports returned == requested, so store() marks it inexact
-// (returned < maxPoints is false) — a sub-window slice is then sparse and forces a refetch.
+// A dense full-night LTTB response, so the cache marks it lossy — a sub-window slice is then
+// sparse and forces a refetch.
 function makeDenseOverview(points = 2000, duration = 100): WaveformDataResponse {
     const timestamps = Array.from({ length: points }, (_, i) => (i * duration) / (points - 1))
     return makeResponse({
@@ -35,6 +40,7 @@ function makeDenseOverview(points = 2000, duration = 100): WaveformDataResponse 
         values: timestamps.map(() => 1),
         returned_samples: points,
         total_samples: points,
+        thinning: 'lttb',
     })
 }
 
@@ -58,7 +64,12 @@ function makeComposable({ type = 'flow', duration = 100 } = {}) {
     const waveformType = ref(type)
     const durationSec = ref(duration)
     const registry = createWaveformCacheRegistry()
-    const composable = useWaveformWindow(sessionId, waveformType, registry, durationSec)
+    const composable = useWaveformWindow(
+        (type) => sessionFetcher(sessionId.value, type, durationSec.value),
+        waveformType,
+        registry,
+        durationSec,
+    )
     return { composable, sessionId, waveformType, durationSec, registry }
 }
 
@@ -129,7 +140,11 @@ describe('useWaveformWindow', () => {
         // enough to make the sub-window a hit — an artifact of the tiny duration, not production.)
         registry
             .getCache('flow')
-            .store({ startSec: 0, endSec: 100, maxPoints: 2000 }, makeDenseOverview(), 100)
+            .store(
+                { startSec: 0, endSec: 100, maxPoints: 2000 },
+                asSlice(makeDenseOverview(), 'lossy'),
+                100,
+            )
 
         // Covered by the inexact overview but too sparse: render the slice now and fetch a denser
         // window immediately (no debounce) — the fetch fires synchronously within loadWindow.
@@ -347,7 +362,11 @@ describe('useWaveformWindow', () => {
         // the 1000-point floor, ≤10 s does not).
         registry
             .getCache('flow')
-            .store({ startSec: 40, endSec: 60, maxPoints: 1200 }, makeWindow(40, 60, 1200), 100)
+            .store(
+                { startSec: 40, endSec: 60, maxPoints: 1200 },
+                asSlice(makeWindow(40, 60, 1200), 'lossy'),
+                100,
+            )
 
         // Hit path kicks a prefetch whose sparse-neighbor fetches are now in flight.
         composable.loadWindow(40, 60)

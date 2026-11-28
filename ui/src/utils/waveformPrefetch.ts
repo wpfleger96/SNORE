@@ -12,9 +12,8 @@
  *
  * Fire-and-forget: every error (abort included) is swallowed and no component state is ever touched.
  */
-import { getWaveformData } from '@/api/waveforms'
 import { MIN_ZOOM_WINDOW_SEC, SERVER_MAX_POINTS } from '@/constants/waveform'
-import { buildWaveformParams, type FetchWindow, type WaveformWindowCache } from './waveformCache'
+import type { FetchWindow, WaveformFetcher, WaveformWindowCache } from './waveformCache'
 import { clampZoomWindow, zoomInWindow, zoomOutWindow, type ZoomWindow } from './zoomMath'
 
 // Tolerance for comparing second-resolution window bounds (fractional sample rates).
@@ -22,9 +21,8 @@ const EPS = 1e-6
 
 export interface PrefetchOptions {
     cache: WaveformWindowCache
-    sessionId: number
-    waveformType: string
-    startSec: number // the window the user is NOW looking at (session-relative)
+    fetch: WaveformFetcher
+    startSec: number // the window the user is NOW looking at (seconds from the chart origin)
     endSec: number
     durationSec: number
     signal: AbortSignal
@@ -52,13 +50,7 @@ async function warm(win: ZoomWindow, opts: PrefetchOptions): Promise<void> {
 
     const fetchWindow = r.fetchWindow
     try {
-        const response = await getWaveformData(
-            opts.sessionId,
-            opts.waveformType,
-            buildWaveformParams(fetchWindow, opts.durationSec),
-            opts.signal,
-        )
-        opts.cache.store(fetchWindow, response, opts.durationSec)
+        opts.cache.store(fetchWindow, await opts.fetch(fetchWindow, opts.signal), opts.durationSec)
     } catch {
         // Swallow all errors (abort included): prefetch must never surface state or store bad data.
     }
@@ -83,13 +75,7 @@ async function warmHeadroom(opts: PrefetchOptions): Promise<void> {
         maxPoints: SERVER_MAX_POINTS,
     }
     try {
-        const response = await getWaveformData(
-            opts.sessionId,
-            opts.waveformType,
-            buildWaveformParams(fetchWindow, opts.durationSec),
-            opts.signal,
-        )
-        opts.cache.store(fetchWindow, response, opts.durationSec)
+        opts.cache.store(fetchWindow, await opts.fetch(fetchWindow, opts.signal), opts.durationSec)
     } catch {
         // Swallow all errors (abort included): prefetch must never surface state or store bad data.
     }

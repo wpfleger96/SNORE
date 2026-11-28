@@ -178,6 +178,22 @@ export const GLOSSARY: Record<string, GlossaryEntry> = {
         label: 'FL — Flow Limitation',
         short: 'Inspiratory airflow shape flattened by partial airway narrowing without reaching apnea/hypopnea thresholds.',
     },
+    event_type_pb: {
+        label: 'PB — Periodic Breathing',
+        short: 'A stretch the device marked as cyclic waxing and waning of breathing.',
+    },
+    event_type_ll: {
+        label: 'LL — Large Leak',
+        short: 'A stretch the device marked as leaking too much to score events reliably.',
+    },
+    event_type_vs: {
+        label: 'VS — Vibratory Snore',
+        short: 'A snore the device detected from vibration in the flow signal.',
+    },
+    event_type_uc: {
+        label: 'UC — Unclassified',
+        short: 'An event the device recorded without classifying it.',
+    },
     pressure: {
         label: 'Pressure',
         short: 'Therapy air pressure delivered by the device, in cmH₂O.',

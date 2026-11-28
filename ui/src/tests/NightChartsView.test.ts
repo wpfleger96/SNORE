@@ -1,0 +1,212 @@
+import { describe, expect, it, vi, beforeEach } from 'vitest'
+import { defineComponent, h } from 'vue'
+import { flushPromises, mount } from '@vue/test-utils'
+import type { NightChannel, NightTimeline } from '@/types'
+
+vi.mock('@/api/days')
+
+// Chart stand-ins that record their props and expose the methods the view calls.
+const setScaleCalls: Array<[string, number, number]> = []
+vi.mock('@/components/WaveformChart.vue', () => ({
+    default: defineComponent({
+        name: 'WaveformChart',
+        props: [
+            'timestamps',
+            'values',
+            'extraValues',
+            'unit',
+            'label',
+            'waveformType',
+            'resolution',
+        ],
+        emits: ['zoom'],
+        setup(props, { expose }) {
+            expose({
+                setScaleX: (a: number, b: number) => setScaleCalls.push([props.waveformType, a, b]),
+                resetZoom: () => {},
+            })
+            return () => h('div', { class: 'chart-stub', 'data-type': props.waveformType })
+        },
+    }),
+}))
+vi.mock('@/components/EventLanesChart.vue', () => ({
+    default: defineComponent({
+        name: 'EventLanesChart',
+        props: ['lanes'],
+        emits: ['zoom'],
+        setup(_p, { expose }) {
+            expose({ setScaleX: () => {}, resetZoom: () => {} })
+            return () => h('div', { class: 'lanes-stub' })
+        },
+    }),
+}))
+
+// Controllable IntersectionObserver: tests decide which charts scroll into view.
+let observed: Array<{ el: Element; cb: IntersectionObserverCallback }> = []
+function reveal(index: number): void {
+    const o = observed[index]!
+    o.cb(
+        [{ isIntersecting: true, target: o.el } as IntersectionObserverEntry],
+        {} as IntersectionObserver,
+    )
+}
+
+beforeEach(() => {
+    vi.resetAllMocks()
+    observed = []
+    setScaleCalls.length = 0
+    ;(globalThis as unknown as Record<string, unknown>).IntersectionObserver = vi.fn(function (
+        this: Record<string, unknown>,
+        cb: IntersectionObserverCallback,
+    ) {
+        this.observe = (el: Element) => observed.push({ el, cb })
+        this.disconnect = vi.fn()
+    })
+})
+
+import { getNightWaveform } from '@/api/days'
+import NightChartsView from '@/components/NightChartsView.vue'
+import { createWaveformCacheRegistry } from '@/utils/waveformCache'
+
+function timeline(overrides: Partial<NightTimeline> = {}): NightTimeline {
+    return {
+        date: '2026-05-17',
+        device_id: 3,
+        other_device_ids: [],
+        night_start: '2026-05-17T22:00:00',
+        duration_seconds: 30000,
+        sessions: [],
+        excluded_session_count: 0,
+        overlaps: [],
+        mask_on_spans: null,
+        lanes: [],
+        completeness: { derived_large_leak_truncated: false },
+        channels: ['flow', 'leak', 'trigger_cycle'],
+        ...overrides,
+    }
+}
+
+function channel(
+    segments: NightChannel['segments'],
+    thinning: NightChannel['thinning'] = 'none',
+): NightChannel {
+    return {
+        device_id: 3,
+        unit: 'L/min',
+        sample_rate: 25,
+        categorical: false,
+        segments,
+        total_samples: 3,
+        returned_samples: 3,
+        thinning,
+        too_dense: false,
+    }
+}
+
+function mountView(t = timeline()) {
+    return mount(NightChartsView, {
+        props: { timeline: t, deviceId: 3, cacheRegistry: createWaveformCacheRegistry() },
+    })
+}
+
+describe('NightChartsView', () => {
+    it('test_one_chart_per_channel_and_no_fetch_until_visible', async () => {
+        vi.mocked(getNightWaveform).mockResolvedValue(
+            channel([{ session_id: 1, timestamps: [0, 1, 2], values: [1, 2, 3] }]),
+        )
+        const wrapper = mountView()
+        await flushPromises()
+
+        expect(observed).toHaveLength(3)
+        expect(getNightWaveform).not.toHaveBeenCalled()
+
+        reveal(0)
+        await flushPromises()
+
+        expect(getNightWaveform).toHaveBeenCalledTimes(1)
+        expect(vi.mocked(getNightWaveform).mock.calls[0]!.slice(0, 3)).toEqual([
+            '2026-05-17',
+            'flow',
+            { device_id: 3, max_points: 2000 },
+        ])
+        expect(wrapper.findAll('.chart-stub')).toHaveLength(1)
+    })
+
+    it('test_zoom_refetches_visible_charts_and_late_chart_joins_current_window', async () => {
+        vi.mocked(getNightWaveform).mockResolvedValue(
+            // LTTB-thinned, so a 60 s zoom is too sparse to serve from the overview.
+            channel([{ session_id: 1, timestamps: [0, 15000, 30000], values: [1, 2, 3] }], 'lttb'),
+        )
+        const wrapper = mountView()
+        reveal(0)
+        await flushPromises()
+
+        wrapper.findComponent({ name: 'WaveformChart' }).vm.$emit('zoom', 1000, 1060)
+        await flushPromises()
+
+        const flowCalls = vi.mocked(getNightWaveform).mock.calls.filter((c) => c[1] === 'flow')
+        expect(flowCalls.at(-1)![2]).toMatchObject({
+            device_id: 3,
+            start_seconds: expect.any(Number),
+        })
+
+        // The leak chart scrolls in after the zoom: it asks for the zoomed window, not the night.
+        reveal(1)
+        await flushPromises()
+        const leak = vi.mocked(getNightWaveform).mock.calls.find((c) => c[1] === 'leak')!
+        expect(leak[2].start_seconds).toBeLessThanOrEqual(1000)
+        expect(leak[2].end_seconds).toBeGreaterThanOrEqual(1060)
+        expect(leak[2].end_seconds! - leak[2].start_seconds!).toBeLessThan(1000)
+        expect(setScaleCalls).toContainEqual(['leak', 1000, 1060])
+    })
+
+    it('test_every_request_carries_the_pinned_device', async () => {
+        vi.mocked(getNightWaveform).mockResolvedValue(channel([]))
+        mountView()
+        reveal(0)
+        reveal(1)
+        reveal(2)
+        await flushPromises()
+
+        for (const call of vi.mocked(getNightWaveform).mock.calls) {
+            expect(call[2].device_id).toBe(3)
+        }
+    })
+
+    it('test_hidden_chart_can_be_shown_again', async () => {
+        const wrapper = mountView()
+        await flushPromises()
+
+        const removeButtons = wrapper.findAll('button[aria-label^="Hide"]')
+        await removeButtons[0]!.trigger('click')
+
+        expect(wrapper.findAll('button[aria-label^="Hide"]')).toHaveLength(2)
+        expect(wrapper.text()).toContain('Show chart')
+    })
+
+    it('test_three_overlapping_sessions_give_three_series_with_alignment_holes', async () => {
+        vi.mocked(getNightWaveform).mockResolvedValue(
+            channel([
+                { session_id: 1, timestamps: [0, 2, 4], values: [1, null, 3] },
+                { session_id: 2, timestamps: [1, 3], values: [5, 6] },
+                { session_id: 3, timestamps: [2, 5], values: [7, 8] },
+            ]),
+        )
+        const wrapper = mountView(
+            timeline({
+                overlaps: [{ session_ids: [1, 2, 3], offset_seconds: 1, duration_seconds: 3 }],
+            }),
+        )
+        reveal(0)
+        await flushPromises()
+
+        const chart = wrapper.findComponent({ name: 'WaveformChart' })
+        expect(chart.props('timestamps')).toEqual([0, 1, 2, 3, 4, 5])
+        // Session 1's own gap stays null (breaks the line); holes elsewhere are only alignment.
+        expect(chart.props('values')).toEqual([1, null, null, null, 3, null])
+        const extra = chart.props('extraValues') as unknown[][]
+        expect(extra).toHaveLength(2)
+        expect(extra[0]).toEqual([undefined, 5, undefined, 6, undefined, undefined])
+        expect(extra[1]).toEqual([undefined, undefined, 7, undefined, undefined, 8])
+    })
+})

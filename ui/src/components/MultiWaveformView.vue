@@ -90,9 +90,8 @@ import {
 import { Button } from '@/components/ui/button'
 import WaveformChart from './WaveformChart.vue'
 import InfoHint from '@/components/InfoHint.vue'
-import { getWaveformData } from '@/api/waveforms'
 import { prefetchAdjacentWindows } from '@/utils/waveformPrefetch'
-import { buildWaveformParams } from '@/utils/waveformCache'
+import { sessionFetcher } from '@/utils/waveformSources'
 import { WAVEFORM_LABELS, WAVEFORM_GLOSSARY_MAP } from '@/types'
 import type { ChartBand, EventItem, WaveformType } from '@/types'
 import type { WaveformCacheRegistry, WaveformSlice } from '@/utils/waveformCache'
@@ -144,8 +143,7 @@ function kickChartPrefetch(chart: ChartState, startSec: number, endSec: number):
     chartPrefetch.set(chart.id, controller)
     prefetchAdjacentWindows({
         cache: props.cacheRegistry.getCache(chart.type),
-        sessionId: props.sessionId,
-        waveformType: chart.type,
+        fetch: sessionFetcher(props.sessionId, chart.type, props.durationSec),
         startSec,
         endSec,
         durationSec: props.durationSec,
@@ -178,12 +176,11 @@ async function loadChart(chart: ChartState, startSec?: number, endSec?: number):
 
     chart.loading = true
     try {
-        const response = await getWaveformData(
+        const response = await sessionFetcher(
             props.sessionId,
             chart.type,
-            buildWaveformParams(fetchWindow, props.durationSec),
-            thisController.signal,
-        )
+            props.durationSec,
+        )(fetchWindow, thisController.signal)
         // Superseded (or unmounted) → never store: a stale response must not land a chunk into a
         // cache the parent may have cleared on session change (matches useWaveformWindow.runFetch).
         if (chartAborts.get(chart.id) === thisController) {
@@ -203,7 +200,6 @@ async function loadChart(chart: ChartState, startSec?: number, endSec?: number):
 }
 
 function addChart(type: string): void {
-    if (charts.value.length >= 4) return
     charts.value.push({ id: nextId++, type, data: null, loading: false, error: null })
     void loadChart(charts.value[charts.value.length - 1]!)
 }

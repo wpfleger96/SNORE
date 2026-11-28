@@ -100,13 +100,22 @@
                 v-model="selectedType"
                 :available-types="session.waveform_types"
                 v-model:multi-waveform="multiMode"
-                :chart-count="multiViewRef?.chartCount ?? 1"
                 :can-zoom-in="canZoomIn"
                 :can-zoom-out="canZoomOut"
                 @reset-zoom="handleResetZoom"
                 @zoom-in="handleZoomIn"
                 @zoom-out="handleZoomOut"
                 @add-chart="handleAddChart"
+            />
+
+            <EventLanesChart
+                v-if="lanes.length"
+                ref="lanesRef"
+                class="mb-2"
+                :lanes="lanes"
+                :start-epoch="startEpoch"
+                :duration-sec="fullDuration"
+                @zoom="applyZoom"
             />
 
             <template v-if="!multiMode">
@@ -1080,6 +1089,8 @@ import {
 import WaveformChart from '@/components/WaveformChart.vue'
 import WaveformToolbar from '@/components/WaveformToolbar.vue'
 import MultiWaveformView from '@/components/MultiWaveformView.vue'
+import EventLanesChart from '@/components/EventLanesChart.vue'
+import { sessionLanes } from '@/constants/eventLanes'
 import StatCard from '@/components/StatCard.vue'
 import DeviceChannelStatsTable from '@/components/DeviceChannelStatsTable.vue'
 import MaskOnSpansTable from '@/components/MaskOnSpansTable.vue'
@@ -1091,6 +1102,7 @@ import { getDay } from '@/api/days'
 import { getHealthNight } from '@/api/health'
 import { useWaveformWindow } from '@/composables/useWaveformWindow'
 import { createWaveformCacheRegistry } from '@/utils/waveformCache'
+import { sessionFetcher } from '@/utils/waveformSources'
 import { zoomInWindow, zoomOutWindow } from '@/utils/zoomMath'
 import { MIN_ZOOM_WINDOW_SEC } from '@/constants/waveform'
 import {
@@ -1249,9 +1261,16 @@ const {
     error: waveformError,
     loadWindow,
     reset: resetWaveformData,
-} = useWaveformWindow(sessionIdRef, selectedType, cacheRegistry, fullDuration)
+} = useWaveformWindow(
+    (type) => sessionFetcher(sessionIdRef.value, type, fullDuration.value),
+    selectedType,
+    cacheRegistry,
+    fullDuration,
+)
 
 const singleChartRef = ref<InstanceType<typeof WaveformChart>>()
+const lanesRef = ref<InstanceType<typeof EventLanesChart>>()
+const lanes = computed(() => sessionLanes(props.sessionId, events.value))
 const multiViewRef = ref<InstanceType<typeof MultiWaveformView>>()
 
 const rawT = route.query.t ? Number(route.query.t) : null
@@ -1275,6 +1294,11 @@ if (jumpToTime != null) {
         }
     })
 }
+
+// The event lanes follow every zoom path (gesture, buttons, reset, ?t= jump).
+watch(currentZoomRange, (range) =>
+    lanesRef.value?.setScaleX(range?.start ?? 0, range?.end ?? fullDuration.value),
+)
 
 function handleZoom(startSec: number, endSec: number): void {
     currentZoomRange.value = { start: startSec, end: endSec }

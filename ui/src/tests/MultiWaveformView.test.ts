@@ -155,7 +155,9 @@ describe('MultiWaveformView', () => {
     it('test_zoomTo_keeps_chart_mounted_with_refetching_true_then_false_after_resolve', async () => {
         // Arrange: initial full-night load is inexact (returned == max_points), so a zoom into a
         // sparse sub-window misses the cache and triggers a refetch.
-        mockGetWaveformData.mockResolvedValueOnce(makeResponse({ returned_samples: 2000 }))
+        mockGetWaveformData.mockResolvedValueOnce(
+            makeResponse({ returned_samples: 2000, thinning: 'lttb' }),
+        )
 
         const wrapper = mount(MultiWaveformView, { props: makeProps() })
         await flushPromises()
@@ -193,7 +195,7 @@ describe('MultiWaveformView', () => {
         mockGetWaveformData.mockImplementation((_s, _t, params) =>
             params?.start_seconds !== undefined
                 ? Promise.reject(new Error('timeout'))
-                : Promise.resolve(makeResponse({ returned_samples: 10000 })),
+                : Promise.resolve(makeResponse({ returned_samples: 10000, thinning: 'lttb' })),
         )
 
         const wrapper = mount(MultiWaveformView, { props: makeProps() })
@@ -249,7 +251,7 @@ describe('MultiWaveformView', () => {
         mockGetWaveformData.mockImplementation((_s, _t, params) =>
             params?.start_seconds !== undefined
                 ? Promise.resolve(makeResponse())
-                : Promise.resolve(makeResponse({ returned_samples: 10000 })),
+                : Promise.resolve(makeResponse({ returned_samples: 10000, thinning: 'lttb' })),
         )
         const wrapper = mount(MultiWaveformView, {
             props: makeProps({ initialTypes: ['flow', 'pressure'] }),
@@ -298,7 +300,7 @@ describe('MultiWaveformView', () => {
         mockGetWaveformData.mockImplementation((_s, _t, params) =>
             Promise.resolve(
                 params?.max_points === BASE_MAX_POINTS
-                    ? makeResponse({ returned_samples: BASE_MAX_POINTS })
+                    ? makeResponse({ returned_samples: BASE_MAX_POINTS, thinning: 'lttb' })
                     : makeResponse(),
             ),
         )
@@ -319,6 +321,21 @@ describe('MultiWaveformView', () => {
 
         // Assert: no user-facing fetch — the step resolves entirely from the prefetched cache.
         expect(mockGetWaveformData).not.toHaveBeenCalled()
+    })
+
+    it('test_more_than_four_charts_can_be_added', async () => {
+        mockGetWaveformData.mockResolvedValue(makeResponse())
+        const types = ['flow', 'pressure', 'leak', 'mv', 'rr', 'tv']
+        const wrapper = mount(MultiWaveformView, {
+            props: makeProps({ availableTypes: types, initialTypes: types.slice(0, 1) }),
+        })
+        await flushPromises()
+
+        const vm = wrapper.vm as unknown as { addChart: (t: string) => void; chartCount: number }
+        for (const t of types.slice(1)) vm.addChart(t)
+        await flushPromises()
+
+        expect(vm.chartCount).toBe(6)
     })
 
     it('test_unmount_aborts_in_flight_fetch_and_stores_nothing', async () => {
@@ -361,7 +378,9 @@ describe('MultiWaveformView', () => {
                 prefetchSignals.set(type, signal)
             }
             // Inexact full-night overview so the initial-load prefetch fires.
-            return Promise.resolve(makeResponse({ returned_samples: BASE_MAX_POINTS }))
+            return Promise.resolve(
+                makeResponse({ returned_samples: BASE_MAX_POINTS, thinning: 'lttb' }),
+            )
         })
 
         const wrapper = mount(MultiWaveformView, {

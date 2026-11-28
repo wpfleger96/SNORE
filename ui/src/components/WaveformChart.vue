@@ -1,6 +1,12 @@
 <template>
     <div class="relative">
         <div ref="containerRef" class="waveform-chart" />
+        <p
+            v-if="resolution === 'unavailable'"
+            class="flex h-24 items-center justify-center text-sm text-muted-foreground"
+        >
+            Too many changes to draw at this zoom. Zoom in to see {{ label }}.
+        </p>
         <div v-if="refetching" class="absolute top-2 right-2 text-muted-foreground">
             <Loader2 class="h-4 w-4 animate-spin" />
         </div>
@@ -24,13 +30,14 @@ import { EVENT_COLORS, EVENT_SOLID_COLORS } from '@/types'
 import type { ChartBand, EventItem } from '@/types'
 import { useDarkMode } from '@/composables/useDarkMode'
 import { formatWallClockTime } from '@/utils/formatting'
+import type { WaveformResolution } from '@/utils/waveformCache'
 import { LEAK_REDLINE_LPM, MIN_ZOOM_WINDOW_SEC, ZOOM_FETCH_DEBOUNCE_MS } from '@/constants/waveform'
 
 const { isDark } = useDarkMode()
 
 const props = defineProps<{
     timestamps: number[]
-    values: number[]
+    values: (number | null)[] // null breaks the line at a recording gap
     unit: string
     label: string
     startEpoch: number
@@ -40,6 +47,11 @@ const props = defineProps<{
     bands?: ChartBand[]
     syncKey?: uPlot.SyncPubSub
     refetching?: boolean
+    // Draw as steps holding each code until the next sample, with integer ticks.
+    categorical?: boolean
+    resolution?: WaveformResolution
+    // More series on the same x values (overlapping sessions): undefined = no sample, line continues.
+    extraValues?: (number | null | undefined)[][]
 }>()
 
 const emit = defineEmits<{
@@ -228,8 +240,20 @@ function bandColor(): string {
 
 function chartColors() {
     return isDark.value
-        ? { axis: '#a1a1aa', grid: '#27272a', series: '#60a5fa', fill: 'rgba(96, 165, 250, 0.06)' }
-        : { axis: '#888', grid: '#eee', series: '#2563eb', fill: 'rgba(37, 99, 235, 0.05)' }
+        ? {
+              axis: '#a1a1aa',
+              grid: '#27272a',
+              series: '#60a5fa',
+              fill: 'rgba(96, 165, 250, 0.06)',
+              extra: ['#f472b6', '#34d399'],
+          }
+        : {
+              axis: '#888',
+              grid: '#eee',
+              series: '#2563eb',
+              fill: 'rgba(37, 99, 235, 0.05)',
+              extra: ['#db2777', '#059669'],
+          }
 }
 
 function createChart(): void {
@@ -289,6 +313,7 @@ function createChart(): void {
             {
                 label: `${props.label} (${props.unit})`,
                 size: 70,
+                ...(props.categorical ? { incrs: [1, 2, 5, 10] } : {}),
                 stroke: colors.axis,
                 grid: { stroke: colors.grid },
                 ticks: { stroke: colors.axis },
@@ -303,11 +328,19 @@ function createChart(): void {
                 label: props.label,
                 stroke: colors.series,
                 width: 1,
-                fill: colors.fill,
+                ...(props.categorical
+                    ? { paths: uPlot.paths.stepped!({ align: 1 }) }
+                    : { fill: colors.fill }),
                 // uPlot auto-shows point markers when visible samples are sparse, which
                 // makes the interim cache slice flash dots until the denser fetch lands.
                 points: { show: false },
             },
+            ...(props.extraValues ?? []).map((_, i) => ({
+                label: `${props.label} ${i + 2}`,
+                stroke: colors.extra[i % colors.extra.length],
+                width: 1,
+                points: { show: false },
+            })),
         ],
         hooks: {
             setScale: [
@@ -334,6 +367,7 @@ function createChart(): void {
     const data: uPlot.AlignedData = [
         props.timestamps.map((t) => t + props.startEpoch),
         props.values,
+        ...(props.extraValues ?? []),
     ]
     chart = new uPlot(opts, data, containerRef.value)
 }
@@ -365,13 +399,19 @@ onBeforeUnmount(() => {
 watch(
     () => [props.timestamps, props.values] as const,
     async ([ts, vals]) => {
-        if (!ts.length) return
+        if (!ts.length) {
+            chart?.setData([[], []], false)
+            return
+        }
         if (!chart) {
             await nextTick()
             createChart()
             return
         }
-        chart.setData([ts.map((t) => t + props.startEpoch), vals], false)
+        chart.setData(
+            [ts.map((t) => t + props.startEpoch), vals, ...(props.extraValues ?? [])],
+            false,
+        )
     },
 )
 

@@ -70,6 +70,9 @@ vi.mock('uplot', () => {
         unsub: vi.fn(),
     }))
     ;(UPlotMock as unknown as Record<string, unknown>).pxRatio = 1
+    ;(UPlotMock as unknown as Record<string, unknown>).paths = {
+        stepped: vi.fn((opts: unknown) => ({ stepped: opts })),
+    }
     // Real uPlot pads the extent to round numbers; the mock passes it through.
     ;(UPlotMock as unknown as Record<string, unknown>).rangeNum = (min: number, max: number) => [
         min,
@@ -426,6 +429,63 @@ describe('WaveformChart', () => {
         }
         // Dot-flash regression guard: point markers stay hidden even when a slice is sparse.
         expect(opts.series[1].points!.show).toBe(false)
+    })
+
+    it('test_null_values_pass_through_so_gaps_break_the_line', () => {
+        mount(WaveformChart, {
+            props: { ...LONG_PROPS, timestamps: [0, 50, 100], values: [1, null, 3] },
+        })
+
+        const chart = mockState.lastChart as unknown as { data: unknown[][] }
+        expect(chart.data[1]).toEqual([1, null, 3])
+    })
+
+    it('test_categorical_draws_steps_with_integer_ticks', () => {
+        mount(WaveformChart, { props: { ...LONG_PROPS, categorical: true } })
+
+        const opts = mockState.lastOpts as unknown as {
+            series: Array<{ paths?: unknown; fill?: unknown }>
+            axes: Array<{ incrs?: number[] }>
+        }
+        expect(opts.series[1].paths).toEqual({ stepped: { align: 1 } })
+        expect(opts.series[1].fill).toBeUndefined()
+        expect(opts.axes[1].incrs?.every(Number.isInteger)).toBe(true)
+    })
+
+    it('test_continuous_channel_has_no_step_path', () => {
+        mount(WaveformChart, { props: LONG_PROPS })
+
+        const opts = mockState.lastOpts as unknown as { series: Array<{ paths?: unknown }> }
+        expect(opts.series[1].paths).toBeUndefined()
+    })
+
+    it('test_unavailable_resolution_shows_the_zoom_in_note', () => {
+        const wrapper = mount(WaveformChart, {
+            props: { ...LONG_PROPS, timestamps: [], values: [], resolution: 'unavailable' },
+        })
+
+        expect(wrapper.text()).toContain('Zoom in to see Flow')
+    })
+
+    it('test_resolved_data_hides_the_zoom_in_note', () => {
+        const wrapper = mount(WaveformChart, { props: { ...LONG_PROPS, resolution: 'lossless' } })
+
+        expect(wrapper.text()).not.toContain('Zoom in')
+    })
+
+    it('test_extra_values_add_one_series_each', () => {
+        mount(WaveformChart, {
+            props: {
+                ...LONG_PROPS,
+                extraValues: [
+                    [undefined, 2],
+                    [3, undefined],
+                ],
+            },
+        })
+
+        const opts = mockState.lastOpts as unknown as { series: unknown[] }
+        expect(opts.series).toHaveLength(4)
     })
 
     it('test_data_update_swaps_without_rescaling_the_viewport', async () => {

@@ -17,13 +17,7 @@
             <InfoHint v-if="glossaryKey" :glossary-key="glossaryKey" />
         </div>
         <div class="toolbar-right">
-            <Button
-                v-if="multiWaveform"
-                variant="outline"
-                size="sm"
-                :disabled="chartCount >= 4"
-                @click="$emit('add-chart')"
-            >
+            <Button v-if="multiWaveform" variant="outline" size="sm" @click="$emit('add-chart')">
                 <Plus class="mr-2 h-4 w-4" />
                 Add Chart
             </Button>
@@ -83,7 +77,6 @@ const props = defineProps<{
     availableTypes: string[]
     modelValue: string
     multiWaveform: boolean
-    chartCount: number
     canZoomIn: boolean
     canZoomOut: boolean
 }>()

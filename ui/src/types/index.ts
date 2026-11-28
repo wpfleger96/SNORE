@@ -56,6 +56,11 @@ export type DataRange = Schemas['DataRange']
 // Days
 export type DayListItem = Schemas['DayListItem']
 export type DayDetail = Schemas['DayDetail']
+export type NightTimeline = Schemas['NightTimeline']
+export type NightChannel = Schemas['NightChannel']
+export type NightSegment = Schemas['NightSegment']
+export type EventLane = Schemas['EventLane']
+export type LaneMarker = Schemas['LaneMarker']
 export type DayExperimentalMetrics = Schemas['DayExperimentalMetrics']
 export type DateListResponse = Schemas['DateListResponse']
 
@@ -279,6 +284,10 @@ export const EVENT_COLORS: Record<string, string> = {
     H: 'rgba(234, 179, 8, 0.25)', // yellow — Hypopnea
     RE: 'rgba(34, 197, 94, 0.25)', // green — RERA
     FL: 'rgba(249, 115, 22, 0.2)', // orange — Flow Limitation
+    PB: 'rgba(107, 114, 128, 0.25)', // grey — Periodic Breathing
+    LL: 'rgba(100, 116, 139, 0.25)', // slate — Large Leak
+    VS: 'rgba(236, 72, 153, 0.25)', // pink — Vibratory Snore
+    UC: 'rgba(156, 163, 175, 0.25)', // light grey — Unclassified
 }
 
 // Solid variants for event marker lines/labels drawn on the chart canvas;
@@ -292,6 +301,10 @@ export const EVENT_SOLID_COLORS: Record<string, string> = {
     H: 'rgba(234, 179, 8, 0.85)',
     RE: 'rgba(34, 197, 94, 0.85)',
     FL: 'rgba(249, 115, 22, 0.85)',
+    PB: 'rgba(107, 114, 128, 0.85)',
+    LL: 'rgba(100, 116, 139, 0.85)',
+    VS: 'rgba(236, 72, 153, 0.85)',
+    UC: 'rgba(156, 163, 175, 0.85)',
 }
 
 // About / build provenance (excluded from OpenAPI schema)

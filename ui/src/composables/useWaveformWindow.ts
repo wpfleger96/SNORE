@@ -1,10 +1,9 @@
 import { ref, shallowRef, type Ref, type ShallowRef } from 'vue'
-import { getWaveformData } from '@/api/waveforms'
-import {
-    buildWaveformParams,
-    type WaveformCacheRegistry,
-    type FetchWindow,
-    type WaveformSlice,
+import type {
+    FetchWindow,
+    WaveformCacheRegistry,
+    WaveformFetcher,
+    WaveformSlice,
 } from '@/utils/waveformCache'
 import { prefetchAdjacentWindows } from '@/utils/waveformPrefetch'
 
@@ -17,7 +16,7 @@ export interface WaveformWindowComposable {
 }
 
 /**
- * Cache-aware waveform window loader for the session-detail charts.
+ * Cache-aware waveform window loader for one chart, fed by `fetcherFor(type)` (session or night).
  *
  * Every request first resolves against the per-type cache in the shared registry: a hit renders
  * synchronously with zero network, a miss renders the best available slice now and fetches an
@@ -27,7 +26,7 @@ export interface WaveformWindowComposable {
  * adjacent zoom windows are warmed in the background so the next zoom step resolves as a hit.
  */
 export function useWaveformWindow(
-    sessionId: Ref<number>,
+    fetcherFor: (waveformType: string) => WaveformFetcher,
     waveformType: Ref<string>,
     registry: WaveformCacheRegistry,
     durationSec: Ref<number>,
@@ -45,8 +44,7 @@ export function useWaveformWindow(
         prefetchController = controller
         prefetchAdjacentWindows({
             cache: registry.getCache(type),
-            sessionId: sessionId.value,
-            waveformType: type,
+            fetch: fetcherFor(type),
             startSec,
             endSec,
             durationSec: durationSec.value,
@@ -68,12 +66,7 @@ export function useWaveformWindow(
         const fetchedType = waveformType.value
 
         try {
-            const response = await getWaveformData(
-                sessionId.value,
-                fetchedType,
-                buildWaveformParams(fetchWindow, durationSec.value),
-                thisController.signal,
-            )
+            const response = await fetcherFor(fetchedType)(fetchWindow, thisController.signal)
             // Superseded by a newer load: never store, never touch state (last call wins).
             if (abortController !== thisController) return
 
