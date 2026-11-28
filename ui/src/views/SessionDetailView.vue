@@ -1289,7 +1289,8 @@ const timeline = shallowRef<NightTimeline | null>(null)
 
 // This session's derived Large Leak spans in session seconds. An enabled session takes them from
 // the timeline's uncapped lane (night offsets shifted to the session start); a disabled session is
-// not on the timeline, so it falls back to its own redline spans, which keep only the longest 500.
+// not on the timeline, so it falls back to its own redline spans, which keep only the longest 500,
+// and the night's leak availability (about the enabled sessions) does not apply to it.
 const derivedLargeLeak = computed((): LaneMarker[] => {
     const night = timeline.value
     const id = props.sessionId
@@ -1299,7 +1300,6 @@ const derivedLargeLeak = computed((): LaneMarker[] => {
             .filter((m) => m.session_id === id && m.source === 'derived')
             .map((m) => ({ ...m, offset_seconds: m.offset_seconds - onNight.offset_seconds }))
     }
-    if (night?.completeness.derived_large_leak_unavailable) return []
     return (session.value?.leak_redline?.large_leak_spans ?? []).map((span) =>
         derivedLargeLeakMarker(id, span.offset_seconds, span.duration_seconds),
     )
@@ -1313,11 +1313,11 @@ const lanes = computed(() =>
     ),
 )
 const largeLeakNote = computed((): string | null => {
-    if (timeline.value?.completeness.derived_large_leak_unavailable) {
+    const onNight = timeline.value?.sessions.some((s) => s.session_id === props.sessionId)
+    if (onNight && timeline.value?.completeness.derived_large_leak_unavailable) {
         return DERIVED_LARGE_LEAK_UNAVAILABLE
     }
     const redline = session.value?.leak_redline
-    const onNight = timeline.value?.sessions.some((s) => s.session_id === props.sessionId)
     if (!onNight && redline && redline.large_leak_span_count > redline.large_leak_spans.length) {
         return `Large Leak lane shows the ${redline.large_leak_spans.length} longest of ${redline.large_leak_span_count} derived spans`
     }

@@ -55,7 +55,16 @@ export function sessionLanes(
     derivedLargeLeak: LaneMarker[] = [],
 ): EventLane[] {
     const deviceLargeLeak = events.some((e) => e.event_type === 'LL')
-    return deviceLanes.map(({ lane, label, kind }) => {
+    // Derived spans need the Large Leak row even when the device's lane list has none (a night of
+    // disabled sessions only); it goes in at its contract position.
+    let rows = deviceLanes
+    if (derivedLargeLeak.length && !rows.some((l) => l.lane === 'LL')) {
+        const rank = (lane: string) => EVENT_LANES.findIndex((l) => l.lane === lane)
+        const ll = EVENT_LANES[rank('LL')]!
+        const at = rows.findIndex((l) => rank(l.lane) > rank('LL'))
+        rows = at < 0 ? [...rows, ll] : [...rows.slice(0, at), ll, ...rows.slice(at)]
+    }
+    return rows.map(({ lane, label, kind }) => {
         const codes = EVENT_LANES.find((l) => l.lane === lane)?.codes ?? [lane]
         const markers: LaneMarker[] = events
             .filter((e) => codes.includes(e.event_type))

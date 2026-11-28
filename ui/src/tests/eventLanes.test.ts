@@ -1,6 +1,11 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
-import { EVENT_LANES, laneColor, sessionLanes } from '@/constants/eventLanes'
+import {
+    EVENT_LANES,
+    derivedLargeLeakMarker,
+    laneColor,
+    sessionLanes,
+} from '@/constants/eventLanes'
 import { EVENT_COLORS } from '@/types'
 import type { EventItem } from '@/types'
 
@@ -76,5 +81,22 @@ describe('sessionLanes', () => {
             offset_seconds: 300,
             duration_seconds: 120,
         })
+    })
+
+    it('test_no_derived_spans_adds_no_large_leak_row', () => {
+        const rows = sessionLanes(1, [{ lane: 'OA', label: 'Obstructive Apnea', kind: 'flag' }], [])
+        expect(rows.map((l) => l.lane)).toEqual(['OA'])
+    })
+
+    it('test_device_large_leak_wins_over_derived_spans', () => {
+        const rows = sessionLanes(
+            1,
+            [{ lane: 'LL', label: 'Large Leak', kind: 'span' }],
+            [
+                { id: 1, event_type: 'LL', offset_seconds: 5, duration_seconds: 9, start_time: 0 },
+            ] as never,
+            [derivedLargeLeakMarker(1, 30, 40)],
+        )
+        expect(rows[0]!.markers.map((m) => m.source)).toEqual(['device'])
     })
 })

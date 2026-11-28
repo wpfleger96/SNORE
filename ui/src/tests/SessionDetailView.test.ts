@@ -445,6 +445,50 @@ describe('SessionDetailView derived Large Leak lane', () => {
         expect(wrapper.text()).toContain('shows the 1 longest of 501 derived spans')
     })
 
+    const DISABLED_WITH_SPAN = {
+        device_id: 4,
+        enabled: false,
+        leak_redline: {
+            large_leak_span_count: 1,
+            large_leak_spans: [{ offset_seconds: 30, duration_seconds: 40 }],
+            leak_above_24_pct: 1,
+        },
+    }
+
+    it('test_disabled_session_keeps_its_spans_when_an_enabled_session_is_unreadable', async () => {
+        vi.mocked(getNightTimeline).mockResolvedValue({
+            sessions: [{ session_id: 8, offset_seconds: 0, duration_seconds: 28800 }],
+            completeness: { derived_large_leak_unavailable: true },
+            lanes: LL_LANE([]),
+        } as never)
+
+        const wrapper = await mountSession(null, DISABLED_WITH_SPAN)
+
+        expect(lanesOf(wrapper)[0]!.markers).toEqual([
+            expect.objectContaining({ offset_seconds: 30, source: 'derived' }),
+        ])
+        expect(wrapper.text()).not.toContain('Derived Large Leak unavailable')
+    })
+
+    it('test_all_disabled_night_adds_the_large_leak_row_in_contract_order', async () => {
+        vi.mocked(getNightTimeline).mockResolvedValue({
+            sessions: [],
+            completeness: { derived_large_leak_unavailable: false },
+            lanes: [
+                { lane: 'PB', label: 'Periodic Breathing', kind: 'span', markers: [] },
+                { lane: 'OA', label: 'Obstructive Apnea', kind: 'flag', markers: [] },
+            ],
+        } as never)
+
+        const wrapper = await mountSession(null, DISABLED_WITH_SPAN)
+
+        const lanes = lanesOf(wrapper)
+        expect(lanes.map((l) => l.lane)).toEqual(['PB', 'LL', 'OA'])
+        expect(lanes[1]!.markers).toEqual([
+            expect.objectContaining({ offset_seconds: 30, source: 'derived' }),
+        ])
+    })
+
     it('test_unreadable_leak_data_notes_the_lane', async () => {
         vi.mocked(getNightTimeline).mockResolvedValue({
             sessions: [{ session_id: 7, offset_seconds: 0, duration_seconds: 28800 }],
