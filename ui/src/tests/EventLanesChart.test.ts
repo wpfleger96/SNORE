@@ -172,16 +172,28 @@ describe('EventLanesChart', () => {
         expect(wrapper.emitted('zoom')).toEqual([[100, 200]])
     })
 
-    it('test_setScaleX_moves_the_view_without_emitting', () => {
+    it('test_window_prop_moves_the_view_without_emitting', async () => {
         vi.useFakeTimers()
         const wrapper = mountLanes()
-        ;(wrapper.vm as unknown as { setScaleX: (a: number, b: number) => void }).setScaleX(10, 60)
+        await wrapper.setProps({ window: { start: 10, end: 60 } })
         vi.runAllTimers()
         vi.useRealTimers()
 
         expect((mockState.chart as { scales: { x: object } }).scales.x).toEqual({
             min: 10,
             max: 60,
+        })
+        expect(wrapper.emitted('zoom')).toBeUndefined()
+    })
+
+    it('test_lanes_arriving_after_a_zoom_render_the_current_window', async () => {
+        const wrapper = mountLanes()
+        await wrapper.setProps({ window: { start: 200, end: 260 } })
+        await wrapper.setProps({ lanes: [...LANES] })
+
+        expect((mockState.chart as { scales: { x: object } }).scales.x).toEqual({
+            min: 200,
+            max: 260,
         })
         expect(wrapper.emitted('zoom')).toBeUndefined()
     })

@@ -23,17 +23,16 @@
         </div>
         <EventLanesChart
             v-if="timeline.lanes.length"
-            ref="lanesRef"
             :lanes="timeline.lanes"
             :start-epoch="startEpoch"
             :duration-sec="timeline.duration_seconds"
+            :window="view"
             :sync-key="syncKey"
             @zoom="onZoom"
         />
         <NightChart
             v-for="type in shown"
             :key="`${deviceId}-${type}`"
-            :ref="(el) => setChartRef(type, el)"
             :date="timeline.date"
             :device-id="deviceId"
             :type="type"
@@ -51,7 +50,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref, shallowRef } from 'vue'
+import { computed, ref, shallowRef } from 'vue'
 import uPlot from 'uplot'
 import { ZoomOut } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
@@ -93,26 +92,14 @@ const largeLeakBands = computed((): ChartBand[] =>
     })),
 )
 
-const lanesRef = ref<InstanceType<typeof EventLanesChart>>()
-const chartRefs = new Map<string, InstanceType<typeof NightChart>>()
-
-function setChartRef(type: string, el: unknown): void {
-    if (el) chartRefs.set(type, el as InstanceType<typeof NightChart>)
-    else chartRefs.delete(type)
-}
-
+// The one owner of the night's x range: every lane and chart renders `view`, including ones that
+// mount or rebuild after a zoom.
 function onZoom(start: number, end: number): void {
-    lanesRef.value?.setScaleX(start, end)
-    chartRefs.forEach((c) => c.setScaleX(start, end))
     view.value = { start, end }
 }
 
-async function resetZoom(): Promise<void> {
+function resetZoom(): void {
     view.value = null
-    await nextTick()
-    const end = props.timeline.duration_seconds
-    lanesRef.value?.setScaleX(0, end)
-    chartRefs.forEach((c) => c.setScaleX(0, end))
 }
 
 function hideChart(type: string): void {

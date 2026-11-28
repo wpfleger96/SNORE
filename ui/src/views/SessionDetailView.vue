@@ -110,11 +110,11 @@
 
             <EventLanesChart
                 v-if="lanes.length"
-                ref="lanesRef"
                 class="mb-2"
                 :lanes="lanes"
                 :start-epoch="startEpoch"
                 :duration-sec="fullDuration"
+                :window="currentZoomRange"
                 @zoom="applyZoom"
             />
             <p v-if="lanes.length && largeLeakNote" class="mb-2 text-xs text-muted-foreground">
@@ -1283,7 +1283,6 @@ const {
 )
 
 const singleChartRef = ref<InstanceType<typeof WaveformChart>>()
-const lanesRef = ref<InstanceType<typeof EventLanesChart>>()
 // The device's lane list comes from the night timeline, so every type the device has ever scored
 // keeps a row; this session's events fill them. A timeline failure just hides the lanes.
 const timeline = shallowRef<NightTimeline | null>(null)
@@ -1347,11 +1346,6 @@ if (jumpToTime != null) {
         }
     })
 }
-
-// The event lanes follow every zoom path (gesture, buttons, reset, ?t= jump).
-watch(currentZoomRange, (range) =>
-    lanesRef.value?.setScaleX(range?.start ?? 0, range?.end ?? fullDuration.value),
-)
 
 function handleZoom(startSec: number, endSec: number): void {
     currentZoomRange.value = { start: startSec, end: endSec }

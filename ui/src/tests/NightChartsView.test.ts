@@ -5,8 +5,7 @@ import type { NightChannel, NightTimeline } from '@/types'
 
 vi.mock('@/api/days')
 
-// Chart stand-ins that record their props and expose the methods the view calls.
-const setScaleCalls: Array<[string, number, number]> = []
+// Chart stand-ins that record their props.
 vi.mock('@/components/WaveformChart.vue', () => ({
     default: defineComponent({
         name: 'WaveformChart',
@@ -18,13 +17,10 @@ vi.mock('@/components/WaveformChart.vue', () => ({
             'label',
             'waveformType',
             'resolution',
+            'window',
         ],
         emits: ['zoom'],
-        setup(props, { expose }) {
-            expose({
-                setScaleX: (a: number, b: number) => setScaleCalls.push([props.waveformType, a, b]),
-                resetZoom: () => {},
-            })
+        setup(props) {
             return () => h('div', { class: 'chart-stub', 'data-type': props.waveformType })
         },
     }),
@@ -32,10 +28,9 @@ vi.mock('@/components/WaveformChart.vue', () => ({
 vi.mock('@/components/EventLanesChart.vue', () => ({
     default: defineComponent({
         name: 'EventLanesChart',
-        props: ['lanes'],
+        props: ['lanes', 'window'],
         emits: ['zoom'],
-        setup(_p, { expose }) {
-            expose({ setScaleX: () => {}, resetZoom: () => {} })
+        setup() {
             return () => h('div', { class: 'lanes-stub' })
         },
     }),
@@ -54,7 +49,6 @@ function reveal(index: number): void {
 beforeEach(() => {
     vi.resetAllMocks()
     observed = []
-    setScaleCalls.length = 0
     ;(globalThis as unknown as Record<string, unknown>).IntersectionObserver = vi.fn(function (
         this: Record<string, unknown>,
         cb: IntersectionObserverCallback,
@@ -106,6 +100,10 @@ function channel(
     }
 }
 
+const ONE_LANE = timeline({
+    lanes: [{ lane: 'OA', label: 'Obstructive', kind: 'flag', markers: [] }],
+})
+
 function mountView(t = timeline()) {
     return mount(NightChartsView, {
         props: { timeline: t, deviceId: 3, cacheRegistry: createWaveformCacheRegistry() },
@@ -140,7 +138,7 @@ describe('NightChartsView', () => {
             // LTTB-thinned, so a 60 s zoom is too sparse to serve from the overview.
             channel([{ session_id: 1, timestamps: [0, 15000, 30000], values: [1, 2, 3] }], 'lttb'),
         )
-        const wrapper = mountView()
+        const wrapper = mountView(ONE_LANE)
         reveal(0)
         await flushPromises()
 
@@ -160,7 +158,38 @@ describe('NightChartsView', () => {
         expect(leak[2].start_seconds).toBeLessThanOrEqual(1000)
         expect(leak[2].end_seconds).toBeGreaterThanOrEqual(1060)
         expect(leak[2].end_seconds! - leak[2].start_seconds!).toBeLessThan(1000)
-        expect(setScaleCalls).toContainEqual(['leak', 1000, 1060])
+        const charts = wrapper.findAllComponents({ name: 'WaveformChart' })
+        expect(charts.map((c) => c.props('window'))).toEqual([
+            { start: 1000, end: 1060 },
+            { start: 1000, end: 1060 },
+        ])
+        expect(wrapper.findComponent({ name: 'EventLanesChart' }).props('window')).toEqual({
+            start: 1000,
+            end: 1060,
+        })
+    })
+
+    it('test_unzoomed_charts_show_the_whole_night_and_reset_returns_to_it', async () => {
+        vi.mocked(getNightWaveform).mockResolvedValue(
+            channel([{ session_id: 1, timestamps: [600, 900], values: [1, 2] }]),
+        )
+        const wrapper = mountView(ONE_LANE)
+        reveal(0)
+        await flushPromises()
+        const chart = () => wrapper.findComponent({ name: 'WaveformChart' })
+        const night = { start: 0, end: timeline().duration_seconds }
+        expect(chart().props('window')).toEqual(night)
+
+        chart().vm.$emit('zoom', 1000, 1060)
+        await flushPromises()
+        await wrapper
+            .findAll('button')
+            .find((b) => b.text().includes('Reset Zoom'))!
+            .trigger('click')
+        await flushPromises()
+
+        expect(chart().props('window')).toEqual(night)
+        expect(wrapper.findComponent({ name: 'EventLanesChart' }).props('window')).toBeNull()
     })
 
     it('test_every_request_carries_the_pinned_device', async () => {

@@ -31,6 +31,7 @@ import type { ChartBand, EventItem } from '@/types'
 import { useDarkMode } from '@/composables/useDarkMode'
 import { formatWallClockTime } from '@/utils/formatting'
 import type { WaveformResolution } from '@/utils/waveformCache'
+import type { ZoomWindow } from '@/utils/zoomMath'
 import { LEAK_REDLINE_LPM, MIN_ZOOM_WINDOW_SEC, ZOOM_FETCH_DEBOUNCE_MS } from '@/constants/waveform'
 
 const { isDark } = useDarkMode()
@@ -53,6 +54,9 @@ const props = defineProps<{
     resolution?: WaveformResolution
     // More series on the same x values (overlapping sessions): undefined = no sample, line continues.
     extraValues?: (number | null | undefined)[][]
+    // Session-relative x range this chart must show. When set, it owns the viewport: it is applied
+    // on every (re)build and every change, so a chart created after a zoom still joins it.
+    window?: ZoomWindow
 }>()
 
 const emit = defineEmits<{
@@ -75,6 +79,8 @@ const containerRef = ref<HTMLDivElement>()
 let chart: uPlot | null = null
 let debounceTimer: ReturnType<typeof setTimeout> | null = null
 let isInitialRender = true
+// Series the live chart was built with; uPlot fixes this at creation.
+let seriesCount = 0
 
 // Enforce the 5 s max-zoom floor for every zoom path (drag, wheel, programmatic
 // setScaleX). uPlot invokes the x scale's range fn on each setScale before
@@ -257,9 +263,45 @@ function chartColors() {
           }
 }
 
+// Epoch-second x range to show after a (re)build: the owned window, else the viewport being replaced.
+function targetRange(): [number, number] | null {
+    if (props.window) {
+        return [props.window.start + props.startEpoch, props.window.end + props.startEpoch]
+    }
+    const { min, max } = chart?.scales.x ?? {}
+    return min != null && max != null ? [min, max] : null
+}
+
+function applyRange(min: number, max: number): void {
+    if (!chart) return
+    // Idempotence: if the x scale already sits at the target (e.g. the origin chart of a drag
+    // receiving its own window back), skip setScale so isInitialRender is not left double-armed
+    // to swallow a later genuine gesture.
+    const cur = chart.scales.x
+    if (
+        cur.min != null &&
+        cur.max != null &&
+        Math.abs(cur.min - min) < 1e-6 &&
+        Math.abs(cur.max - max) < 1e-6
+    ) {
+        return
+    }
+    isInitialRender = true
+    chart.setScale('x', { min, max })
+}
+
+function seriesData(): uPlot.AlignedData {
+    return [
+        props.timestamps.map((t) => t + props.startEpoch),
+        props.values,
+        ...(props.extraValues ?? []),
+    ]
+}
+
 function createChart(): void {
     if (!containerRef.value || !props.timestamps.length) return
 
+    const keep = targetRange()
     chart?.destroy()
     isInitialRender = true
 
@@ -365,12 +407,10 @@ function createChart(): void {
         },
     }
 
-    const data: uPlot.AlignedData = [
-        props.timestamps.map((t) => t + props.startEpoch),
-        props.values,
-        ...(props.extraValues ?? []),
-    ]
+    const data = seriesData()
+    seriesCount = data.length
     chart = new uPlot(opts, data, containerRef.value)
+    if (keep) applyRange(...keep)
 }
 
 function handleResize(): void {
@@ -397,23 +437,36 @@ onBeforeUnmount(() => {
 // resetScales=false pins the viewport (see invariant above): the interim cache slice never
 // rescales the x range, so no setScale fires — hence isInitialRender must NOT be armed here,
 // or it would swallow the next genuine gesture's zoom emit.
+// A change in series count (overlapping sessions entering or leaving the window) rebuilds the chart,
+// since uPlot's series config is fixed at creation; the rebuild keeps the viewport.
 watch(
-    () => [props.timestamps, props.values] as const,
-    async ([ts, vals]) => {
-        if (!ts.length) {
-            chart?.setData([[], []], false)
-            return
-        }
+    () => [props.timestamps, props.values, props.extraValues] as const,
+    async ([ts]) => {
         if (!chart) {
             await nextTick()
             createChart()
             return
         }
-        chart.setData(
-            [ts.map((t) => t + props.startEpoch), vals, ...(props.extraValues ?? [])],
-            false,
-        )
+        const data = seriesData()
+        if (data.length !== seriesCount) {
+            if (ts.length) createChart()
+            else
+                chart.setData(
+                    Array.from({ length: seriesCount }, (): number[] => []) as [
+                        number[],
+                        ...number[][],
+                    ],
+                    false,
+                )
+            return
+        }
+        chart.setData(data, false)
     },
+)
+
+watch(
+    () => props.window,
+    (w) => w && applyRange(w.start + props.startEpoch, w.end + props.startEpoch),
 )
 
 // Redraw when events or bands change (overlay update)
@@ -424,9 +477,14 @@ watch(
 )
 
 watch(isDark, () => createChart())
+// A new session's epoch makes the old viewport meaningless, so it is dropped rather than kept.
 watch(
     () => props.startEpoch,
-    () => createChart(),
+    () => {
+        chart?.destroy()
+        chart = null
+        createChart()
+    },
 )
 
 defineExpose({
@@ -439,23 +497,7 @@ defineExpose({
         })
     },
     setScaleX(min: number, max: number) {
-        if (!chart) return
-        const targetMin = min + props.startEpoch
-        const targetMax = max + props.startEpoch
-        // Idempotence: if the x scale already sits at the target (e.g. the origin chart of a drag
-        // receiving its own window back), skip setScale so isInitialRender is not left double-armed
-        // to swallow a later genuine gesture.
-        const cur = chart.scales.x
-        if (
-            cur.min != null &&
-            cur.max != null &&
-            Math.abs(cur.min - targetMin) < 1e-6 &&
-            Math.abs(cur.max - targetMax) < 1e-6
-        ) {
-            return
-        }
-        isInitialRender = true
-        chart.setScale('x', { min: targetMin, max: targetMax })
+        applyRange(min + props.startEpoch, max + props.startEpoch)
     },
 })
 </script>

@@ -20,6 +20,7 @@ import { laneColor } from '@/constants/eventLanes'
 import { useDarkMode } from '@/composables/useDarkMode'
 import { formatWallClockTime } from '@/utils/formatting'
 import { MIN_ZOOM_WINDOW_SEC, ZOOM_FETCH_DEBOUNCE_MS } from '@/constants/waveform'
+import type { ZoomWindow } from '@/utils/zoomMath'
 
 // Event Flags rows above the waveform charts (OSCAR gFlagsLine). Same x convention as
 // WaveformChart: the scale is wall-clock epoch seconds; offsets add `startEpoch`.
@@ -28,6 +29,8 @@ const props = defineProps<{
     startEpoch: number
     durationSec: number
     syncKey?: uPlot.SyncPubSub
+    // Session-relative x range to show; null = the whole duration. Applied on every (re)build too.
+    window?: ZoomWindow | null
 }>()
 
 const emit = defineEmits<{
@@ -193,6 +196,24 @@ function createChart(): void {
     }
     const data: uPlot.AlignedData = [[props.startEpoch, props.startEpoch + props.durationSec]]
     chart = new uPlot(opts, data, containerRef.value)
+    applyWindow()
+}
+
+function applyWindow(): void {
+    if (!chart) return
+    const lo = (props.window?.start ?? 0) + props.startEpoch
+    const hi = (props.window?.end ?? props.durationSec) + props.startEpoch
+    const cur = chart.scales.x
+    if (
+        cur.min != null &&
+        cur.max != null &&
+        Math.abs(cur.min - lo) < 1e-6 &&
+        Math.abs(cur.max - hi) < 1e-6
+    ) {
+        return
+    }
+    isInitialRender = true
+    chart.setScale('x', { min: lo, max: hi })
 }
 
 let resizeObserver: ResizeObserver | null = null
@@ -219,29 +240,7 @@ watch(
     () => createChart(),
 )
 
-defineExpose({
-    resetZoom() {
-        if (!chart) return
-        isInitialRender = true
-        chart.setScale('x', { min: props.startEpoch, max: props.startEpoch + props.durationSec })
-    },
-    setScaleX(min: number, max: number) {
-        if (!chart) return
-        const cur = chart.scales.x
-        const lo = min + props.startEpoch
-        const hi = max + props.startEpoch
-        if (
-            cur.min != null &&
-            cur.max != null &&
-            Math.abs(cur.min - lo) < 1e-6 &&
-            Math.abs(cur.max - hi) < 1e-6
-        ) {
-            return
-        }
-        isInitialRender = true
-        chart.setScale('x', { min: lo, max: hi })
-    },
-})
+watch(() => props.window, applyWindow)
 </script>
 
 <style scoped>

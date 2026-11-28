@@ -27,7 +27,6 @@
         </div>
         <WaveformChart
             v-else-if="data"
-            ref="chartRef"
             :timestamps="data.timestamps"
             :values="data.values"
             :extra-values="data.extraValues"
@@ -39,6 +38,7 @@
             :resolution="data.resolution"
             :sync-key="syncKey"
             :start-epoch="startEpoch"
+            :window="view ?? { start: 0, end: durationSec }"
             :refetching="loading"
             @zoom="(s, e) => emit('zoom', s, e)"
         />
@@ -155,7 +155,6 @@ async function loadOverlapping(start: number, end: number): Promise<void> {
 
 const visible = ref(false)
 const rootRef = ref<HTMLElement>()
-const chartRef = ref<InstanceType<typeof WaveformChart>>()
 let observer: IntersectionObserver | null = null
 
 function load(): void {
@@ -183,18 +182,4 @@ onBeforeUnmount(() => {
 })
 
 watch(() => props.view, load)
-
-// Once the first slice renders, move it to the shared window (data swaps never move the viewport).
-watch(chartRef, (c) => {
-    if (c && props.view) c.setScaleX(props.view.start, props.view.end)
-})
-
-defineExpose({
-    setScaleX(start: number, end: number) {
-        chartRef.value?.setScaleX(start, end)
-    },
-    resetZoom() {
-        chartRef.value?.resetZoom()
-    },
-})
 </script>

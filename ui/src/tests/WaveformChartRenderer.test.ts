@@ -1,0 +1,159 @@
+import { describe, expect, it, vi, beforeEach } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import type uPlot from 'uplot'
+
+// The real uPlot, subclassed only to record instances, so series/data reconciliation and the
+// x scales are checked against what the renderer actually holds.
+const live = vi.hoisted(() => ({ charts: [] as Array<{ series: unknown[]; data: unknown[] }> }))
+vi.mock('uplot', async () => {
+    const real = (await vi.importActual<{ default: typeof uPlot }>('uplot')).default
+    class Recorded extends real {
+        constructor(...args: ConstructorParameters<typeof real>) {
+            super(...args)
+            live.charts.push(this as never)
+        }
+    }
+    return { default: Recorded }
+})
+vi.mock('@lucide/vue', () => ({ Loader2: { template: '<span />' } }))
+
+import WaveformChart from '@/components/WaveformChart.vue'
+
+type Live = uPlot
+const latest = (): Live => live.charts.at(-1) as unknown as Live
+
+beforeEach(() => {
+    live.charts.length = 0
+    // jsdom has no canvas; uPlot only needs a context that swallows draw calls.
+    const ctx = new Proxy({} as Record<string, unknown>, {
+        get: (t, k) => (k in t ? t[k as string] : () => ({ width: 0 })),
+        set: (t, k, v) => ((t[k as string] = v), true),
+    })
+    HTMLCanvasElement.prototype.getContext = vi.fn(
+        () => ctx,
+    ) as unknown as typeof HTMLCanvasElement.prototype.getContext
+    ;(globalThis as unknown as Record<string, unknown>).Path2D ??= class {
+        moveTo() {}
+        lineTo() {}
+        rect() {}
+        arc() {}
+        closePath() {}
+        addPath() {}
+        bezierCurveTo() {}
+    }
+    window.matchMedia ??= vi.fn(() => ({
+        matches: false,
+        addEventListener() {},
+        removeEventListener() {},
+    })) as unknown as typeof window.matchMedia
+    ;(globalThis as unknown as Record<string, unknown>).ResizeObserver = vi.fn(function (
+        this: Record<string, unknown>,
+    ) {
+        this.observe = vi.fn()
+        this.disconnect = vi.fn()
+    })
+})
+
+const BASE = { unit: 'L/min', label: 'Flow', startEpoch: 1000 }
+const ts = [0, 10, 20, 30]
+
+const xRange = (): [number | undefined, number | undefined] => [
+    latest().scales.x!.min,
+    latest().scales.x!.max,
+]
+
+function expectInSync(): void {
+    const u = latest()
+    expect(u.series).toHaveLength(u.data.length)
+}
+
+describe('WaveformChart with the real uPlot', () => {
+    it('test_overlap_count_changes_keep_series_matched_to_data_and_viewport', async () => {
+        const window = { start: 5, end: 25 }
+        const three = {
+            timestamps: ts,
+            values: [1, 2, 3, 4],
+            extraValues: [
+                [5, 6, 7, 8],
+                [9, 9, 9, 9],
+            ],
+        }
+        const wrapper = mount(WaveformChart, { props: { ...BASE, ...three, window } })
+        expectInSync()
+        expect(latest().series).toHaveLength(4)
+
+        await wrapper.setProps({ timestamps: ts, values: [1, 2, 3, 4], extraValues: [] })
+        expectInSync()
+        expect(latest().series).toHaveLength(2)
+
+        await wrapper.setProps(three)
+        await flushPromises()
+        expectInSync()
+        expect(latest().series).toHaveLength(4)
+        expect(xRange()).toEqual([1005, 1025])
+    })
+
+    it('test_empty_window_after_overlap_clears_every_series', async () => {
+        const wrapper = mount(WaveformChart, {
+            props: { ...BASE, timestamps: ts, values: [1, 2, 3, 4], extraValues: [[1, 1, 1, 1]] },
+        })
+        await wrapper.setProps({ timestamps: [], values: [], extraValues: [] })
+        const u = latest()
+        expect(u.series).toHaveLength(u.data.length)
+        expect(u.data.every((col: ArrayLike<unknown>) => col.length === 0)).toBe(true)
+    })
+
+    it('test_rebuild_without_owned_window_keeps_the_viewport', async () => {
+        const wrapper = mount(WaveformChart, {
+            props: { ...BASE, timestamps: ts, values: [1, 2, 3, 4] },
+        })
+        latest().setScale('x', { min: 1010, max: 1020 })
+        await flushPromises()
+        await wrapper.setProps({ extraValues: [[1, 1, 1, 1]] })
+        await flushPromises()
+        expect(live.charts).toHaveLength(2)
+        expect(xRange()).toEqual([1010, 1020])
+    })
+
+    it('test_extra_categorical_series_step_and_keep_gaps', () => {
+        mount(WaveformChart, {
+            props: {
+                ...BASE,
+                label: 'Trigger',
+                categorical: true,
+                timestamps: ts,
+                values: [1, 1, null, 3],
+                extraValues: [[1, 3, 3, null]],
+            },
+        })
+        const [, first, extra] = latest().series
+        expect(extra!.paths).toBeTypeOf('function')
+        expect(extra!.paths).toBe(first!.paths)
+        expect(latest().data[2]).toEqual([1, 3, 3, null])
+    })
+
+    it('test_trigger_cycle_after_too_dense_shows_exactly_the_requested_window', async () => {
+        // Gurney's case: 303-308 s was requested but 302.96-308.04 s was shown, because the chart
+        // that replaced the "too dense" note autoscaled to its fetched slice.
+        const window = { start: 303, end: 308 }
+        const wrapper = mount(WaveformChart, {
+            props: {
+                ...BASE,
+                label: 'Trigger',
+                categorical: true,
+                resolution: 'unavailable',
+                timestamps: [],
+                values: [],
+                window,
+            },
+        })
+        await wrapper.setProps({
+            resolution: 'native',
+            timestamps: [302.96, 304, 306, 308.04],
+            values: [1, 3, 1, 3],
+        })
+        await flushPromises()
+        expect(xRange()).toEqual([1303, 1308])
+        expect(wrapper.emitted('zoom')).toBeUndefined()
+    })
+})
