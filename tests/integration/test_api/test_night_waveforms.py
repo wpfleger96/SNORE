@@ -489,44 +489,42 @@ def test_corrupt_leak_makes_derived_large_leak_unavailable_for_night(
     assert leak.json()["detail"] == f"leak data unreadable for session {bad.id}"
 
 
-async def test_night_channel_thinning_runs_off_event_loop(
-    async_db_session, db_session, test_device, test_profile
+async def test_health_answers_while_whole_night_flow_is_thinned(
+    api_client, db_session, test_device
 ):
     import asyncio
     import threading
 
+    import httpx
+
     from snore.services.night_timeline_service import NightTimelineService
+    from snore.services.waveform_service import clear_waveform_array_cache
 
     day = _day(db_session, test_device)
     session = _session(db_session, test_device, day, START, 30_000)
     n = 720_000  # one 8 h flow night at 25 Hz
     _waveform(db_session, session, "flow", _ramp(n, 25), np.sin(np.arange(n) / 50), 25)
     db_session.commit()
+    clear_waveform_array_cache()
 
-    loop_thread = threading.get_ident()
-    seen: list[int] = []
+    building, release = threading.Event(), threading.Event()
     build = NightTimelineService._build_channel.__func__
 
-    def spy(cls, *args, **kwargs):
-        seen.append(threading.get_ident())
+    def gated(cls, *args, **kwargs):
+        building.set()
+        release.wait(timeout=10)
         return build(cls, *args, **kwargs)
 
-    ticks = 0
-
-    async def heartbeat() -> None:
-        nonlocal ticks
-        while True:
-            await asyncio.sleep(0.01)
-            ticks += 1
-
-    service = NightTimelineService(async_db_session, test_profile.id)
+    transport = httpx.ASGITransport(app=api_client.app)
     with pytest.MonkeyPatch.context() as mp:
-        mp.setattr(NightTimelineService, "_build_channel", classmethod(spy))
-        beat = asyncio.create_task(heartbeat())
-        ticks_before = ticks
-        channel = await service.get_channel(NIGHT, "flow", max_points=2000)
-        beat.cancel()
+        mp.setattr(NightTimelineService, "_build_channel", classmethod(gated))
+        async with httpx.AsyncClient(transport=transport, base_url="http://t") as c:
+            flow = asyncio.create_task(c.get(f"/api/v1/days/{NIGHT}/waveforms/flow"))
+            assert await asyncio.to_thread(building.wait, 10)
+            health = await asyncio.wait_for(c.get("/health"), timeout=5)
+            assert not flow.done()  # answered while the flow build was running
+            release.set()
+            body = (await flow).json()
 
-    assert channel.thinning == "lttb"
-    assert seen and seen[0] != loop_thread
-    assert ticks > ticks_before  # the loop kept serving while thinning ran
+    assert health.status_code == 200
+    assert body["thinning"] == "lttb"
