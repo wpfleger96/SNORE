@@ -67,7 +67,9 @@ export class UnreadableChannelError extends Error {
     }
 }
 
-// An unreadable channel is a 422 whose detail is a string; a bad query's 422 detail is a list.
+// The backend's message for a session whose samples can't be decoded. Other 422s (a list detail for
+// bad parameters, or a string such as "start_seconds must be before end_seconds") stay errors.
+const UNREADABLE_DETAIL = /^\S+ data unreadable for session \d+$/
 export async function getNightWaveform(
     ...args: Parameters<typeof fetchNightWaveform>
 ): Promise<NightChannel> {
@@ -75,7 +77,12 @@ export async function getNightWaveform(
         return await fetchNightWaveform(...args)
     } catch (err: unknown) {
         const detail: unknown = isAxiosError(err) ? err.response?.data?.detail : undefined
-        if (isAxiosError(err) && err.response?.status === 422 && typeof detail === 'string') {
+        if (
+            isAxiosError(err) &&
+            err.response?.status === 422 &&
+            typeof detail === 'string' &&
+            UNREADABLE_DETAIL.test(detail)
+        ) {
             throw new UnreadableChannelError(detail)
         }
         throw err

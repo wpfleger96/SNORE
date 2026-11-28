@@ -35,4 +35,13 @@ describe('getNightWaveform', () => {
 
         expect(err).toBe(bad)
     })
+
+    it('test_other_string_detail_422_stays_a_request_error', async () => {
+        const bad = reject422('start_seconds must be before end_seconds')
+        request.mockRejectedValue(bad)
+
+        const err = await getNightWaveform('2026-05-17', 'leak', { device_id: 1 }).catch((e) => e)
+
+        expect(err).toBe(bad)
+    })
 })
