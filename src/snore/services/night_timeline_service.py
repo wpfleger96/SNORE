@@ -8,6 +8,7 @@ explicit ``device_id``, otherwise the lowest device ID with a night that date.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import math
 
@@ -397,8 +398,8 @@ class NightTimelineService(ProfileScopedService):
         day, rows, _others = await self._night(day_date, device_id)
         enabled = [row for row in rows if row.enabled]
         waveforms = WaveformService(self.db_session, self.profile_id)
-        # (session_id, offset, runs of (timestamps, values)) in session offsets.
-        sessions: list[tuple[int, float, list[tuple[np.ndarray, np.ndarray]]]] = []
+        # (session_id, offset, timestamps, values, sample rate) per recording session.
+        loaded: list[tuple[int, float, np.ndarray, np.ndarray, float]] = []
         meta: dict[str, Any] | None = None
         for row in enabled:
             offset = (row.start_time - enabled[0].start_time).total_seconds()
@@ -415,25 +416,51 @@ class NightTimelineService(ProfileScopedService):
                 continue
             meta = meta or row_meta
             rate = float(row_meta.get("sample_rate") or 0.0)
-            sessions.append((row.id, offset, [(ts[r], vs[r]) for r in _runs(ts, rate)]))
+            loaded.append((row.id, offset, ts, vs, rate))
         if meta is None:
             raise NotFoundError(
                 f"No enabled session on {day_date} recorded {waveform_type}"
             )
-        sample_rate = float(meta.get("sample_rate") or 0.0)
-        categorical = waveform_type in {c.value for c in CATEGORICAL_WAVEFORM_CHANNELS}
+        # CPU-bound: run splitting, LTTB and list building, off the event loop.
+        return await asyncio.to_thread(
+            self._build_channel,
+            loaded,
+            device_id=day.device_id,
+            unit=meta.get("unit") or "",
+            sample_rate=float(meta.get("sample_rate") or 0.0),
+            categorical=waveform_type
+            in {c.value for c in CATEGORICAL_WAVEFORM_CHANNELS},
+            max_points=max_points,
+        )
+
+    @classmethod
+    def _build_channel(
+        cls,
+        loaded: list[tuple[int, float, np.ndarray, np.ndarray, float]],
+        *,
+        device_id: int,
+        unit: str,
+        sample_rate: float,
+        categorical: bool,
+        max_points: int,
+    ) -> NightChannel:
+        """Pure: thin each session's runs and build the segments."""
+        sessions = [
+            (sid, offset, [(ts[r], vs[r]) for r in _runs(ts, rate)])
+            for sid, offset, ts, vs, rate in loaded
+        ]
         total = sum(len(ts) for _, _, runs in sessions for ts, _ in runs)
         thinned, thinning = (
-            self._run_starts(sessions, sample_rate, max_points)
+            cls._run_starts(sessions, sample_rate, max_points)
             if categorical
-            else self._lttb(sessions, max_points)
+            else cls._lttb(sessions, max_points)
         )
         segments = [
             _segment(sid, runs, offset) for sid, offset, runs in thinned if runs
         ]
         return NightChannel(
-            device_id=day.device_id,
-            unit=meta.get("unit") or "",
+            device_id=device_id,
+            unit=unit,
             sample_rate=sample_rate,
             categorical=categorical,
             segments=segments,

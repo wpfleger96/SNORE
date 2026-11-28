@@ -483,3 +483,46 @@ def test_corrupt_leak_makes_derived_large_leak_unavailable_for_night(
 
     assert body["completeness"]["derived_large_leak_unavailable"] is True
     assert [m["source"] for m in _lane(body, "LL")["markers"]] == ["device"]
+
+
+async def test_night_channel_thinning_runs_off_event_loop(
+    async_db_session, db_session, test_device, test_profile
+):
+    import asyncio
+    import threading
+
+    from snore.services.night_timeline_service import NightTimelineService
+
+    day = _day(db_session, test_device)
+    session = _session(db_session, test_device, day, START, 30_000)
+    n = 720_000  # one 8 h flow night at 25 Hz
+    _waveform(db_session, session, "flow", _ramp(n, 25), np.sin(np.arange(n) / 50), 25)
+    db_session.commit()
+
+    loop_thread = threading.get_ident()
+    seen: list[int] = []
+    build = NightTimelineService._build_channel.__func__
+
+    def spy(cls, *args, **kwargs):
+        seen.append(threading.get_ident())
+        return build(cls, *args, **kwargs)
+
+    ticks = 0
+
+    async def heartbeat() -> None:
+        nonlocal ticks
+        while True:
+            await asyncio.sleep(0.01)
+            ticks += 1
+
+    service = NightTimelineService(async_db_session, test_profile.id)
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(NightTimelineService, "_build_channel", classmethod(spy))
+        beat = asyncio.create_task(heartbeat())
+        ticks_before = ticks
+        channel = await service.get_channel(NIGHT, "flow", max_points=2000)
+        beat.cancel()
+
+    assert channel.thinning == "lttb"
+    assert seen and seen[0] != loop_thread
+    assert ticks > ticks_before  # the loop kept serving while thinning ran
