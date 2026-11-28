@@ -221,3 +221,25 @@ async def test_render_night_default_channels_with_corrupt_leak_draws_the_rest(
     assert flow_ax.lines
     assert not leak_ax.lines
     assert [t.get_text() for t in leak_ax.texts] == [UNREADABLE_NOTE]
+
+
+async def test_render_night_tool_bounds_on_all_disabled_night(
+    async_db_session, db_session, test_device, test_profile
+):
+    day = _day(db_session, test_device)
+    _session(db_session, test_device, day, START, 600, enabled=False)
+    db_session.commit()
+    date_arg = {"date": str(NIGHT)}
+
+    results, _ = await _call_render_night(
+        async_db_session,
+        test_profile.id,
+        {**date_arg, "offset_end": 0},
+        {**date_arg, "offset_start": 0, "offset_end": 0},
+        {**date_arg, "offset_start": "inf"},
+        {**date_arg, "offset_end": "nan"},
+        {**date_arg, "offset_start": 0},
+        date_arg,
+    )
+
+    assert [r.is_error for r in results] == [True, True, True, True, True, False]

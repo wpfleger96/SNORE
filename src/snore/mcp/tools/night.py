@@ -66,20 +66,14 @@ async def load_night(
     for bound in (offset_start, offset_end):
         if bound is not None and (not math.isfinite(bound) or bound < 0):
             raise ValidationError("offsets must be finite and ≥ 0")
-    if (
-        offset_start is not None
-        and offset_end is not None
-        and offset_end <= offset_start
-    ):
-        raise ValidationError("offset_start must be before offset_end")
-    if timeline.night_start is None:
-        return timeline, [], (0.0, 0.0)
     window = (
         offset_start if offset_start is not None else 0.0,
         offset_end if offset_end is not None else timeline.duration_seconds,
     )
-    if window[0] < 0 or window[1] <= window[0]:
-        raise ValidationError("offset_start must be ≥ 0 and before offset_end")
+    if (offset_start, offset_end) != (None, None) and window[1] <= window[0]:
+        raise ValidationError("offset_start must be before offset_end")
+    if timeline.night_start is None:
+        return timeline, [], window
     loaded: list[tuple[str, NightChannel | None]] = []
     for name in channels:
         if name not in timeline.channels:
