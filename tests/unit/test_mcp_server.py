@@ -466,8 +466,8 @@ class TestValidateMinDuration:
 class TestStage2ToolsRegistered:
     """The breath-level tools appear in make_server() tool listing."""
 
-    async def test_make_server_registers_exactly_eighteen_tools(self) -> None:
-        """make_server() registers exactly eighteen tools (thirteen default + five experimental)."""
+    async def test_make_server_registers_exactly_twenty_tools(self) -> None:
+        """make_server() registers exactly twenty tools (fifteen default + five experimental)."""
         from unittest.mock import patch
 
         import fastmcp
@@ -502,7 +502,9 @@ class TestStage2ToolsRegistered:
         assert "get_apple_health_nights" in tool_names
         assert "get_period_stats" in tool_names
         assert "get_records" in tool_names
-        assert len(tool_names) == 18
+        assert "get_night_timeline" in tool_names
+        assert "render_night" in tool_names
+        assert len(tool_names) == 20
 
     async def test_compare_epochs_schema_has_epochs_parameter(self) -> None:
         """compare_epochs tool schema includes an 'epochs' parameter."""

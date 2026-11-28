@@ -546,6 +546,7 @@ def _register_tools(mcp: FastMCP) -> None:
         changes,
         epochs,
         events,
+        night,
         night_detail,
         overview,
         period_stats,
@@ -563,6 +564,7 @@ def _register_tools(mcp: FastMCP) -> None:
     changes.register(mcp)
     summary.register(mcp)
     night_detail.register(mcp)
+    night.register(mcp)
     apple_health_nights.register(mcp)
     apple_sleep_stages.register(mcp)
     events.register(mcp)

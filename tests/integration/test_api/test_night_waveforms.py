@@ -416,3 +416,18 @@ class TestNightWaveform:
 
     def test_unknown_channel_is_422(self, api_client):
         assert api_client.get(f"/api/v1/days/{NIGHT}/waveforms/nope").status_code == 422
+
+
+async def test_mcp_timeline_equals_rest_timeline(
+    api_client, async_db_session, db_session, test_device, test_profile
+):
+    from snore.mcp.tools.night import get_night_timeline
+
+    day = _day(db_session, test_device)
+    session = _session(db_session, test_device, day, START, 600)
+    _event(db_session, session, "OA", 10.0, 10.0)
+
+    rest = api_client.get(f"/api/v1/days/{NIGHT}/timeline").json()
+    mcp = await get_night_timeline(async_db_session, NIGHT, test_profile.id)
+
+    assert mcp.model_dump(mode="json") == rest
