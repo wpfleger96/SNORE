@@ -360,7 +360,10 @@ function makeTimeline(overrides: Partial<NightTimeline> = {}): NightTimeline {
         overlaps: [],
         mask_on_spans: null,
         lanes: [],
-        completeness: { derived_large_leak_truncated: false },
+        completeness: {
+            derived_large_leak_truncated: false,
+            derived_large_leak_unavailable: false,
+        },
         channels: ['flow'],
         ...overrides,
     }

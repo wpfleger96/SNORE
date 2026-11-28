@@ -444,8 +444,11 @@ const error = ref<string | null>(null)
 
 // One device per page: Day detail, the timeline and every chart load for the same device. Unset
 // (the server's lowest-ID default) until the timeline resolves it or `?device=` pins it.
-const queryDevice = Number(route?.query.device)
-const deviceId = ref<number | undefined>(Number.isInteger(queryDevice) ? queryDevice : undefined)
+function routeDevice(): number | undefined {
+    const id = Number(route?.query.device)
+    return Number.isInteger(id) && id > 0 ? id : undefined
+}
+const deviceId = ref<number | undefined>(routeDevice())
 const cacheRegistry = createWaveformCacheRegistry()
 
 const deviceIds = computed(() =>
@@ -503,11 +506,15 @@ function selectDevice(id: number): void {
 onMounted(() => void reload())
 onBeforeUnmount(() => controller?.abort())
 
-// The router reuses this component across dates; a new date starts from the default device.
+// The router reuses this component across dates and history entries: every navigation restores
+// the device from the URL (none means the server default). The switcher's own URL update finds
+// the device already selected and reloads nothing extra.
 watch(
-    () => props.dayDate,
-    () => {
-        deviceId.value = undefined
+    () => [props.dayDate, route?.query.device] as const,
+    ([date], [prevDate]) => {
+        const id = routeDevice()
+        if (date === prevDate && id === deviceId.value) return
+        deviceId.value = id
         void reload()
     },
 )
