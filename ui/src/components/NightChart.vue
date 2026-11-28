@@ -86,7 +86,11 @@ const CATEGORICAL_TYPES = new Set(['trigger_cycle'])
 const categorical = computed(() => CATEGORICAL_TYPES.has(props.type))
 const label = computed(() => WAVEFORM_LABELS[props.type] ?? props.type)
 
-type ChartData = WaveformSlice & { extraValues?: (number | null | undefined)[][] }
+// Overlap series keep `undefined` for alignment holes (line continues) and `null` for real gaps.
+type ChartData = Omit<WaveformSlice, 'values'> & {
+    values: (number | null | undefined)[]
+    extraValues?: (number | null | undefined)[][]
+}
 
 const cached = useWaveformWindow(
     (type) => nightFetcher(props.date, type, props.deviceId, props.durationSec),
@@ -135,7 +139,7 @@ async function loadOverlapping(start: number, end: number): Promise<void> {
         const [ts, first, ...rest] = joined as [number[], ...(number | null | undefined)[][]]
         overlapData.value = {
             timestamps: ts,
-            values: (first ?? []).map((v) => v ?? null),
+            values: first ?? [],
             extraValues: rest,
             unit: r.unit,
             resolution: resolutionOf(r.thinning),

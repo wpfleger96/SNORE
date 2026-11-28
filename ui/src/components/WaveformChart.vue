@@ -37,7 +37,8 @@ const { isDark } = useDarkMode()
 
 const props = defineProps<{
     timestamps: number[]
-    values: (number | null)[] // null breaks the line at a recording gap
+    // null breaks the line at a recording gap; undefined (overlap alignment only) does not
+    values: (number | null | undefined)[]
     unit: string
     label: string
     startEpoch: number

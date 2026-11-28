@@ -203,7 +203,7 @@ describe('NightChartsView', () => {
         const chart = wrapper.findComponent({ name: 'WaveformChart' })
         expect(chart.props('timestamps')).toEqual([0, 1, 2, 3, 4, 5])
         // Session 1's own gap stays null (breaks the line); holes elsewhere are only alignment.
-        expect(chart.props('values')).toEqual([1, null, null, null, 3, null])
+        expect(chart.props('values')).toEqual([1, undefined, null, undefined, 3, undefined])
         const extra = chart.props('extraValues') as unknown[][]
         expect(extra).toHaveLength(2)
         expect(extra[0]).toEqual([undefined, 5, undefined, 6, undefined, undefined])
