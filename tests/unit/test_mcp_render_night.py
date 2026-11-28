@@ -65,7 +65,9 @@ def _timeline(**overrides: object) -> NightTimeline:
                 ],
             ),
         ],
-        "completeness": LaneCompleteness(derived_large_leak_truncated=False),
+        "completeness": LaneCompleteness(
+            derived_large_leak_truncated=False, derived_large_leak_unavailable=False
+        ),
         "channels": ["flow", "trigger_cycle"],
     }
     return NightTimeline.model_validate(fields | overrides)
@@ -188,3 +190,15 @@ def test_three_overlapping_mask_spans_merge_before_shading_result() -> None:
     ]
     timeline = _timeline(duration_seconds=900.0, mask_on_spans=spans)
     assert mask_off_stretches(timeline) == [(500.0, 900.0)]
+
+
+def test_unavailable_derived_large_leak_is_noted_on_image_result() -> None:
+    from snore.mcp.rendering import LARGE_LEAK_UNAVAILABLE_NOTE
+
+    timeline = _timeline(
+        completeness=LaneCompleteness(
+            derived_large_leak_truncated=False, derived_large_leak_unavailable=True
+        )
+    )
+    fig = _build_night_figure(timeline, [], (0, 600))
+    assert fig.axes[0].get_title(loc="right") == LARGE_LEAK_UNAVAILABLE_NOTE

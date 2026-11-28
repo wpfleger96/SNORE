@@ -4525,6 +4525,11 @@ export interface components {
              * @description True when derived Large Leak spans were left out of the lane
              */
             derived_large_leak_truncated: boolean
+            /**
+             * Derived Large Leak Unavailable
+             * @description True when any enabled session's leak data could not be decoded; derived Large Leak spans are then left out for the whole night, and the lane holds only device-recorded Large Leak events
+             */
+            derived_large_leak_unavailable: boolean
         }
         /**
          * LaneMarker

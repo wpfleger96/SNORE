@@ -172,6 +172,7 @@ LANE_COLORS: dict[str, str] = {
     "UC": "#9ca3af",
 }
 
+LARGE_LEAK_UNAVAILABLE_NOTE = "Derived Large Leak unavailable: leak data unreadable"
 UNAVAILABLE_NOTE = "too dense for this window; narrow the window or use render_window"
 
 
@@ -268,6 +269,8 @@ def _build_night_figure(
     )
     lane_ax.set_ylim(-0.5, max(len(lanes), 1) - 0.5)
     lane_ax.set_title("Event flags", loc="left", fontsize=8)
+    if timeline.completeness.derived_large_leak_unavailable:
+        lane_ax.set_title(LARGE_LEAK_UNAVAILABLE_NOTE, loc="right", fontsize=8)
 
     mask_off = mask_off_stretches(timeline)
     for ax, (name, channel) in zip(axes[1:], channels, strict=True):

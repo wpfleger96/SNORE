@@ -195,6 +195,7 @@ class TestTimeline:
         ]
         assert device_markers[0]["offset_seconds"] == 3630.0
         assert body["completeness"]["derived_large_leak_truncated"] is False
+        assert body["completeness"]["derived_large_leak_unavailable"] is False
 
     def test_device_ll_without_leak_waveform_still_shows(
         self, api_client, db_session, test_device
@@ -450,3 +451,35 @@ def test_session_detail_carries_its_own_device(
     for device_id, session in sessions.items():
         body = api_client.get(f"/api/v1/sessions/{session.id}").json()
         assert (body["device_id"], body["therapy_day"]) == (device_id, str(NIGHT))
+
+
+@pytest.mark.parametrize("good_sessions", [0, 1])
+def test_corrupt_leak_makes_derived_large_leak_unavailable_for_night(
+    api_client, db_session, test_device, good_sessions
+):
+    day = _day(db_session, test_device)
+    leak = np.where(np.arange(20) % 2 == 0, 30.0, 0.0)
+    for i in range(good_sessions):
+        good = _session(
+            db_session, test_device, day, START + timedelta(hours=3 + i), 600
+        )
+        _waveform(db_session, good, "leak", _ramp(20, 0.5), leak, 0.5)
+    bad = _session(db_session, test_device, day, START, 600)
+    db_session.add(
+        Waveform(
+            session_id=bad.id,
+            waveform_type="leak",
+            sample_rate=0.5,
+            unit="L/min",
+            data_blob=b"\x00\x01\x02",
+            sample_count=20,
+        )
+    )
+    recorded = _session(db_session, test_device, day, START + timedelta(hours=1), 600)
+    _event(db_session, recorded, "LL", 30.0, 60.0)
+    db_session.flush()
+
+    body = api_client.get(f"/api/v1/days/{NIGHT}/timeline").json()
+
+    assert body["completeness"]["derived_large_leak_unavailable"] is True
+    assert [m["source"] for m in _lane(body, "LL")["markers"]] == ["device"]

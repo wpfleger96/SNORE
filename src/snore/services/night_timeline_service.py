@@ -191,8 +191,7 @@ class NightTimelineService(ProfileScopedService):
                 excluded_session_count=excluded,
                 overlaps=[],
                 mask_on_spans=[],
-                lanes=await self._lanes(day.device_id, [], {}, set()),
-                completeness=LaneCompleteness(derived_large_leak_truncated=False),
+                **await self._lanes(day.device_id, [], {}, set()),
                 channels=[],
             )
         night_start: datetime = enabled[0].start_time
@@ -240,8 +239,7 @@ class NightTimelineService(ProfileScopedService):
                 ]
             ),
             mask_on_spans=self._mask_on_spans(enabled, night_start),
-            lanes=await self._lanes(day.device_id, ids, offsets, set(channels)),
-            completeness=LaneCompleteness(derived_large_leak_truncated=False),
+            **await self._lanes(day.device_id, ids, offsets, set(channels)),
             channels=channels,
         )
 
@@ -274,7 +272,8 @@ class NightTimelineService(ProfileScopedService):
         session_ids: Sequence[int],
         offsets: dict[int, float],
         channels: set[str],
-    ) -> list[EventLane]:
+    ) -> dict[str, Any]:
+        """``lanes`` and ``completeness`` fields of the timeline."""
         known = set(
             (
                 await self.db_session.execute(
@@ -327,11 +326,12 @@ class NightTimelineService(ProfileScopedService):
                 )
             )
         derived = [sid for sid in session_ids if sid not in device_large_leak]
+        unavailable = False
         if "leak" in channels and derived:
-            markers[LARGE_LEAK_LANE].extend(
-                await self._derived_large_leak(derived, offsets)
-            )
-        return [
+            spans = await self._derived_large_leak(derived, offsets)
+            unavailable = spans is None
+            markers[LARGE_LEAK_LANE].extend(spans or [])
+        lanes = [
             EventLane(
                 lane=spec.lane,
                 label=spec.label,
@@ -343,17 +343,30 @@ class NightTimelineService(ProfileScopedService):
             or known.intersection(spec.codes)
             or (spec.lane == LARGE_LEAK_LANE and "leak" in channels)
         ]
+        return {
+            "lanes": lanes,
+            "completeness": LaneCompleteness(
+                derived_large_leak_truncated=False,
+                derived_large_leak_unavailable=unavailable,
+            ),
+        }
 
     async def _derived_large_leak(
         self, session_ids: Sequence[int], offsets: dict[int, float]
-    ) -> list[LaneMarker]:
-        """Every Large Leak span from the leak redline, uncapped."""
-        spans, _corrupt = await decode_channel_series(
+    ) -> list[LaneMarker] | None:
+        """Every Large Leak span from the leak redline, uncapped.
+
+        ``None`` when any session's leak data is unusable: like
+        ``load_leak_redline``, the others alone would be a partial lane.
+        """
+        spans, corrupt = await decode_channel_series(
             self.db_session,
             session_ids,
             ("leak",),
             lambda _ch, ts, vs, rate: large_leak_offsets(ts, vs, rate),
         )
+        if corrupt["leak"]:
+            return None
         return [
             LaneMarker(
                 session_id=sid,
