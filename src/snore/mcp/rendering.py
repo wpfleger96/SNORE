@@ -173,6 +173,7 @@ LANE_COLORS: dict[str, str] = {
 }
 
 LARGE_LEAK_UNAVAILABLE_NOTE = "Derived Large Leak unavailable: leak data unreadable"
+UNREADABLE_NOTE = "data unreadable for this night"
 UNAVAILABLE_NOTE = "too dense for this window; narrow the window or use render_window"
 
 
@@ -206,7 +207,7 @@ def mask_off_stretches(timeline: NightTimeline) -> list[tuple[float, float]]:
 
 def _build_night_figure(
     timeline: NightTimeline,
-    channels: Sequence[tuple[str, NightChannel]],
+    channels: Sequence[tuple[str, NightChannel | None]],
     window: tuple[float, float],
 ) -> Figure:
     """Lane panel on top, then one panel per channel, on wall-clock time."""
@@ -276,6 +277,19 @@ def _build_night_figure(
     for ax, (name, channel) in zip(axes[1:], channels, strict=True):
         for lo, hi in mask_off:
             ax.axvspan(at(lo), at(hi), color="#e5e7eb", linewidth=0)
+        ax.set_ylabel(_CHANNEL_LABELS.get(name, name), fontsize=7)
+        ax.tick_params(labelsize=7)
+        if channel is None:
+            ax.text(
+                0.5,
+                0.5,
+                UNREADABLE_NOTE,
+                ha="center",
+                va="center",
+                transform=ax.transAxes,
+                fontsize=9,
+            )
+            continue
         for segment in channel.segments:
             xs = [at(t) for t in segment.timestamps]
             ys = [float("nan") if v is None else v for v in segment.values]
@@ -298,11 +312,8 @@ def _build_night_figure(
                 transform=ax.transAxes,
                 fontsize=9,
             )
-        label = _CHANNEL_LABELS.get(
-            name, f"{name} ({channel.unit})" if channel.unit else name
-        )
-        ax.set_ylabel(label, fontsize=7)
-        ax.tick_params(labelsize=7)
+        if name not in _CHANNEL_LABELS and channel.unit:
+            ax.set_ylabel(f"{name} ({channel.unit})", fontsize=7)
     axes[-1].set_xlim(at(window[0]), at(window[1]))
     axes[-1].xaxis.set_major_formatter(DateFormatter("%H:%M"))  # type: ignore[no-untyped-call]
     fig.suptitle(_night_title(timeline), fontsize=9)
@@ -312,7 +323,7 @@ def _build_night_figure(
 
 def render_night(
     timeline: NightTimeline,
-    channels: Sequence[tuple[str, NightChannel]],
+    channels: Sequence[tuple[str, NightChannel | None]],
     window: tuple[float, float],
 ) -> bytes:
     """Render a night as a PNG: event lanes, then stacked channels."""

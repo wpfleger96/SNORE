@@ -484,6 +484,9 @@ def test_corrupt_leak_makes_derived_large_leak_unavailable_for_night(
 
     assert body["completeness"]["derived_large_leak_unavailable"] is True
     assert [m["source"] for m in _lane(body, "LL")["markers"]] == ["device"]
+    leak = api_client.get(f"/api/v1/days/{NIGHT}/waveforms/leak")
+    assert leak.status_code == 422
+    assert leak.json()["detail"] == f"leak data unreadable for session {bad.id}"
 
 
 async def test_night_channel_thinning_runs_off_event_loop(

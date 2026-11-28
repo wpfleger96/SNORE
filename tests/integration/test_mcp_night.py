@@ -1,4 +1,5 @@
 from datetime import date, datetime, timedelta
+from typing import Any
 
 import numpy as np
 import pytest
@@ -136,3 +137,87 @@ async def test_render_night_tool_on_all_disabled_night_returns_empty_png(
 
     assert result.content[0].type == "image"
     assert bad.is_error
+
+
+async def _call_render_night(
+    async_db_session: Any, profile_id: int, *arguments: dict[str, Any]
+) -> tuple[list[Any], list[Any]]:
+    """Each ``render_night`` call through the registered tool, and its figures."""
+    from contextlib import asynccontextmanager
+    from unittest.mock import patch
+
+    import fastmcp
+
+    from snore.mcp import rendering
+    from snore.mcp.server import StaticRuntime, make_server
+
+    figures: list[Any] = []
+    build = rendering._build_night_figure
+
+    def spy(*args: Any) -> Any:
+        figures.append(build(*args))
+        return figures[-1]
+
+    @asynccontextmanager
+    async def _scope():
+        yield async_db_session
+
+    @asynccontextmanager
+    async def _lifespan(*_a, **_k):
+        yield StaticRuntime(base_scope_provider=_scope, profile_id=profile_id)
+
+    with (
+        patch("snore.mcp.server._lifespan", _lifespan),
+        patch.object(rendering, "_build_night_figure", spy),
+    ):
+        async with fastmcp.Client(make_server()) as client:
+            results = [
+                await client.call_tool("render_night", args, raise_on_error=False)
+                for args in arguments
+            ]
+    return results, figures
+
+
+@pytest.mark.parametrize("good_sessions", [0, 1])
+async def test_render_night_default_channels_with_corrupt_leak_draws_the_rest(
+    async_db_session, db_session, test_device, test_profile, good_sessions
+):
+    from snore.database.models import Waveform
+    from snore.mcp.rendering import LARGE_LEAK_UNAVAILABLE_NOTE, UNREADABLE_NOTE
+    from snore.services.waveform_service import clear_waveform_array_cache
+
+    day = _day(db_session, test_device)
+    bad = _session(db_session, test_device, day, START, 600)
+    _waveform(db_session, bad, "flow", _ramp(100, 25), np.sin(np.arange(100)), 25)
+    db_session.add(
+        Waveform(
+            session_id=bad.id,
+            waveform_type="leak",
+            sample_rate=0.5,
+            unit="L/min",
+            data_blob=b"\x00\x01\x02",
+            sample_count=20,
+        )
+    )
+    recorded = _session(db_session, test_device, day, START + timedelta(hours=1), 600)
+    _event(db_session, recorded, "LL", 30.0, 60.0)
+    for i in range(good_sessions):
+        good = _session(
+            db_session, test_device, day, START + timedelta(hours=2 + i), 600
+        )
+        _waveform(db_session, good, "leak", _ramp(20, 0.5), np.full(20, 30.0), 0.5)
+    db_session.commit()
+    clear_waveform_array_cache()  # decode from the blob, as a cold process does
+
+    [result], [fig] = await _call_render_night(
+        async_db_session, test_profile.id, {"date": str(NIGHT)}
+    )
+
+    assert not result.is_error
+    assert result.content[0].type == "image"
+    lane_ax, flow_ax, leak_ax = fig.axes
+    assert lane_ax.get_title(loc="right") == LARGE_LEAK_UNAVAILABLE_NOTE
+    assert len(lane_ax.patches) == 1  # the device's Large Leak span, no derived ones
+    assert flow_ax.lines
+    assert not leak_ax.lines
+    assert [t.get_text() for t in leak_ax.texts] == [UNREADABLE_NOTE]

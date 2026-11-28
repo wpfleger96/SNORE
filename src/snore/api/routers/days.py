@@ -17,6 +17,7 @@ from snore.api.schemas import (
     PaginatedResponse,
     WaveformType,
 )
+from snore.exceptions import UnreadableWaveformError
 from snore.services import DayService
 from snore.services.night_timeline_service import NightTimelineService
 from snore.services.schemas import NightChannel, NightTimeline
@@ -103,11 +104,14 @@ async def get_night_waveform(
         raise HTTPException(
             status_code=422, detail="start_seconds must be before end_seconds"
         )
-    return await service.get_channel(
-        day_date,
-        waveform_type,
-        max_points=max_points,
-        start_seconds=start_seconds,
-        end_seconds=end_seconds,
-        device_id=device_id,
-    )
+    try:
+        return await service.get_channel(
+            day_date,
+            waveform_type,
+            max_points=max_points,
+            start_seconds=start_seconds,
+            end_seconds=end_seconds,
+            device_id=device_id,
+        )
+    except UnreadableWaveformError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None

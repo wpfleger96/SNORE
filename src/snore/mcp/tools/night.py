@@ -17,7 +17,7 @@ from fastmcp.utilities.types import Image
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from snore.api.schemas import WaveformType
-from snore.exceptions import NotFoundError
+from snore.exceptions import NotFoundError, UnreadableWaveformError
 from snore.mcp.errors import ValidationError
 from snore.mcp.tools._scaffold import _runtime, _scope_and_run, tool_error_boundary
 from snore.services.night_timeline_service import NightTimelineService
@@ -53,8 +53,11 @@ async def load_night(
     offset_start: float | None,
     offset_end: float | None,
     max_points: int,
-) -> tuple[NightTimeline, list[tuple[str, NightChannel]], tuple[float, float]]:
-    """The timeline, each recorded requested channel, and the drawn window."""
+) -> tuple[NightTimeline, list[tuple[str, NightChannel | None]], tuple[float, float]]:
+    """The timeline, each recorded requested channel, and the drawn window.
+
+    A channel is ``None`` when some session's data for it is unreadable.
+    """
     unknown = sorted(set(channels) - set(get_args(WaveformType)))
     if unknown:
         raise ValidationError(f"Unknown channels: {', '.join(unknown)}")
@@ -77,21 +80,22 @@ async def load_night(
     )
     if window[0] < 0 or window[1] <= window[0]:
         raise ValidationError("offset_start must be ≥ 0 and before offset_end")
-    loaded = [
-        (
-            name,
-            await service.get_channel(
+    loaded: list[tuple[str, NightChannel | None]] = []
+    for name in channels:
+        if name not in timeline.channels:
+            continue
+        try:
+            channel: NightChannel | None = await service.get_channel(
                 night_date,
                 name,
                 max_points=max_points,
                 start_seconds=window[0],
                 end_seconds=window[1],
                 device_id=timeline.device_id,
-            ),
-        )
-        for name in channels
-        if name in timeline.channels
-    ]
+            )
+        except UnreadableWaveformError:
+            channel = None
+        loaded.append((name, channel))
     return timeline, loaded, window
 
 
@@ -138,7 +142,7 @@ def register(mcp: FastMCP) -> None:
     ) -> Image:
         """PNG of a whole therapy night: device event lanes, then one panel per channel, on wall-clock time.
 
-        No window cap; mask-off time is shaded. ``trigger_cycle`` draws as steps, or a
+        No window cap; mask-off time is shaded; a channel with unreadable data is labelled, not drawn. ``trigger_cycle`` draws as steps, or a
         note when its code changes exceed ``max_points``. The title names the device,
         other devices, overlaps and excluded disabled sessions.
 

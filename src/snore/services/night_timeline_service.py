@@ -22,7 +22,7 @@ from sqlalchemy import Text, select, type_coerce
 
 from snore.database import models
 from snore.database.waveform_blobs import decode_channel_series, recording_gaps
-from snore.exceptions import NotFoundError
+from snore.exceptions import NotFoundError, UnreadableWaveformError
 from snore.services._base import ProfileScopedService
 from snore.services.breath.algorithms import run_starts
 from snore.services.breath.dtos import CATEGORICAL_WAVEFORM_CHANNELS
@@ -393,7 +393,9 @@ class NightTimelineService(ProfileScopedService):
     ) -> NightChannel:
         """The channel across the night's enabled sessions, thinned to ``max_points``.
 
-        Raises NotFoundError when no enabled session recorded the channel.
+        Raises NotFoundError when no enabled session recorded the channel, and
+        UnreadableWaveformError when any session's blob cannot be decoded: the
+        rest alone would be a partial series.
         """
         day, rows, _others = await self._night(day_date, device_id)
         enabled = [row for row in rows if row.enabled]
@@ -414,6 +416,10 @@ class NightTimelineService(ProfileScopedService):
                 )
             except NotFoundError:
                 continue
+            except ValueError as exc:
+                raise UnreadableWaveformError(
+                    f"{waveform_type} data unreadable for session {row.id}"
+                ) from exc
             meta = meta or row_meta
             rate = float(row_meta.get("sample_rate") or 0.0)
             loaded.append((row.id, offset, ts, vs, rate))
