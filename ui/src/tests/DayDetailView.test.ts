@@ -405,6 +405,28 @@ describe('DayDetailView night charts', () => {
         expect(findCard(wrapper, 'Total Hours')?.text()).toContain('7.0')
     })
 
+    it('test_timeline_failure_says_the_night_charts_are_unavailable', async () => {
+        vi.mocked(getNightTimeline).mockRejectedValue(new Error('Network Error'))
+        const wrapper = await mountDay(makeDay())
+
+        expect(wrapper.find('.timeline-error').text()).toBe(
+            'Night charts unavailable: Network Error',
+        )
+    })
+
+    it('test_timeline_404_means_no_night_and_shows_no_error', async () => {
+        vi.mocked(getNightTimeline).mockRejectedValue(
+            Object.assign(new Error('Not Found'), {
+                isAxiosError: true,
+                response: { status: 404 },
+            }),
+        )
+        const wrapper = await mountDay(makeDay())
+
+        expect(wrapper.find('.timeline-error').exists()).toBe(false)
+        expect(wrapper.find('.night-charts-section').exists()).toBe(false)
+    })
+
     it('test_no_switcher_for_a_single_device', async () => {
         vi.mocked(getNightTimeline).mockResolvedValue(makeTimeline())
         const wrapper = await mountDay(makeDay())

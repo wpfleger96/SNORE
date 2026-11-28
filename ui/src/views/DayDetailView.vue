@@ -359,8 +359,11 @@
             </div>
         </template>
 
+        <p v-if="timelineError" class="timeline-error">
+            Night charts unavailable: {{ timelineError }}
+        </p>
         <div
-            v-if="timeline?.night_start && timeline.device_id != null"
+            v-else-if="timeline?.night_start && timeline.device_id != null"
             class="night-charts-section"
         >
             <h2>Night charts</h2>
@@ -439,6 +442,8 @@ const router = useRouter()
 
 const data = shallowRef<DayDetail | null>(null)
 const timeline = shallowRef<NightTimeline | null>(null)
+// A failed timeline request (not a 404, which means no night) hides the charts with a one-line note.
+const timelineError = ref<string | null>(null)
 const loading = ref(true)
 const error = ref<string | null>(null)
 
@@ -477,16 +482,21 @@ async function reload(): Promise<void> {
     loading.value = true
     error.value = null
     try {
+        let nightError: string | null = null
         const [day, night] = await Promise.all([
             orNull(getDay(props.dayDate, deviceId.value, thisController.signal)),
             // The charts are additive: a timeline failure leaves the rest of the page intact.
             orNull(getNightTimeline(props.dayDate, deviceId.value, thisController.signal)).catch(
-                () => null,
+                (err: unknown) => {
+                    nightError = err instanceof Error ? err.message : 'request failed'
+                    return null
+                },
             ),
         ])
         if (controller !== thisController) return
         data.value = day
         timeline.value = night
+        timelineError.value = nightError
         if (night?.device_id != null) deviceId.value = night.device_id
     } catch (err: unknown) {
         if (controller !== thisController) return
@@ -553,6 +563,11 @@ const ahiSourceNote = computed((): string | null => {
     font-size: 1.1rem;
     font-weight: 600;
     margin-bottom: 0.75rem;
+}
+
+.timeline-error {
+    font-size: 0.875rem;
+    color: var(--color-destructive);
 }
 
 .excluded-note {
