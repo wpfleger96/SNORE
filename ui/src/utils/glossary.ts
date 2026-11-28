@@ -184,7 +184,7 @@ export const GLOSSARY: Record<string, GlossaryEntry> = {
     },
     event_type_ll: {
         label: 'LL — Large Leak',
-        short: 'A stretch the device marked as leaking too much to score events reliably.',
+        short: 'A stretch leaking too much to score events reliably: marked by the device, or derived by SNORE wherever leak is at or above the 24 L/min redline (drawn hatched).',
     },
     event_type_vs: {
         label: 'VS — Vibratory Snore',
