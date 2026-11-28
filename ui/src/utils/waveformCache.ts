@@ -196,11 +196,13 @@ export class WaveformWindowCache {
             }
         }
         // The view is "too dense" only once both requests that could draw it are proven to fail: the
-        // padded one and the visible window at its own budget. If just the padded one is, the padding
-        // is what made it too dense, so fetch the visible window alone.
+        // padded one and the visible window at the server's largest budget. If just the padded one is,
+        // the padding is what made it too dense, so fetch the visible window alone, as densely as the
+        // server allows: a smaller budget could fail where the headroom fetch then succeeds, leaving
+        // the "too dense" note over data that has already arrived.
         let fetchWindow = this.expand(startSec, endSec, durationSec)
         const paddedFailure = this.provesFailure(fetchWindow)
-        const visible: FetchWindow = { startSec, endSec, maxPoints: BASE_MAX_POINTS }
+        const visible: FetchWindow = { startSec, endSec, maxPoints: SERVER_MAX_POINTS }
         const failure = paddedFailure && this.provesFailure(visible)
         if (paddedFailure !== null) fetchWindow = visible
         if (failure) {

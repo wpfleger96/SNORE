@@ -16,7 +16,7 @@ import { sessionFetcher } from '@/utils/waveformSources'
 function asSlice(r: WaveformDataResponse, resolution: WaveformSlice['resolution']): WaveformSlice {
     return { timestamps: r.timestamps, values: r.values, unit: r.unit, resolution }
 }
-import { ZOOM_FETCH_DEBOUNCE_MS } from '@/constants/waveform'
+import { SERVER_MAX_POINTS, ZOOM_FETCH_DEBOUNCE_MS } from '@/constants/waveform'
 import type { WaveformDataResponse } from '@/types'
 
 const mockGetWaveformData = vi.mocked(getWaveformData)
@@ -93,6 +93,32 @@ afterEach(() => {
 })
 
 describe('useWaveformWindow', () => {
+    it('test_view_drawable_at_the_largest_budget_replaces_the_too_dense_note', async () => {
+        // Too dense for the padded request, drawable for the view at the server's largest budget.
+        const fetcher = vi.fn<WaveformFetcher>(async (w) =>
+            w.maxPoints >= SERVER_MAX_POINTS
+                ? {
+                      timestamps: [400, 450, 500],
+                      values: [1, 3, 1],
+                      unit: '',
+                      resolution: 'lossless',
+                  }
+                : { timestamps: [], values: [], unit: '', resolution: 'unavailable' },
+        )
+        const composable = useWaveformWindow(
+            () => fetcher,
+            ref('trigger_cycle'),
+            createWaveformCacheRegistry(),
+            ref(10000),
+        )
+
+        composable.loadWindow(400, 500)
+        await flushPromises()
+
+        expect(composable.data.value!.resolution).toBe('lossless')
+        expect(composable.data.value!.timestamps).toEqual([400, 450, 500])
+    })
+
     it('test_padding_too_dense_retries_the_visible_window_once', async () => {
         // Night channels can come back too dense; the session endpoint never does.
         const fetcher = vi.fn<WaveformFetcher>(async () => ({
@@ -113,7 +139,7 @@ describe('useWaveformWindow', () => {
 
         expect(fetcher.mock.calls.slice(0, 2).map((c) => c[0])).toEqual([
             { startSec: 300, endSec: 600, maxPoints: 6000 },
-            { startSec: 400, endSec: 500, maxPoints: 2000 },
+            { startSec: 400, endSec: 500, maxPoints: SERVER_MAX_POINTS },
         ])
         expect(composable.data.value!.resolution).toBe('unavailable')
         expect(composable.loading.value).toBe(false)

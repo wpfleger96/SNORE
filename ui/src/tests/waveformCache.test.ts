@@ -8,7 +8,12 @@ import {
     type WaveformResolution,
     type WaveformSlice,
 } from '@/utils/waveformCache'
-import { BASE_MAX_POINTS, MAX_CACHED_CHUNKS, MIN_INVIEW_POINTS } from '@/constants/waveform'
+import {
+    BASE_MAX_POINTS,
+    MAX_CACHED_CHUNKS,
+    MIN_INVIEW_POINTS,
+    SERVER_MAX_POINTS,
+} from '@/constants/waveform'
 
 function fw(startSec: number, endSec: number, maxPoints: number): FetchWindow {
     return { startSec, endSec, maxPoints }
@@ -196,7 +201,16 @@ describe('WaveformWindowCache resolution states', () => {
         cache.store(zoom.fetchWindow!, makeSlice([940, 1000, 1030, 1110], 'lossless'), night)
         expect(cache.resolve(1010, 1050, night).hit).toBe(true)
 
-        // Back out to the whole night: same window and budget, so the failure is reused.
+        // Back out to the whole night: only a 2,000-point request failed, so the night is tried once
+        // at the server's largest budget; once that fails too, the failure is reused.
+        const retry = cache.resolve(0, night, night)
+        expect(retry.hit).toBe(false)
+        expect(retry.fetchWindow).toEqual({
+            startSec: 0,
+            endSec: night,
+            maxPoints: SERVER_MAX_POINTS,
+        })
+        cache.store(retry.fetchWindow!, makeSlice([], 'unavailable'), night)
         const out = cache.resolve(0, night, night)
         expect(out.hit).toBe(true)
         expect(out.slice!.resolution).toBe('unavailable')
@@ -221,13 +235,13 @@ describe('WaveformWindowCache resolution states', () => {
         // Only the padding is proven too dense: ask for the view itself at its own budget.
         const r = cache.resolve(400, 500, 10000)
         expect(r.hit).toBe(false)
-        expect(r.fetchWindow).toEqual({ startSec: 400, endSec: 500, maxPoints: BASE_MAX_POINTS })
+        expect(r.fetchWindow).toEqual({ startSec: 400, endSec: 500, maxPoints: SERVER_MAX_POINTS })
     })
 
     it('test_same_window_reuses_failure_once_padded_and_visible_both_failed', () => {
         const cache = new WaveformWindowCache()
         cache.store(fw(300, 600, 6000), makeSlice([], 'unavailable'), 10000)
-        cache.store(fw(400, 500, BASE_MAX_POINTS), makeSlice([], 'unavailable'), 10000)
+        cache.store(fw(400, 500, SERVER_MAX_POINTS), makeSlice([], 'unavailable'), 10000)
 
         const r = cache.resolve(400, 500, 10000)
         expect(r.hit).toBe(true)
@@ -237,11 +251,12 @@ describe('WaveformWindowCache resolution states', () => {
     it('test_pan_to_adjacent_window_is_not_answered_by_a_failure', () => {
         const cache = new WaveformWindowCache()
         cache.store(fw(300, 600, 6000), makeSlice([], 'unavailable'), 10000)
-        cache.store(fw(400, 500, BASE_MAX_POINTS), makeSlice([], 'unavailable'), 10000)
+        cache.store(fw(400, 500, SERVER_MAX_POINTS), makeSlice([], 'unavailable'), 10000)
 
+        // The padded 400-700 s request contains a proven failure, so only the new view is asked for.
         const r = cache.resolve(500, 600, 10000)
         expect(r.hit).toBe(false)
-        expect(r.fetchWindow).toEqual({ startSec: 400, endSec: 700, maxPoints: 6000 })
+        expect(r.fetchWindow).toEqual({ startSec: 500, endSec: 600, maxPoints: SERVER_MAX_POINTS })
     })
 
     it('test_narrower_lossless_beats_covering_unavailable', () => {
