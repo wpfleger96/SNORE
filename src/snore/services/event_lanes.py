@@ -8,8 +8,9 @@ Chart order follows OSCAR's standard graph order (``daily.cpp:99-112``).
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from typing import Literal
+
+from pydantic import BaseModel, ConfigDict
 
 __all__ = [
     "CHART_ORDER",
@@ -23,8 +24,9 @@ __all__ = [
 type LaneKind = Literal["flag", "span"]
 
 
-@dataclass(frozen=True)
-class LaneSpec:
+class LaneSpec(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
     lane: str
     label: str
     kind: LaneKind
@@ -34,17 +36,19 @@ class LaneSpec:
 LARGE_LEAK_LANE = "LL"
 
 EVENT_LANES: tuple[LaneSpec, ...] = (
-    LaneSpec("PB", "Periodic Breathing", "span", ("PB",)),
-    LaneSpec(LARGE_LEAK_LANE, "Large Leak", "span", ("LL",)),
-    LaneSpec("CA", "Central / Clear Airway", "flag", ("CA", "CAA")),
-    LaneSpec("MA", "Mixed Apnea", "flag", ("MA",)),
-    LaneSpec("OA", "Obstructive Apnea", "flag", ("OA",)),
-    LaneSpec("UA", "Unclassified Apnea", "flag", ("UA",)),
-    LaneSpec("H", "Hypopnea", "flag", ("H",)),
-    LaneSpec("FL", "Flow Limitation", "flag", ("FL",)),
-    LaneSpec("RE", "RERA", "flag", ("RE",)),
-    LaneSpec("VS", "Vibratory Snore", "flag", ("VS",)),
-    LaneSpec("UC", "Unclassified", "flag", ("UC",)),
+    LaneSpec(lane="PB", label="Periodic Breathing", kind="span", codes=("PB",)),
+    LaneSpec(lane=LARGE_LEAK_LANE, label="Large Leak", kind="span", codes=("LL",)),
+    LaneSpec(
+        lane="CA", label="Central / Clear Airway", kind="flag", codes=("CA", "CAA")
+    ),
+    LaneSpec(lane="MA", label="Mixed Apnea", kind="flag", codes=("MA",)),
+    LaneSpec(lane="OA", label="Obstructive Apnea", kind="flag", codes=("OA",)),
+    LaneSpec(lane="UA", label="Unclassified Apnea", kind="flag", codes=("UA",)),
+    LaneSpec(lane="H", label="Hypopnea", kind="flag", codes=("H",)),
+    LaneSpec(lane="FL", label="Flow Limitation", kind="flag", codes=("FL",)),
+    LaneSpec(lane="RE", label="RERA", kind="flag", codes=("RE",)),
+    LaneSpec(lane="VS", label="Vibratory Snore", kind="flag", codes=("VS",)),
+    LaneSpec(lane="UC", label="Unclassified", kind="flag", codes=("UC",)),
 )
 
 LANE_BY_CODE: dict[str, LaneSpec] = {
