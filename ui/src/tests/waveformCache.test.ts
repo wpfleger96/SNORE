@@ -21,6 +21,7 @@ function makeResponse(timestamps: number[], returnedSamples?: number): WaveformD
         total_samples: 1_000_000,
         downsampled: true,
         returned_samples: returnedSamples ?? timestamps.length,
+        thinning: 'none',
     }
 }
 

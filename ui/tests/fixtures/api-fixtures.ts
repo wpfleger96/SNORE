@@ -1409,6 +1409,7 @@ export const flowWaveformFixture: WaveformDataResponse = {
     total_samples: 863050,
     downsampled: true,
     returned_samples: FLOW_SAMPLE_COUNT,
+    thinning: 'none',
 }
 
 // Matches sessionDetailFixture statistics: 3 obstructive + 2 central apneas.
