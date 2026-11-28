@@ -101,6 +101,26 @@ class PaginatedResponse[T](BaseModel):
     offset: int
 
 
+WaveformType = Literal[
+    "flow",
+    "pressure",
+    "therapy_pressure",
+    "epap",
+    "leak",
+    "mv",
+    "rr",
+    "tv",
+    "spo2",
+    "pulse",
+    "fl",
+    "snore",
+    "ie_ratio",
+    "ti",
+    "pressure_hr",
+    "trigger_cycle",
+]
+
+
 class WaveformDataResponse(BaseModel):
     timestamps: list[float]
     values: list[float] = Field(
@@ -109,8 +129,15 @@ class WaveformDataResponse(BaseModel):
     sample_rate: float = Field(description="Sample rate (Hz)")
     unit: str
     total_samples: int
-    downsampled: bool
+    downsampled: bool = Field(
+        description="Fewer samples returned than the whole channel holds, including "
+        "when a window was requested; see thinning for whether LTTB ran"
+    )
     returned_samples: int
+    thinning: Literal["none", "lttb"] = Field(
+        description="lttb when this window was thinned, none when every sample in it "
+        "was returned"
+    )
 
 
 class SessionEnabledRequest(BaseModel):

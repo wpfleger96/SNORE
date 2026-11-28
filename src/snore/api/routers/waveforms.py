@@ -3,32 +3,13 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, Query
 
 from snore.api.deps import BoundedPathId, service_dep
-from snore.api.schemas import WaveformDataResponse
+from snore.api.schemas import WaveformDataResponse, WaveformType
 from snore.services import WaveformService
 from snore.services.schemas import EventComparisonResult, WaveformInfo
 
 router = APIRouter()
 
 WaveformServiceDep = Annotated[WaveformService, Depends(service_dep(WaveformService))]
-
-VALID_WAVEFORM_TYPES = Literal[
-    "flow",
-    "pressure",
-    "therapy_pressure",
-    "epap",
-    "leak",
-    "mv",
-    "rr",
-    "tv",
-    "spo2",
-    "pulse",
-    "fl",
-    "snore",
-    "ie_ratio",
-    "ti",
-    "pressure_hr",
-    "trigger_cycle",
-]
 
 
 @router.get("/{session_id}/waveforms", response_model=list[WaveformInfo])
@@ -56,7 +37,7 @@ async def compare_waveform_events(
 )
 async def get_waveform(
     session_id: BoundedPathId,
-    waveform_type: VALID_WAVEFORM_TYPES,
+    waveform_type: WaveformType,
     service: WaveformServiceDep,
     max_points: int = Query(default=2000, ge=100, le=10000),
     start_seconds: float | None = Query(default=None, ge=0, allow_inf_nan=False),
@@ -81,4 +62,5 @@ async def get_waveform(
         total_samples=total_samples,
         downsampled=returned < total_samples,
         returned_samples=returned,
+        thinning="lttb" if metadata["thinned"] else "none",
     )

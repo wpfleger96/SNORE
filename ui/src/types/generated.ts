@@ -983,6 +983,40 @@ export interface paths {
         patch?: never
         trace?: never
     }
+    '/api/v1/days/{day_date}/timeline': {
+        parameters: {
+            query?: never
+            header?: never
+            path?: never
+            cookie?: never
+        }
+        /** Get Night Timeline */
+        get: operations['get_night_timeline_api_v1_days__day_date__timeline_get']
+        put?: never
+        post?: never
+        delete?: never
+        options?: never
+        head?: never
+        patch?: never
+        trace?: never
+    }
+    '/api/v1/days/{day_date}/waveforms/{waveform_type}': {
+        parameters: {
+            query?: never
+            header?: never
+            path?: never
+            cookie?: never
+        }
+        /** Get Night Waveform */
+        get: operations['get_night_waveform_api_v1_days__day_date__waveforms__waveform_type__get']
+        put?: never
+        post?: never
+        delete?: never
+        options?: never
+        head?: never
+        patch?: never
+        trace?: never
+    }
     '/api/v1/db/recompute-days': {
         parameters: {
             query?: never
@@ -3734,6 +3768,26 @@ export interface components {
             /** Start Time */
             start_time: number
         }
+        /** EventLane */
+        EventLane: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: 'flag' | 'span'
+            /** Label */
+            label: string
+            /**
+             * Lane
+             * @description Lane key, e.g. CA or LL
+             */
+            lane: string
+            /**
+             * Markers
+             * @description Ascending by offset
+             */
+            markers: components['schemas']['LaneMarker'][]
+        }
         /**
          * EventTypeCount
          * @description Event type with count and percentage.
@@ -4464,6 +4518,49 @@ export interface components {
             /** Job Id */
             job_id: string
         }
+        /** LaneCompleteness */
+        LaneCompleteness: {
+            /**
+             * Derived Large Leak Truncated
+             * @description True when derived Large Leak spans were left out of the lane
+             */
+            derived_large_leak_truncated: boolean
+        }
+        /**
+         * LaneMarker
+         * @description One event on a lane.
+         */
+        LaneMarker: {
+            /**
+             * Duration Seconds
+             * @description Flag: the recorded event length; span: the span's length
+             */
+            duration_seconds: number | null
+            /**
+             * Event Type
+             * @description The stored event code; CAA stays CAA in the CA lane
+             */
+            event_type: string
+            /**
+             * Kind
+             * @description The lane's kind
+             * @enum {string}
+             */
+            kind: 'flag' | 'span'
+            /**
+             * Offset Seconds
+             * @description Flag: where the tick is drawn, the event's end (start plus its recorded duration, or its start when none was recorded). Span: the span's start. Seconds from night_start
+             */
+            offset_seconds: number
+            /** Session Id */
+            session_id: number
+            /**
+             * Source
+             * @description derived: a Large Leak span from the 24 L/min leak redline
+             * @enum {string}
+             */
+            source: 'device' | 'derived'
+        }
         /**
          * LargeLeakSpan
          * @description One stretch of leak at or above the 24 L/min redline (OSCAR's Large Leak).
@@ -4764,6 +4861,165 @@ export interface components {
              * @description Detected RERA events
              */
             reras?: components['schemas']['RERAEvent'][]
+        }
+        /**
+         * NightChannel
+         * @description One channel across a night's enabled sessions.
+         */
+        NightChannel: {
+            /**
+             * Categorical
+             * @description Codes: draw as steps with integer ticks
+             */
+            categorical: boolean
+            /** Device Id */
+            device_id: number
+            /** Returned Samples */
+            returned_samples: number
+            /** Sample Rate */
+            sample_rate: number
+            /**
+             * Segments
+             * @description One per enabled session that recorded the channel, by start
+             */
+            segments: components['schemas']['NightSegment'][]
+            /**
+             * Thinning
+             * @description none: every sample; lttb: thinned; run_starts: each code change kept (exact as steps); unavailable: too many code changes for max_points, no samples returned
+             * @enum {string}
+             */
+            thinning: 'none' | 'lttb' | 'run_starts' | 'unavailable'
+            /**
+             * Too Dense
+             * @description thinning is unavailable
+             */
+            too_dense: boolean
+            /**
+             * Total Samples
+             * @description Samples inside the window
+             */
+            total_samples: number
+            /** Unit */
+            unit: string
+        }
+        /**
+         * NightOverlap
+         * @description One stretch where two or more enabled sessions record at once.
+         */
+        NightOverlap: {
+            /** Duration Seconds */
+            duration_seconds: number
+            /**
+             * Offset Seconds
+             * @description Seconds from night_start
+             */
+            offset_seconds: number
+            /**
+             * Session Ids
+             * @description Sessions recording, ascending
+             */
+            session_ids: number[]
+        }
+        /** NightSegment */
+        NightSegment: {
+            /** Session Id */
+            session_id: number
+            /**
+             * Timestamps
+             * @description Seconds from night_start, ascending
+             */
+            timestamps: number[]
+            /**
+             * Values
+             * @description Samples; null marks a recording gap inside the session
+             */
+            values: (number | null)[]
+        }
+        /**
+         * NightSession
+         * @description An enabled session placed on the night's axis.
+         */
+        NightSession: {
+            /** Duration Seconds */
+            duration_seconds: number
+            /**
+             * Offset Seconds
+             * @description Seconds from night_start
+             */
+            offset_seconds: number
+            /** Session Id */
+            session_id: number
+        }
+        /**
+         * NightSpan
+         * @description A session's stretch on the night's axis (a mask-on span).
+         */
+        NightSpan: {
+            /** Duration Seconds */
+            duration_seconds: number
+            /**
+             * Offset Seconds
+             * @description Seconds from night_start
+             */
+            offset_seconds: number
+            /** Session Id */
+            session_id: number
+        }
+        /**
+         * NightTimeline
+         * @description One night's sessions and event lanes on a single axis.
+         */
+        NightTimeline: {
+            /**
+             * Channels
+             * @description Channels at least one enabled session recorded, in chart order
+             */
+            channels: string[]
+            completeness: components['schemas']['LaneCompleteness']
+            /**
+             * Date
+             * Format: date
+             */
+            date: string
+            /**
+             * Device Id
+             * @description The device the night resolved to
+             */
+            device_id: number | null
+            /**
+             * Duration Seconds
+             * @description night_start to the end of the last enabled session
+             */
+            duration_seconds: number
+            /**
+             * Excluded Session Count
+             * @description Disabled sessions on the date
+             */
+            excluded_session_count: number
+            /**
+             * Lanes
+             * @description Every lane the device has ever produced an event for, in OSCAR's Daily order, empty on a night without one
+             */
+            lanes: components['schemas']['EventLane'][]
+            /**
+             * Mask On Spans
+             * @description Null when any session's mask segments are unknown
+             */
+            mask_on_spans: components['schemas']['NightSpan'][] | null
+            /**
+             * Night Start
+             * @description Device wall-clock start of the earliest enabled session; null when the night has none
+             */
+            night_start: string | null
+            /**
+             * Other Device Ids
+             * @description Other devices with a night on this date, ascending
+             */
+            other_device_ids: number[]
+            /** Overlaps */
+            overlaps: components['schemas']['NightOverlap'][]
+            /** Sessions */
+            sessions: components['schemas']['NightSession'][]
         }
         /** PaginatedResponse[AnalysisListItem] */
         PaginatedResponse_AnalysisListItem_: {
@@ -7086,7 +7342,10 @@ export interface components {
         }
         /** WaveformDataResponse */
         WaveformDataResponse: {
-            /** Downsampled */
+            /**
+             * Downsampled
+             * @description Fewer samples returned than the whole channel holds, including when a window was requested; see thinning for whether LTTB ran
+             */
             downsampled: boolean
             /** Returned Samples */
             returned_samples: number
@@ -7095,6 +7354,12 @@ export interface components {
              * @description Sample rate (Hz)
              */
             sample_rate: number
+            /**
+             * Thinning
+             * @description lttb when this window was thinned, none when every sample in it was returned
+             * @enum {string}
+             */
+            thinning: 'none' | 'lttb'
             /** Timestamps */
             timestamps: number[]
             /** Total Samples */
@@ -8410,6 +8675,92 @@ export interface operations {
                 }
                 content: {
                     'application/json': components['schemas']['DayExperimentalMetrics']
+                }
+            }
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown
+                }
+                content: {
+                    'application/json': components['schemas']['HTTPValidationError']
+                }
+            }
+        }
+    }
+    get_night_timeline_api_v1_days__day_date__timeline_get: {
+        parameters: {
+            query?: {
+                device_id?: number | null
+            }
+            header?: never
+            path: {
+                day_date: string
+            }
+            cookie?: never
+        }
+        requestBody?: never
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown
+                }
+                content: {
+                    'application/json': components['schemas']['NightTimeline']
+                }
+            }
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown
+                }
+                content: {
+                    'application/json': components['schemas']['HTTPValidationError']
+                }
+            }
+        }
+    }
+    get_night_waveform_api_v1_days__day_date__waveforms__waveform_type__get: {
+        parameters: {
+            query?: {
+                device_id?: number | null
+                max_points?: number
+                start_seconds?: number | null
+                end_seconds?: number | null
+            }
+            header?: never
+            path: {
+                day_date: string
+                waveform_type:
+                    | 'flow'
+                    | 'pressure'
+                    | 'therapy_pressure'
+                    | 'epap'
+                    | 'leak'
+                    | 'mv'
+                    | 'rr'
+                    | 'tv'
+                    | 'spo2'
+                    | 'pulse'
+                    | 'fl'
+                    | 'snore'
+                    | 'ie_ratio'
+                    | 'ti'
+                    | 'pressure_hr'
+                    | 'trigger_cycle'
+            }
+            cookie?: never
+        }
+        requestBody?: never
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown
+                }
+                content: {
+                    'application/json': components['schemas']['NightChannel']
                 }
             }
             /** @description Validation Error */

@@ -293,3 +293,35 @@ def test_oversized_session_id_returns_422(api_client, path):
     response = api_client.get(path.format(id=2**63))
 
     assert response.status_code == 422
+
+
+class TestWaveformThinning:
+    def test_full_resolution_window_reports_no_thinning(
+        self, api_client, db_session, test_device, test_session_factory
+    ):
+        session = test_session_factory(
+            test_device.id, start_time=datetime(2024, 1, 1, 22, 0)
+        )
+        _seed_waveform(db_session, session.id, n=10_000)
+
+        body = api_client.get(
+            f"/api/v1/sessions/{session.id}/waveforms/flow"
+            "?start_seconds=0&end_seconds=0.36&max_points=100"
+        ).json()
+
+        assert (body["downsampled"], body["thinning"]) == (True, "none")
+        assert body["returned_samples"] == 10
+
+    def test_thinned_window_reports_lttb(
+        self, api_client, db_session, test_device, test_session_factory
+    ):
+        session = test_session_factory(
+            test_device.id, start_time=datetime(2024, 1, 1, 22, 0)
+        )
+        _seed_waveform(db_session, session.id, n=10_000)
+
+        body = api_client.get(
+            f"/api/v1/sessions/{session.id}/waveforms/flow?max_points=100"
+        ).json()
+
+        assert (body["thinning"], body["returned_samples"]) == ("lttb", 100)

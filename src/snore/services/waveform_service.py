@@ -405,8 +405,10 @@ class WaveformService(ProfileScopedService):
             timestamps = timestamps[lo:hi]
             values = values[lo:hi]
 
+        metadata["thinned"] = False
         if max_points and len(timestamps) > max_points:
             timestamps, values = lttb_downsample(timestamps, values, max_points)
+            metadata["thinned"] = True
 
         return timestamps, values, metadata
 

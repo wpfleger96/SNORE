@@ -30,7 +30,7 @@ logger = logging.getLogger(__name__)
 WaveformSeries = tuple[np.ndarray, np.ndarray]
 
 
-def _run_starts(
+def run_starts(
     offsets: np.ndarray, values: np.ndarray, sample_rate: float
 ) -> tuple[np.ndarray, np.ndarray]:
     """First sample of each run of equal values, both edges of each recording
@@ -55,7 +55,7 @@ def compute_waveform_window(raw: RawWaveformWindow) -> WaveformWindow:
     """Pure — no DB access. Deserializes bytes, slices window, downsamples.
 
     Downsampling uses LTTB, except on categorical channels, which keep their
-    run starts and recording-gap edges (``_run_starts``) and may then exceed
+    run starts and recording-gap edges (``run_starts``) and may then exceed
     ``max_points``.
     """
 
@@ -83,7 +83,7 @@ def compute_waveform_window(raw: RawWaveformWindow) -> WaveformWindow:
         original_count = int(len(ts_slice))
         if request.max_points is not None and original_count > request.max_points:
             if raw_ch.waveform_type in CATEGORICAL_WAVEFORM_CHANNELS:
-                ts_slice, v_slice = _run_starts(ts_slice, v_slice, raw_ch.sample_rate)
+                ts_slice, v_slice = run_starts(ts_slice, v_slice, raw_ch.sample_rate)
             else:
                 # DTO bounds max_points to >= 2, which lttb_downsample requires
                 ts_slice, v_slice = lttb_downsample(
