@@ -41,6 +41,10 @@
             <!-- Comparison Table -->
             <div v-if="history.length > 1" class="section-card">
                 <h2>Period Comparison</h2>
+                <p v-if="data?.best_index != null" class="text-muted-foreground mb-3 text-sm">
+                    Best and Worst mark the periods with the lowest and highest average AHI,
+                    weighted by hours of use, among periods of at least {{ RANK_MIN_DAYS }} days.
+                </p>
                 <div v-if="isMobile" class="card-list">
                     <div
                         v-for="row in comparisonRows"
@@ -312,7 +316,12 @@ import ErrorState from '@/components/ErrorState.vue'
 
 const { isMobile } = useIsMobile()
 
-const { data, loading, error, reload } = useApiLoad(() => getRxAll(), 'Failed to load RX data')
+const RANK_MIN_DAYS = 7
+
+const { data, loading, error, reload } = useApiLoad(
+    () => getRxAll(RANK_MIN_DAYS),
+    'Failed to load RX data',
+)
 
 const history = computed(() => data.value?.history ?? [])
 const current = computed(() => data.value?.current ?? null)
