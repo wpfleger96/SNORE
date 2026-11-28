@@ -321,6 +321,7 @@ class SessionService(ProfileScopedService):
         duration_seconds = session.duration_seconds or 0.0
         return SessionDetail(
             id=session.id,
+            device_id=session.device_id,
             device_session_id=session.device_session_id,
             device_manufacturer=device.manufacturer if device else None,
             device_model=device.model if device else None,

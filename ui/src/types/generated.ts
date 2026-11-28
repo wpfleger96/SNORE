@@ -6079,6 +6079,11 @@ export interface components {
             channel_stats?: components['schemas']['DeviceChannelStats'] | null
             /** Data Quality Notes */
             data_quality_notes?: string[]
+            /**
+             * Device Id
+             * @description The device that recorded the session
+             */
+            device_id: number
             /** Device Manufacturer */
             device_manufacturer: string | null
             /** Device Model */

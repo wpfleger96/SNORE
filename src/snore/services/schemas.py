@@ -915,6 +915,7 @@ class SessionDetail(BaseModel):
     """Detailed view of a single session with all metadata."""
 
     id: int
+    device_id: int = Field(description="The device that recorded the session")
     device_session_id: str
     device_manufacturer: str | None
     device_model: str | None

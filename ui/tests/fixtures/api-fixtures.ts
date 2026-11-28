@@ -1245,6 +1245,7 @@ export const maskEpochsFixture: MaskEpochResponse[] = [
 
 export const sessionDetailFixture: SessionDetail = {
     id: 1470,
+    device_id: 1,
     device_session_id: '20260406_merged',
     device_manufacturer: 'ResMed',
     device_model: 'AirSense11AutoSet',

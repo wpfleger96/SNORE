@@ -431,3 +431,22 @@ async def test_mcp_timeline_equals_rest_timeline(
     mcp = await get_night_timeline(async_db_session, NIGHT, test_profile.id)
 
     assert mcp.model_dump(mode="json") == rest
+
+
+def test_session_detail_carries_its_own_device(
+    api_client, db_session, test_device, test_profile
+):
+    other = Device(
+        profile_id=test_profile.id, manufacturer="ResMed", model="X", serial_number="2"
+    )
+    db_session.add(other)
+    db_session.flush()
+    sessions = {}
+    for device in (test_device, other):
+        sessions[device.id] = _session(
+            db_session, device, _day(db_session, device), START, 600
+        )
+
+    for device_id, session in sessions.items():
+        body = api_client.get(f"/api/v1/sessions/{session.id}").json()
+        assert (body["device_id"], body["therapy_day"]) == (device_id, str(NIGHT))
