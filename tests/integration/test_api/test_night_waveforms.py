@@ -453,9 +453,10 @@ def test_session_detail_carries_its_own_device(
         assert (body["device_id"], body["therapy_day"]) == (device_id, str(NIGHT))
 
 
+@pytest.mark.parametrize("blob", [b"\x00\x01\x02", b""], ids=["corrupt", "empty"])
 @pytest.mark.parametrize("good_sessions", [0, 1])
 def test_corrupt_leak_makes_derived_large_leak_unavailable_for_night(
-    api_client, db_session, test_device, good_sessions
+    api_client, db_session, test_device, good_sessions, blob
 ):
     day = _day(db_session, test_device)
     leak = np.where(np.arange(20) % 2 == 0, 30.0, 0.0)
@@ -471,7 +472,7 @@ def test_corrupt_leak_makes_derived_large_leak_unavailable_for_night(
             waveform_type="leak",
             sample_rate=0.5,
             unit="L/min",
-            data_blob=b"\x00\x01\x02",
+            data_blob=blob,
             sample_count=20,
         )
     )
