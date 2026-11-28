@@ -489,6 +489,26 @@ describe('SessionDetailView derived Large Leak lane', () => {
         ])
     })
 
+    it('test_cap_caption_hidden_when_device_large_leak_replaces_derived_spans', async () => {
+        vi.mocked(getNightTimeline).mockResolvedValue({
+            sessions: [],
+            completeness: { derived_large_leak_unavailable: false },
+            lanes: LL_LANE([]),
+        } as never)
+        vi.mocked(getSessionEvents).mockResolvedValue([
+            { id: 1, event_type: 'LL', offset_seconds: 500, duration_seconds: 60, start_time: 0 },
+        ])
+
+        const wrapper = await mountSession(null, {
+            ...DISABLED_WITH_SPAN,
+            has_event_data: true,
+            leak_redline: { ...DISABLED_WITH_SPAN.leak_redline, large_leak_span_count: 501 },
+        })
+
+        expect(lanesOf(wrapper)[0]!.markers.map((m) => m.source)).toEqual(['device'])
+        expect(wrapper.text()).not.toContain('derived spans')
+    })
+
     it('test_unreadable_leak_data_notes_the_lane', async () => {
         vi.mocked(getNightTimeline).mockResolvedValue({
             sessions: [{ session_id: 7, offset_seconds: 0, duration_seconds: 28800 }],

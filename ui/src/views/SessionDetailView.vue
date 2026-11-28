@@ -1318,7 +1318,14 @@ const largeLeakNote = computed((): string | null => {
         return DERIVED_LARGE_LEAK_UNAVAILABLE
     }
     const redline = session.value?.leak_redline
-    if (!onNight && redline && redline.large_leak_span_count > redline.large_leak_spans.length) {
+    // Device-recorded Large Leak replaces the derived spans, so there is no capped list to caption.
+    const deviceLargeLeak = events.value.some((e) => e.event_type === 'LL')
+    if (
+        !onNight &&
+        !deviceLargeLeak &&
+        redline &&
+        redline.large_leak_span_count > redline.large_leak_spans.length
+    ) {
         return `Large Leak lane shows the ${redline.large_leak_spans.length} longest of ${redline.large_leak_span_count} derived spans`
     }
     return null
