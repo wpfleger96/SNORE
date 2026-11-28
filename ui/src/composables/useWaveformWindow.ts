@@ -74,6 +74,11 @@ export function useWaveformWindow(
             cache.store(fetchWindow, response, durationSec.value)
             const resolved = cache.resolve(startSec, endSec, durationSec.value)
             if (resolved.slice) data.value = resolved.slice
+            // Too dense only because of the padding: retry with the visible window. A second
+            // failure is then proven for the view itself, so this retries at most once.
+            if (response.resolution === 'unavailable' && resolved.fetchWindow) {
+                return runFetch(startSec, endSec, resolved.fetchWindow)
+            }
             error.value = null
             loading.value = false
             kickPrefetch(startSec, endSec, fetchedType)

@@ -214,12 +214,34 @@ describe('WaveformWindowCache resolution states', () => {
         expect(r.hit).toBe(false)
     })
 
-    it('test_unavailable_reused_for_containing_window_at_same_budget', () => {
+    it('test_padded_failure_alone_retries_the_visible_window', () => {
         const cache = new WaveformWindowCache()
         cache.store(fw(300, 600, 6000), makeSlice([], 'unavailable'), 10000)
 
-        // Resolving the same view expands to the same window and budget: no request.
-        expect(cache.resolve(400, 500, 10000).hit).toBe(true)
+        // Only the padding is proven too dense: ask for the view itself at its own budget.
+        const r = cache.resolve(400, 500, 10000)
+        expect(r.hit).toBe(false)
+        expect(r.fetchWindow).toEqual({ startSec: 400, endSec: 500, maxPoints: BASE_MAX_POINTS })
+    })
+
+    it('test_same_window_reuses_failure_once_padded_and_visible_both_failed', () => {
+        const cache = new WaveformWindowCache()
+        cache.store(fw(300, 600, 6000), makeSlice([], 'unavailable'), 10000)
+        cache.store(fw(400, 500, BASE_MAX_POINTS), makeSlice([], 'unavailable'), 10000)
+
+        const r = cache.resolve(400, 500, 10000)
+        expect(r.hit).toBe(true)
+        expect(r.slice!.resolution).toBe('unavailable')
+    })
+
+    it('test_pan_to_adjacent_window_is_not_answered_by_a_failure', () => {
+        const cache = new WaveformWindowCache()
+        cache.store(fw(300, 600, 6000), makeSlice([], 'unavailable'), 10000)
+        cache.store(fw(400, 500, BASE_MAX_POINTS), makeSlice([], 'unavailable'), 10000)
+
+        const r = cache.resolve(500, 600, 10000)
+        expect(r.hit).toBe(false)
+        expect(r.fetchWindow).toEqual({ startSec: 400, endSec: 700, maxPoints: 6000 })
     })
 
     it('test_narrower_lossless_beats_covering_unavailable', () => {

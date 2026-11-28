@@ -74,6 +74,7 @@ async function warmHeadroom(opts: PrefetchOptions): Promise<void> {
         endSec: opts.endSec,
         maxPoints: SERVER_MAX_POINTS,
     }
+    if (opts.cache.provesFailure(fetchWindow)) return
     try {
         opts.cache.store(fetchWindow, await opts.fetch(fetchWindow, opts.signal), opts.durationSec)
     } catch {

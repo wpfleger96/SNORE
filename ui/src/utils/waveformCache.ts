@@ -8,7 +8,9 @@
  *   lossless    — categorical run starts: a step drawing is exact at any zoom, so likewise.
  *   lossy       — LTTB: servable only while the sliced sub-window keeps MIN_INVIEW_POINTS.
  *   unavailable — too many code changes for the budget, no samples. It proves the same failure for
- *                 a request whose window contains its own at no larger a budget; nothing else.
+ *                 a request whose window contains its own at no larger a budget; nothing else. A
+ *                 view is served as unavailable only when its padded and visible-only requests
+ *                 are both proven to fail.
  *
  * Chunks are never merged or stitched. The full-night overview chunk is never evicted so Reset Zoom
  * is always instant; all other chunks evict LRU past MAX_CACHED_CHUNKS.
@@ -193,9 +195,15 @@ export class WaveformWindowCache {
                 fetchWindow: null,
             }
         }
-        const fetchWindow = this.expand(startSec, endSec, durationSec)
-        const failure = this.provenFailure(fetchWindow)
-        if (failure !== null) {
+        // The view is "too dense" only once both requests that could draw it are proven to fail: the
+        // padded one and the visible window at its own budget. If just the padded one is, the padding
+        // is what made it too dense, so fetch the visible window alone.
+        let fetchWindow = this.expand(startSec, endSec, durationSec)
+        const paddedFailure = this.provesFailure(fetchWindow)
+        const visible: FetchWindow = { startSec, endSec, maxPoints: BASE_MAX_POINTS }
+        const failure = paddedFailure && this.provesFailure(visible)
+        if (paddedFailure !== null) fetchWindow = visible
+        if (failure) {
             this.touch(failure)
             return { slice: sliceChunk(failure, startSec, endSec), hit: true, fetchWindow: null }
         }
@@ -242,7 +250,7 @@ export class WaveformWindowCache {
     }
 
     /** An unavailable chunk the request would only repeat: wider-or-equal window, no larger budget. */
-    private provenFailure(request: FetchWindow): Chunk | null {
+    provesFailure(request: FetchWindow): Chunk | null {
         for (const chunk of this.candidates()) {
             if (
                 chunk.resolution === 'unavailable' &&

@@ -6,7 +6,11 @@ vi.mock('@/api/waveforms')
 
 import { getWaveformData } from '@/api/waveforms'
 import { useWaveformWindow } from '@/composables/useWaveformWindow'
-import { createWaveformCacheRegistry, type WaveformSlice } from '@/utils/waveformCache'
+import {
+    createWaveformCacheRegistry,
+    type WaveformFetcher,
+    type WaveformSlice,
+} from '@/utils/waveformCache'
 import { sessionFetcher } from '@/utils/waveformSources'
 
 function asSlice(r: WaveformDataResponse, resolution: WaveformSlice['resolution']): WaveformSlice {
@@ -89,6 +93,43 @@ afterEach(() => {
 })
 
 describe('useWaveformWindow', () => {
+    it('test_padding_too_dense_retries_the_visible_window_once', async () => {
+        // Night channels can come back too dense; the session endpoint never does.
+        const fetcher = vi.fn<WaveformFetcher>(async () => ({
+            timestamps: [],
+            values: [],
+            unit: '',
+            resolution: 'unavailable',
+        }))
+        const composable = useWaveformWindow(
+            () => fetcher,
+            ref('trigger_cycle'),
+            createWaveformCacheRegistry(),
+            ref(10000),
+        )
+
+        composable.loadWindow(400, 500)
+        await flushPromises()
+
+        expect(fetcher.mock.calls.slice(0, 2).map((c) => c[0])).toEqual([
+            { startSec: 300, endSec: 600, maxPoints: 6000 },
+            { startSec: 400, endSec: 500, maxPoints: 2000 },
+        ])
+        expect(composable.data.value!.resolution).toBe('unavailable')
+        expect(composable.loading.value).toBe(false)
+
+        // Same window again: every request for the view, headroom prefetch included, is a proven
+        // failure, so none is repeated.
+        const forView = () =>
+            fetcher.mock.calls.filter(
+                ([w]) => w.startSec >= 300 && w.endSec <= 600 && w.endSec - w.startSec >= 100,
+            ).length
+        const before = forView()
+        composable.loadWindow(400, 500)
+        await flushPromises()
+        expect(forView()).toBe(before)
+    })
+
     it('test_first_load_fetches_full_night_and_stores', async () => {
         mockGetWaveformData.mockResolvedValueOnce(makeResponse({ timestamps: [0, 50, 100] }))
         const { composable } = makeComposable()
