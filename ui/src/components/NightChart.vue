@@ -21,7 +21,8 @@
         </div>
         <div
             v-else-if="error && !data"
-            class="h-60 flex items-center justify-center text-destructive"
+            class="h-60 flex items-center justify-center"
+            :class="unreadable ? 'text-muted-foreground' : 'text-destructive'"
         >
             {{ error }}
         </div>
@@ -52,7 +53,7 @@ import uPlotLib from 'uplot'
 import { Loader2, X } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import WaveformChart from './WaveformChart.vue'
-import { getNightWaveform } from '@/api/days'
+import { getNightWaveform, UNREADABLE_CHANNEL } from '@/api/days'
 import { BASE_MAX_POINTS } from '@/constants/waveform'
 import { useWaveformWindow } from '@/composables/useWaveformWindow'
 import { WAVEFORM_LABELS, type ChartBand } from '@/types'
@@ -109,6 +110,8 @@ const data = computed<ChartData | null>(() =>
 )
 const loading = computed(() => (props.overlapping ? overlapLoading.value : cached.loading.value))
 const error = computed(() => (props.overlapping ? overlapError.value : cached.error.value))
+// An unreadable channel is a state of the data, not a failed request, so it is not shown as one.
+const unreadable = computed(() => error.value?.startsWith(UNREADABLE_CHANNEL) ?? false)
 
 async function loadOverlapping(start: number, end: number): Promise<void> {
     overlapAbort?.abort()

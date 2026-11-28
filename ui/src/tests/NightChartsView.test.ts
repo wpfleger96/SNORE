@@ -278,4 +278,31 @@ describe('NightChartsView', () => {
 
         expect(wrapper.text()).toContain('Derived Large Leak unavailable: leak data unreadable')
     })
+
+    it('test_unreadable_channel_shows_a_muted_note_and_is_not_refetched', async () => {
+        const { UNREADABLE_CHANNEL } =
+            await vi.importActual<typeof import('@/api/days')>('@/api/days')
+        vi.mocked(getNightWaveform).mockRejectedValue(
+            new Error(`${UNREADABLE_CHANNEL} (leak data unreadable for session 12)`),
+        )
+        const wrapper = mountView()
+        reveal(0)
+        await flushPromises()
+        const calls = vi.mocked(getNightWaveform).mock.calls.length
+
+        const note = wrapper.find('.text-muted-foreground.h-60')
+        expect(note.text()).toContain('Data unreadable for this night')
+        expect(wrapper.find('.text-destructive').exists()).toBe(false)
+        await flushPromises()
+        expect(vi.mocked(getNightWaveform).mock.calls.length).toBe(calls)
+    })
+
+    it('test_other_failures_still_show_as_errors', async () => {
+        vi.mocked(getNightWaveform).mockRejectedValue(new Error('Network Error'))
+        const wrapper = mountView()
+        reveal(0)
+        await flushPromises()
+
+        expect(wrapper.find('.text-destructive').text()).toBe('Network Error')
+    })
 })

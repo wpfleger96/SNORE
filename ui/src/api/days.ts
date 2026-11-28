@@ -1,3 +1,4 @@
+import { isAxiosError } from 'axios'
 import { apiGet } from './client'
 import type {
     PaginatedResponse,
@@ -48,10 +49,35 @@ export interface NightWaveformParams {
     end_seconds?: number
 }
 
-export const getNightWaveform = apiGet<
+const fetchNightWaveform = apiGet<
     NightChannel,
     [date: string, waveformType: string, params: NightWaveformParams, signal?: AbortSignal]
 >(
     (date, waveformType) => `/days/${date}/waveforms/${waveformType}`,
     (_date, _waveformType, params, signal) => ({ params, signal }),
 )
+
+export const UNREADABLE_CHANNEL = 'Data unreadable for this night'
+
+/** The server could not decode a session's samples for this channel; retrying cannot help. */
+export class UnreadableChannelError extends Error {
+    constructor(detail: string) {
+        super(`${UNREADABLE_CHANNEL} (${detail})`)
+        this.name = 'UnreadableChannelError'
+    }
+}
+
+// An unreadable channel is a 422 whose detail is a string; a bad query's 422 detail is a list.
+export async function getNightWaveform(
+    ...args: Parameters<typeof fetchNightWaveform>
+): Promise<NightChannel> {
+    try {
+        return await fetchNightWaveform(...args)
+    } catch (err: unknown) {
+        const detail: unknown = isAxiosError(err) ? err.response?.data?.detail : undefined
+        if (isAxiosError(err) && err.response?.status === 422 && typeof detail === 'string') {
+            throw new UnreadableChannelError(detail)
+        }
+        throw err
+    }
+}
