@@ -216,6 +216,51 @@ describe('NightChartsView', () => {
         expect(wrapper.text()).toContain('Show chart')
     })
 
+    it('test_hide_show_hide_show_brings_the_chart_back_each_time', async () => {
+        // Stands in for the real Select's uncontrolled contract: it keeps its last value for as long
+        // as it stays mounted and emits only when the picked value changes.
+        const UncontrolledSelect = defineComponent({
+            emits: ['update:modelValue'],
+            setup(_p, { emit }) {
+                let value: string | null = null
+                return () =>
+                    h(
+                        'div',
+                        ['flow', 'leak'].map((t) =>
+                            h('button', {
+                                class: `pick-${t}`,
+                                onClick: () => {
+                                    if (value === t) return
+                                    value = t
+                                    emit('update:modelValue', t)
+                                },
+                            }),
+                        ),
+                    )
+            },
+        })
+        const wrapper = mount(NightChartsView, {
+            props: {
+                timeline: timeline(),
+                deviceId: 3,
+                cacheRegistry: createWaveformCacheRegistry(),
+            },
+            global: { stubs: { Select: UncontrolledSelect } },
+        })
+        await flushPromises()
+        const hide = (label: string) =>
+            wrapper.find(`button[aria-label="Hide ${label}"]`).trigger('click')
+        const shownCount = () => wrapper.findAll('button[aria-label^="Hide"]').length
+
+        await hide('Leak Rate') // keeps a second chart hidden throughout
+        await hide('Flow Rate')
+        await wrapper.find('.pick-flow').trigger('click')
+        expect(shownCount()).toBe(2)
+        await hide('Flow Rate')
+        await wrapper.find('.pick-flow').trigger('click')
+        expect(shownCount()).toBe(2)
+    })
+
     it('test_three_overlapping_sessions_give_three_series_with_alignment_holes', async () => {
         vi.mocked(getNightWaveform).mockResolvedValue(
             channel([

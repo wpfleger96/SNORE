@@ -5,7 +5,13 @@
                 Drag across any chart to zoom; every chart and the event lanes follow.
             </p>
             <div class="flex items-center gap-2">
-                <Select v-if="hidden.length" @update:model-value="(v) => showChart(v as string)">
+                <!-- Keyed on the hidden list: an uncontrolled Select emits only when its value
+                     changes, so without a fresh one, showing the same chart twice would do nothing. -->
+                <Select
+                    v-if="hidden.length"
+                    :key="hidden.join()"
+                    @update:model-value="(v) => showChart(v as string)"
+                >
                     <SelectTrigger class="h-8 w-[180px] text-sm">
                         <SelectValue placeholder="Show chart" />
                     </SelectTrigger>
