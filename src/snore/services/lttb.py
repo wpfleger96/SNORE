@@ -95,6 +95,9 @@ def lttb_downsample(
             (point_a_x - avg_x) * (values[range_start:range_end] - point_a_y)
             - (point_a_x - timestamps[range_start:range_end]) * (avg_y - point_a_y)
         )
+        # A missing sample scores -1, the old loop's floor, so it never beats a
+        # real one; an all-missing bucket keeps its first point, as before.
+        areas = np.where(np.isnan(areas), -1.0, areas)
         max_area_point = (
             range_start + int(np.argmax(areas)) if len(areas) else range_start
         )
