@@ -30,6 +30,13 @@
             :sync-key="syncKey"
             @zoom="onZoom"
         />
+        <p
+            v-if="timeline.completeness.derived_large_leak_unavailable"
+            class="text-xs text-muted-foreground"
+        >
+            {{ DERIVED_LARGE_LEAK_UNAVAILABLE }}
+        </p>
+        <p v-if="overlapNote" class="text-xs text-muted-foreground">{{ overlapNote }}</p>
         <NightChart
             v-for="type in shown"
             :key="`${deviceId}-${type}`"
@@ -62,6 +69,7 @@ import {
     SelectValue,
 } from '@/components/ui/select'
 import EventLanesChart from './EventLanesChart.vue'
+import { DERIVED_LARGE_LEAK_UNAVAILABLE } from '@/constants/eventLanes'
 import NightChart from './NightChart.vue'
 import { WAVEFORM_LABELS, type ChartBand, type NightTimeline } from '@/types'
 import type { WaveformCacheRegistry } from '@/utils/waveformCache'
@@ -82,6 +90,16 @@ const hidden = computed(() => props.timeline.channels.filter((t) => hiddenSet.va
 const startEpoch = computed(() => {
     const ms = props.timeline.night_start ? new Date(props.timeline.night_start).getTime() : NaN
     return Number.isFinite(ms) ? Math.floor(ms / 1000) : 0
+})
+
+// Overlapping sessions are drawn as separate lines; say so, naming every session involved.
+const overlapNote = computed(() => {
+    const ids = [...new Set(props.timeline.overlaps.flatMap((o) => o.session_ids))].sort(
+        (a, b) => a - b,
+    )
+    return ids.length
+        ? `Sessions overlap: ${ids.join(', ')} record at the same time, each drawn as its own line.`
+        : null
 })
 
 // The leak chart bands Large Leak from the timeline's LL lane (device and derived alike).

@@ -241,4 +241,41 @@ describe('NightChartsView', () => {
         expect(extra[0]).toEqual([undefined, 5, undefined, 6, undefined, undefined])
         expect(extra[1]).toEqual([undefined, undefined, 7, undefined, undefined, 8])
     })
+
+    it('test_overlapping_sessions_note_names_every_session', async () => {
+        vi.mocked(getNightWaveform).mockResolvedValue(channel([]))
+        const wrapper = mountView(
+            timeline({
+                overlaps: [
+                    { offset_seconds: 100, duration_seconds: 50, session_ids: [12, 11] },
+                    { offset_seconds: 120, duration_seconds: 10, session_ids: [11, 12, 13] },
+                ],
+            }),
+        )
+        await flushPromises()
+
+        expect(wrapper.text()).toContain('Sessions overlap: 11, 12, 13 record at the same time')
+    })
+
+    it('test_no_overlap_shows_no_note', async () => {
+        const wrapper = mountView()
+        await flushPromises()
+
+        expect(wrapper.text()).not.toContain('Sessions overlap')
+        expect(wrapper.text()).not.toContain('Derived Large Leak unavailable')
+    })
+
+    it('test_unreadable_leak_data_notes_the_lanes', async () => {
+        const wrapper = mountView(
+            timeline({
+                completeness: {
+                    derived_large_leak_truncated: false,
+                    derived_large_leak_unavailable: true,
+                },
+            }),
+        )
+        await flushPromises()
+
+        expect(wrapper.text()).toContain('Derived Large Leak unavailable: leak data unreadable')
+    })
 })
