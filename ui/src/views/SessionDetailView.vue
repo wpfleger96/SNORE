@@ -117,6 +117,9 @@
                 :duration-sec="fullDuration"
                 @zoom="applyZoom"
             />
+            <p v-if="lanes.length && largeLeakNote" class="mb-2 text-xs text-muted-foreground">
+                {{ largeLeakNote }}
+            </p>
 
             <template v-if="!multiMode">
                 <!-- Full-height spinner only before first data; refetches keep the chart mounted with a corner spinner (:refetching) -->
@@ -1069,7 +1072,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch, nextTick, toRef } from 'vue'
+import { ref, shallowRef, computed, watch, nextTick, toRef } from 'vue'
 import { isAxiosError } from 'axios'
 import { useRoute, useRouter } from 'vue-router'
 import type { DateValue } from 'reka-ui'
@@ -1090,7 +1093,11 @@ import WaveformChart from '@/components/WaveformChart.vue'
 import WaveformToolbar from '@/components/WaveformToolbar.vue'
 import MultiWaveformView from '@/components/MultiWaveformView.vue'
 import EventLanesChart from '@/components/EventLanesChart.vue'
-import { sessionLanes } from '@/constants/eventLanes'
+import {
+    DERIVED_LARGE_LEAK_UNAVAILABLE,
+    derivedLargeLeakMarker,
+    sessionLanes,
+} from '@/constants/eventLanes'
 import StatCard from '@/components/StatCard.vue'
 import DeviceChannelStatsTable from '@/components/DeviceChannelStatsTable.vue'
 import MaskOnSpansTable from '@/components/MaskOnSpansTable.vue'
@@ -1120,7 +1127,14 @@ import {
     secToHours,
 } from '@/utils/formatting'
 import { maskEntryName, styleLabel } from '@/utils/maskOptions'
-import type { ChartBand, SessionDetail, EventItem, EventLane, HealthNightDetailRead } from '@/types'
+import type {
+    ChartBand,
+    SessionDetail,
+    EventItem,
+    LaneMarker,
+    NightTimeline,
+    HealthNightDetailRead,
+} from '@/types'
 
 const props = defineProps<{ sessionId: number }>()
 const route = useRoute()
@@ -1272,8 +1286,44 @@ const singleChartRef = ref<InstanceType<typeof WaveformChart>>()
 const lanesRef = ref<InstanceType<typeof EventLanesChart>>()
 // The device's lane list comes from the night timeline, so every type the device has ever scored
 // keeps a row; this session's events fill them. A timeline failure just hides the lanes.
-const deviceLanes = ref<EventLane[]>([])
-const lanes = computed(() => sessionLanes(props.sessionId, deviceLanes.value, events.value))
+const timeline = shallowRef<NightTimeline | null>(null)
+
+// This session's derived Large Leak spans in session seconds. An enabled session takes them from
+// the timeline's uncapped lane (night offsets shifted to the session start); a disabled session is
+// not on the timeline, so it falls back to its own redline spans, which keep only the longest 500.
+const derivedLargeLeak = computed((): LaneMarker[] => {
+    const night = timeline.value
+    const id = props.sessionId
+    const onNight = night?.sessions.find((s) => s.session_id === id)
+    if (onNight) {
+        return (night!.lanes.find((l) => l.lane === 'LL')?.markers ?? [])
+            .filter((m) => m.session_id === id && m.source === 'derived')
+            .map((m) => ({ ...m, offset_seconds: m.offset_seconds - onNight.offset_seconds }))
+    }
+    if (night?.completeness.derived_large_leak_unavailable) return []
+    return (session.value?.leak_redline?.large_leak_spans ?? []).map((span) =>
+        derivedLargeLeakMarker(id, span.offset_seconds, span.duration_seconds),
+    )
+})
+const lanes = computed(() =>
+    sessionLanes(
+        props.sessionId,
+        timeline.value?.lanes ?? [],
+        events.value,
+        derivedLargeLeak.value,
+    ),
+)
+const largeLeakNote = computed((): string | null => {
+    if (timeline.value?.completeness.derived_large_leak_unavailable) {
+        return DERIVED_LARGE_LEAK_UNAVAILABLE
+    }
+    const redline = session.value?.leak_redline
+    const onNight = timeline.value?.sessions.some((s) => s.session_id === props.sessionId)
+    if (!onNight && redline && redline.large_leak_span_count > redline.large_leak_spans.length) {
+        return `Large Leak lane shows the ${redline.large_leak_spans.length} longest of ${redline.large_leak_span_count} derived spans`
+    }
+    return null
+})
 const multiViewRef = ref<InstanceType<typeof MultiWaveformView>>()
 
 const rawT = route.query.t ? Number(route.query.t) : null
@@ -1475,7 +1525,7 @@ watch(
         healthError.value = null
         healthNight.value = null
         resetWaveformData()
-        deviceLanes.value = []
+        timeline.value = null
         cacheRegistry.clear()
         void loadDates()
 
@@ -1486,7 +1536,7 @@ watch(
 
             getNightTimeline(s.therapy_day, s.device_id)
                 .then((t) => {
-                    if (gen === loadGeneration) deviceLanes.value = t.lanes
+                    if (gen === loadGeneration) timeline.value = t
                 })
                 .catch(() => {})
 

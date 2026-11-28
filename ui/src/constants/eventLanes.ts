@@ -33,6 +33,8 @@ export const EVENT_LANES: LaneSpec[] = [
     { lane: 'UC', codes: ['UC'], label: 'Unclassified', kind: 'flag', color: '#9ca3af' },
 ]
 
+export const DERIVED_LARGE_LEAK_UNAVAILABLE = 'Derived Large Leak unavailable: leak data unreadable'
+
 const FALLBACK_COLOR = '#9ca3af'
 
 export function laneColor(lane: string): string {
@@ -40,15 +42,19 @@ export function laneColor(lane: string): string {
 }
 
 /**
- * Fill the device's lanes (the night timeline's list, in its order) with one session's events.
- * Every lane stays, empty when the session has none of its codes. Flags sit at the annotation time
- * (start plus recorded duration), spans run from start for their duration, as on the timeline.
+ * Fill the device's lanes (the night timeline's list, in its order) with one session's markers.
+ * Every lane stays, empty when the session has none of its codes. Device events become flags at
+ * the annotation time (start plus recorded duration) or spans from their start. `derivedLargeLeak`
+ * are SNORE's leak-redline spans for this session, in session-relative seconds; they are dropped
+ * when the device recorded Large Leak itself, whose scoring wins (plan section 4).
  */
 export function sessionLanes(
     sessionId: number,
     deviceLanes: Pick<EventLane, 'lane' | 'label' | 'kind'>[],
     events: EventItem[],
+    derivedLargeLeak: LaneMarker[] = [],
 ): EventLane[] {
+    const deviceLargeLeak = events.some((e) => e.event_type === 'LL')
     return deviceLanes.map(({ lane, label, kind }) => {
         const codes = EVENT_LANES.find((l) => l.lane === lane)?.codes ?? [lane]
         const markers: LaneMarker[] = events
@@ -64,6 +70,23 @@ export function sessionLanes(
                 duration_seconds: e.duration_seconds ?? null,
                 source: 'device',
             }))
+        if (lane === 'LL' && !deviceLargeLeak) markers.push(...derivedLargeLeak)
         return { lane, label, kind, markers }
     })
+}
+
+/** A derived Large Leak span, as a lane marker, in seconds from the session start. */
+export function derivedLargeLeakMarker(
+    sessionId: number,
+    offsetSeconds: number,
+    durationSeconds: number,
+): LaneMarker {
+    return {
+        session_id: sessionId,
+        event_type: 'LL',
+        kind: 'span',
+        offset_seconds: offsetSeconds,
+        duration_seconds: durationSeconds,
+        source: 'derived',
+    }
 }
