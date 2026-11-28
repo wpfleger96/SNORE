@@ -1,4 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
+import { nextTick } from 'vue'
 import { mount, flushPromises } from '@vue/test-utils'
 
 // uPlot is called at module scope (uPlot.sync(...)); mock it before importing the component.
@@ -41,7 +42,7 @@ vi.mock('@/components/WaveformChart.vue', () => ({
             'events',
             'bands',
         ],
-        emits: ['zoom'],
+        emits: ['zoom', 'reset'],
         // Viewport methods the parent drives via chartRefs (no-ops for the stub).
         methods: {
             setScaleX() {},
@@ -266,6 +267,39 @@ describe('MultiWaveformView', () => {
 
         // Assert: exactly one user-facing refetch per chart; the zoom's prefetch stayed in cache.
         expect(mockGetWaveformData).toHaveBeenCalledTimes(2)
+    })
+
+    it('test_one_synced_drag_loads_each_chart_once', async () => {
+        // Windowed fetches stay in flight, as they do while the synced charts emit one by one.
+        mockGetWaveformData.mockImplementation((_s, _t, params) =>
+            params?.start_seconds !== undefined
+                ? new Promise(() => {})
+                : Promise.resolve(makeResponse({ returned_samples: 10000, thinning: 'lttb' })),
+        )
+        const wrapper = mount(MultiWaveformView, {
+            props: makeProps({ initialTypes: ['flow', 'pressure'] }),
+        })
+        await flushPromises()
+        mockGetWaveformData.mockClear()
+
+        // Every synced chart applies the drag and emits the same window from its own timer.
+        for (const chart of wrapper.findAllComponents({ name: 'WaveformChart' })) {
+            chart.vm.$emit('zoom', 10, 20)
+            await nextTick()
+        }
+
+        expect(mockGetWaveformData).toHaveBeenCalledTimes(2)
+        expect(wrapper.emitted('zoom')).toEqual([[10, 20]])
+    })
+
+    it('test_double_click_asks_the_page_to_reset', async () => {
+        mockGetWaveformData.mockResolvedValue(makeResponse())
+        const wrapper = mount(MultiWaveformView, { props: makeProps() })
+        await flushPromises()
+
+        wrapper.findComponent({ name: 'WaveformChart' }).vm.$emit('reset')
+
+        expect(wrapper.emitted('reset')).toHaveLength(1)
     })
 
     it('test_type_switch_and_back_reuses_cached_full_night', async () => {

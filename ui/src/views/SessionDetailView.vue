@@ -108,14 +108,17 @@
                 @add-chart="handleAddChart"
             />
 
+            <!-- Multi-chart mode puts each chart in a padded card; inset the lanes to match. -->
             <EventLanesChart
                 v-if="lanes.length"
                 class="mb-2"
+                :class="{ 'border-x border-transparent px-3': multiMode }"
                 :lanes="lanes"
                 :start-epoch="startEpoch"
                 :duration-sec="fullDuration"
                 :window="currentZoomRange"
                 @zoom="applyZoom"
+                @reset="handleResetZoom"
             />
             <p v-if="lanes.length && largeLeakNote" class="mb-2 text-xs text-muted-foreground">
                 {{ largeLeakNote }}
@@ -148,6 +151,7 @@
                     :start-epoch="startEpoch"
                     :refetching="waveformLoading"
                     @zoom="handleZoom"
+                    @reset="handleResetZoom"
                 />
                 <div
                     v-if="waveformData && waveformError && !waveformLoading"
@@ -169,6 +173,7 @@
                 :cache-registry="cacheRegistry"
                 :duration-sec="fullDuration"
                 @zoom="handleZoom"
+                @reset="handleResetZoom"
             />
         </div>
 

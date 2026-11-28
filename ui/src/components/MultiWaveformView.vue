@@ -65,6 +65,7 @@
                 :start-epoch="startEpoch"
                 :refetching="chart.loading"
                 @zoom="onZoom"
+                @reset="emit('reset')"
             />
             <div
                 v-if="chart.data && chart.error && !chart.loading"
@@ -92,6 +93,7 @@ import WaveformChart from './WaveformChart.vue'
 import InfoHint from '@/components/InfoHint.vue'
 import { prefetchAdjacentWindows } from '@/utils/waveformPrefetch'
 import { sessionFetcher } from '@/utils/waveformSources'
+import { sameWindow, type ZoomWindow } from '@/utils/zoomMath'
 import { WAVEFORM_LABELS, WAVEFORM_GLOSSARY_MAP } from '@/types'
 import type { ChartBand, EventItem, WaveformType } from '@/types'
 import type { WaveformCacheRegistry, WaveformSlice } from '@/utils/waveformCache'
@@ -110,6 +112,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
     zoom: [startSec: number, endSec: number]
+    reset: []
 }>()
 
 interface ChartState {
@@ -226,7 +229,13 @@ function updateChartType(idx: number, newType: string): void {
     void loadChart(chart)
 }
 
+// The window the charts were last moved to. Every synced chart emits the same window after one drag;
+// only the first may reload, or each chart would reload once per chart.
+let shownWindow: ZoomWindow | null = null
+
 function onZoom(startSec: number, endSec: number): void {
+    if (sameWindow(shownWindow, { start: startSec, end: endSec })) return
+    shownWindow = { start: startSec, end: endSec }
     // Data swaps no longer rescale; propagate the viewport to every chart explicitly. The origin
     // chart already sits at this window, so its setScaleX is a no-op (idempotence guard).
     chartRefs.value.forEach((r) => r?.setScaleX(startSec, endSec))
@@ -249,6 +258,7 @@ onBeforeUnmount(() => {
 defineExpose({
     addChart,
     async resetZoom() {
+        shownWindow = null
         for (const chart of charts.value) {
             void loadChart(chart)
         }
@@ -258,6 +268,7 @@ defineExpose({
         chartRefs.value.forEach((r) => r?.resetZoom())
     },
     zoomTo(startSec: number, endSec: number) {
+        shownWindow = { start: startSec, end: endSec }
         // Move every chart's viewport explicitly (data swaps no longer rescale).
         chartRefs.value.forEach((r) => r?.setScaleX(startSec, endSec))
         for (const chart of charts.value) {

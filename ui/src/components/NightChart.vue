@@ -42,6 +42,7 @@
             :window="view ?? { start: 0, end: durationSec }"
             :refetching="loading"
             @zoom="(s, e) => emit('zoom', s, e)"
+            @reset="emit('reset')"
         />
     </div>
 </template>
@@ -79,6 +80,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
     zoom: [startSec: number, endSec: number]
+    reset: []
     remove: []
 }>()
 

@@ -21,14 +21,17 @@
                 </Button>
             </div>
         </div>
+        <!-- Inset like the chart cards (border + p-3) so the lanes' plot area lines up with theirs. -->
         <EventLanesChart
             v-if="timeline.lanes.length"
+            class="border-x border-transparent px-3"
             :lanes="timeline.lanes"
             :start-epoch="startEpoch"
             :duration-sec="timeline.duration_seconds"
             :window="view"
             :sync-key="syncKey"
             @zoom="onZoom"
+            @reset="resetZoom"
         />
         <p
             v-if="timeline.completeness.derived_large_leak_unavailable"
@@ -51,6 +54,7 @@
             :bands="type === 'leak' ? largeLeakBands : undefined"
             :sync-key="syncKey"
             @zoom="onZoom"
+            @reset="resetZoom"
             @remove="hideChart(type)"
         />
     </div>
@@ -73,7 +77,7 @@ import { DERIVED_LARGE_LEAK_UNAVAILABLE } from '@/constants/eventLanes'
 import NightChart from './NightChart.vue'
 import { WAVEFORM_LABELS, type ChartBand, type NightTimeline } from '@/types'
 import type { WaveformCacheRegistry } from '@/utils/waveformCache'
-import type { ZoomWindow } from '@/utils/zoomMath'
+import { sameWindow, type ZoomWindow } from '@/utils/zoomMath'
 
 const props = defineProps<{
     timeline: NightTimeline
@@ -112,8 +116,10 @@ const largeLeakBands = computed((): ChartBand[] =>
 
 // The one owner of the night's x range: every lane and chart renders `view`, including ones that
 // mount or rebuild after a zoom.
+// One drag zooms every synced chart and the lanes, and each emits the same window: only the first
+// may change `view`, or every chart would reload once per chart.
 function onZoom(start: number, end: number): void {
-    view.value = { start, end }
+    if (!sameWindow(view.value, { start, end })) view.value = { start, end }
 }
 
 function resetZoom(): void {

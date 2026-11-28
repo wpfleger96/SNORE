@@ -19,7 +19,7 @@ vi.mock('@/components/WaveformChart.vue', () => ({
             'resolution',
             'window',
         ],
-        emits: ['zoom'],
+        emits: ['zoom', 'reset'],
         setup(props) {
             return () => h('div', { class: 'chart-stub', 'data-type': props.waveformType })
         },
@@ -29,7 +29,7 @@ vi.mock('@/components/EventLanesChart.vue', () => ({
     default: defineComponent({
         name: 'EventLanesChart',
         props: ['lanes', 'window'],
-        emits: ['zoom'],
+        emits: ['zoom', 'reset'],
         setup() {
             return () => h('div', { class: 'lanes-stub' })
         },
@@ -304,5 +304,52 @@ describe('NightChartsView', () => {
         await flushPromises()
 
         expect(wrapper.find('.text-destructive').text()).toBe('Network Error')
+    })
+
+    it('test_one_drag_across_synced_charts_loads_each_chart_once', async () => {
+        vi.mocked(getNightWaveform).mockResolvedValue(
+            channel([{ session_id: 1, timestamps: [0, 15000, 30000], values: [1, 2, 3] }], 'lttb'),
+        )
+        const wrapper = mountView(ONE_LANE)
+        reveal(0)
+        reveal(1)
+        await flushPromises()
+        vi.mocked(getNightWaveform).mockClear()
+
+        // A synced drag: every chart and the lanes apply it, and each emits the same window from
+        // its own debounce timer, so the emits arrive in separate ticks.
+        const emitters = [
+            ...wrapper.findAllComponents({ name: 'WaveformChart' }),
+            wrapper.findComponent({ name: 'EventLanesChart' }),
+        ]
+        for (const c of emitters) {
+            c.vm.$emit('zoom', 1000, 1060)
+            await flushPromises()
+        }
+
+        // Each chart loads the window once (with its own prefetches); no request repeats.
+        const requests = vi
+            .mocked(getNightWaveform)
+            .mock.calls.map((c) => JSON.stringify([c[1], c[2]]))
+        expect(new Set(requests).size).toBe(requests.length)
+        expect(requests.some((r) => r.includes('"flow"'))).toBe(true)
+        expect(requests.some((r) => r.includes('"leak"'))).toBe(true)
+    })
+
+    it('test_double_click_on_any_chart_resets_every_chart_to_the_whole_night', async () => {
+        vi.mocked(getNightWaveform).mockResolvedValue(
+            channel([{ session_id: 1, timestamps: [600, 900], values: [1, 2] }]),
+        )
+        const wrapper = mountView(ONE_LANE)
+        reveal(0)
+        await flushPromises()
+        const chart = () => wrapper.findComponent({ name: 'WaveformChart' })
+        chart().vm.$emit('zoom', 1000, 1060)
+        await flushPromises()
+
+        wrapper.findComponent({ name: 'EventLanesChart' }).vm.$emit('reset')
+        await flushPromises()
+
+        expect(chart().props('window')).toEqual({ start: 0, end: timeline().duration_seconds })
     })
 })

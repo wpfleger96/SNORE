@@ -18,6 +18,7 @@ vi.mock('uplot', async () => {
 vi.mock('@lucide/vue', () => ({ Loader2: { template: '<span />' } }))
 
 import WaveformChart from '@/components/WaveformChart.vue'
+import EventLanesChart from '@/components/EventLanesChart.vue'
 
 type Live = uPlot
 const latest = (): Live => live.charts.at(-1) as unknown as Live
@@ -154,6 +155,38 @@ describe('WaveformChart with the real uPlot', () => {
         })
         await flushPromises()
         expect(xRange()).toEqual([1303, 1308])
+        expect(wrapper.emitted('zoom')).toBeUndefined()
+    })
+
+    it('test_lanes_plot_area_lines_up_with_the_charts', async () => {
+        mount(WaveformChart, { props: { ...BASE, timestamps: ts, values: [1, 2, 3, 4] } })
+        const chart = latest()
+        mount(EventLanesChart, {
+            props: {
+                lanes: [{ lane: 'OA', label: 'Obstructive Apnea', kind: 'flag', markers: [] }],
+                startEpoch: 1000,
+                durationSec: 30,
+            },
+        })
+        const lanes = latest()
+        await flushPromises()
+
+        expect(lanes).not.toBe(chart)
+        expect(lanes.bbox.left).toBe(chart.bbox.left)
+        expect(lanes.bbox.width).toBe(chart.bbox.width)
+    })
+
+    it('test_double_click_asks_for_a_reset_instead_of_rescaling', async () => {
+        const wrapper = mount(WaveformChart, {
+            props: { ...BASE, timestamps: ts, values: [1, 2, 3, 4], window: { start: 5, end: 25 } },
+        })
+        await flushPromises()
+
+        latest().over.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+        await flushPromises()
+
+        expect(wrapper.emitted('reset')).toHaveLength(1)
+        expect(xRange()).toEqual([1005, 1025])
         expect(wrapper.emitted('zoom')).toBeUndefined()
     })
 })

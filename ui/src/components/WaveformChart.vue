@@ -32,7 +32,14 @@ import { useDarkMode } from '@/composables/useDarkMode'
 import { formatWallClockTime } from '@/utils/formatting'
 import type { WaveformResolution } from '@/utils/waveformCache'
 import type { ZoomWindow } from '@/utils/zoomMath'
-import { LEAK_REDLINE_LPM, MIN_ZOOM_WINDOW_SEC, ZOOM_FETCH_DEBOUNCE_MS } from '@/constants/waveform'
+import {
+    LEAK_REDLINE_LPM,
+    MIN_ZOOM_WINDOW_SEC,
+    PLOT_RIGHT_PADDING,
+    Y_AXIS_LABEL_SIZE,
+    Y_AXIS_SIZE,
+} from '@/constants/waveform'
+import { createZoomControl } from '@/utils/uplotZoom'
 
 const { isDark } = useDarkMode()
 
@@ -61,6 +68,8 @@ const props = defineProps<{
 
 const emit = defineEmits<{
     zoom: [startSec: number, endSec: number]
+    // Double-click: the owner resets every chart to the whole night.
+    reset: []
 }>()
 
 // X-scale epoch convention: the x scale runs in wall-clock epoch seconds (`time: true`).
@@ -77,8 +86,11 @@ const showsRedline = computed(() => props.waveformType === 'leak')
 
 const containerRef = ref<HTMLDivElement>()
 let chart: uPlot | null = null
-let debounceTimer: ReturnType<typeof setTimeout> | null = null
-let isInitialRender = true
+const zoom = createZoomControl({
+    startEpoch: () => props.startEpoch,
+    onZoom: (s, e) => emit('zoom', s, e),
+    onReset: () => emit('reset'),
+})
 // Series the live chart was built with; uPlot fixes this at creation.
 let seriesCount = 0
 
@@ -273,21 +285,7 @@ function targetRange(): [number, number] | null {
 }
 
 function applyRange(min: number, max: number): void {
-    if (!chart) return
-    // Idempotence: if the x scale already sits at the target (e.g. the origin chart of a drag
-    // receiving its own window back), skip setScale so isInitialRender is not left double-armed
-    // to swallow a later genuine gesture.
-    const cur = chart.scales.x
-    if (
-        cur.min != null &&
-        cur.max != null &&
-        Math.abs(cur.min - min) < 1e-6 &&
-        Math.abs(cur.max - max) < 1e-6
-    ) {
-        return
-    }
-    isInitialRender = true
-    chart.setScale('x', { min, max })
+    if (chart) zoom.apply(chart, min, max)
 }
 
 function seriesData(): uPlot.AlignedData {
@@ -303,7 +301,7 @@ function createChart(): void {
 
     const keep = targetRange()
     chart?.destroy()
-    isInitialRender = true
+    zoom.arm()
 
     const colors = chartColors()
     const stepped = props.categorical ? { paths: uPlot.paths.stepped!({ align: 1 }) } : {}
@@ -317,7 +315,9 @@ function createChart(): void {
         cursor: {
             sync: props.syncKey ? { key: props.syncKey.key } : undefined,
             drag: { x: true, y: false, setScale: true },
+            bind: zoom.bind,
         },
+        padding: [null, PLOT_RIGHT_PADDING, null, 0],
         scales: {
             x: { time: true, range: (_u: uPlot, min: number, max: number) => clampSpan(min, max) },
             // Pin y-axis for channels that have a known fixed range so a quiet
@@ -356,7 +356,8 @@ function createChart(): void {
             },
             {
                 label: `${props.label} (${props.unit})`,
-                size: 70,
+                size: Y_AXIS_SIZE,
+                labelSize: Y_AXIS_LABEL_SIZE,
                 ...(props.categorical ? { incrs: [1, 2, 5, 10] } : {}),
                 stroke: colors.axis,
                 grid: { stroke: colors.grid },
@@ -385,26 +386,7 @@ function createChart(): void {
                 points: { show: false },
             })),
         ],
-        hooks: {
-            setScale: [
-                (u: uPlot, scaleKey: string) => {
-                    if (scaleKey !== 'x') return
-                    // Skip the initial render scale-set
-                    if (isInitialRender) {
-                        isInitialRender = false
-                        return
-                    }
-                    const min = u.scales.x.min
-                    const max = u.scales.x.max
-                    if (min == null || max == null) return
-
-                    if (debounceTimer) clearTimeout(debounceTimer)
-                    debounceTimer = setTimeout(() => {
-                        emit('zoom', min - props.startEpoch, max - props.startEpoch)
-                    }, ZOOM_FETCH_DEBOUNCE_MS)
-                },
-            ],
-        },
+        hooks: { setScale: [zoom.onSetScale] },
     }
 
     const data = seriesData()
@@ -430,12 +412,12 @@ onBeforeUnmount(() => {
     chart?.destroy()
     chart = null
     resizeObserver?.disconnect()
-    if (debounceTimer) clearTimeout(debounceTimer)
+    zoom.dispose()
 })
 
 // Update data in-place when timestamps/values change (avoids canvas flicker).
 // resetScales=false pins the viewport (see invariant above): the interim cache slice never
-// rescales the x range, so no setScale fires — hence isInitialRender must NOT be armed here,
+// rescales the x range, so no setScale fires — hence the zoom control must NOT be armed here,
 // or it would swallow the next genuine gesture's zoom emit.
 // A change in series count (overlapping sessions entering or leaving the window) rebuilds the chart,
 // since uPlot's series config is fixed at creation; the rebuild keeps the viewport.
@@ -489,12 +471,11 @@ watch(
 
 defineExpose({
     resetZoom() {
-        if (!chart || !props.timestamps.length) return
-        isInitialRender = true
-        chart.setScale('x', {
-            min: props.timestamps[0] + props.startEpoch,
-            max: props.timestamps[props.timestamps.length - 1] + props.startEpoch,
-        })
+        if (!props.timestamps.length) return
+        applyRange(
+            props.timestamps[0] + props.startEpoch,
+            props.timestamps[props.timestamps.length - 1] + props.startEpoch,
+        )
     },
     setScaleX(min: number, max: number) {
         applyRange(min + props.startEpoch, max + props.startEpoch)

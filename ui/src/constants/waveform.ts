@@ -9,3 +9,9 @@ export const ZOOM_FETCH_DEBOUNCE_MS = 120 // coalesces a drag gesture's setScale
 
 // OSCAR's default leak redline (L/min); must match LEAK_REDLINE_LPM in src/snore/constants.py.
 export const LEAK_REDLINE_LPM = 24
+
+// Plot geometry shared by the waveform charts and the event lanes, so their plot areas line up in
+// time: the y-axis (ticks plus its rotated title) and the right padding, in CSS pixels.
+export const Y_AXIS_SIZE = 70
+export const Y_AXIS_LABEL_SIZE = 30
+export const PLOT_RIGHT_PADDING = 12

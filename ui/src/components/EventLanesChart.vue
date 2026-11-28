@@ -19,7 +19,13 @@ import type { EventLane, LaneMarker } from '@/types'
 import { laneColor } from '@/constants/eventLanes'
 import { useDarkMode } from '@/composables/useDarkMode'
 import { formatWallClockTime } from '@/utils/formatting'
-import { MIN_ZOOM_WINDOW_SEC, ZOOM_FETCH_DEBOUNCE_MS } from '@/constants/waveform'
+import {
+    MIN_ZOOM_WINDOW_SEC,
+    PLOT_RIGHT_PADDING,
+    Y_AXIS_LABEL_SIZE,
+    Y_AXIS_SIZE,
+} from '@/constants/waveform'
+import { createZoomControl } from '@/utils/uplotZoom'
 import type { ZoomWindow } from '@/utils/zoomMath'
 
 // Event Flags rows above the waveform charts (OSCAR gFlagsLine). Same x convention as
@@ -35,20 +41,23 @@ const props = defineProps<{
 
 const emit = defineEmits<{
     zoom: [startSec: number, endSec: number]
+    reset: []
 }>()
 
 const { isDark } = useDarkMode()
 
 const ROW_HEIGHT = 18
-const LABEL_WIDTH = 70 // matches WaveformChart's y-axis size so the x extents line up
 const TICK_PX = 2
 const HOVER_PX = 4
 
 const containerRef = ref<HTMLDivElement>()
 const hover = ref<{ x: number; y: number; text: string } | null>(null)
 let chart: uPlot | null = null
-let debounceTimer: ReturnType<typeof setTimeout> | null = null
-let isInitialRender = true
+const zoom = createZoomControl({
+    startEpoch: () => props.startEpoch,
+    onZoom: (s, e) => emit('zoom', s, e),
+    onReset: () => emit('reset'),
+})
 
 /** Canvas x-span of a marker: a flag is a TICK_PX tick, a span its clipped extent. */
 function markerSpan(u: uPlot, m: LaneMarker): [number, number] {
@@ -133,28 +142,33 @@ function onCursor(u: uPlot): void {
         const [x0, x1] = markerSpan(u, m)
         return px >= x0 - HOVER_PX * uPlot.pxRatio && px <= x1 + HOVER_PX * uPlot.pxRatio
     })
-    hover.value = hit ? { x: left + LABEL_WIDTH + 8, y: top, text: describe(hit) } : null
+    hover.value = hit ? { x: u.bbox.left / uPlot.pxRatio + 8, y: top, text: describe(hit) } : null
 }
 
+// Widen a too-narrow zoom to the floor, kept inside the night so it never asks for negative time.
 function clampSpan(min: number, max: number): [number, number] {
     if (max - min >= MIN_ZOOM_WINDOW_SEC) return [min, max]
-    const center = (min + max) / 2
-    return [center - MIN_ZOOM_WINDOW_SEC / 2, center + MIN_ZOOM_WINDOW_SEC / 2]
+    const lo = props.startEpoch
+    const hi = props.startEpoch + props.durationSec
+    const floor = Math.min(MIN_ZOOM_WINDOW_SEC, hi - lo)
+    const start = Math.min(Math.max((min + max) / 2 - floor / 2, lo), hi - floor)
+    return [start, start + floor]
 }
 
 function createChart(): void {
     if (!containerRef.value) return
     chart?.destroy()
-    isInitialRender = true
+    zoom.arm()
     const axis = isDark.value ? '#a1a1aa' : '#888'
     const opts: uPlot.Options = {
         width: containerRef.value.clientWidth || 800,
         height: Math.max(props.lanes.length, 1) * ROW_HEIGHT + 8,
-        padding: [4, 12, 4, 0],
+        padding: [4, PLOT_RIGHT_PADDING, 4, 0],
         legend: { show: false },
         cursor: {
             sync: props.syncKey ? { key: props.syncKey.key } : undefined,
             drag: { x: true, y: false, setScale: true },
+            bind: zoom.bind,
             points: { show: false },
             y: false,
         },
@@ -165,7 +179,8 @@ function createChart(): void {
         axes: [
             { show: false },
             {
-                size: LABEL_WIDTH,
+                // The charts' y-axis plus its title, so both plot areas start at the same x.
+                size: Y_AXIS_SIZE + Y_AXIS_LABEL_SIZE,
                 stroke: axis,
                 values: () => [],
                 grid: { show: false },
@@ -176,22 +191,7 @@ function createChart(): void {
         hooks: {
             draw: [drawLanes],
             setCursor: [onCursor],
-            setScale: [
-                (u, key) => {
-                    if (key !== 'x') return
-                    if (isInitialRender) {
-                        isInitialRender = false
-                        return
-                    }
-                    const { min, max } = u.scales.x
-                    if (min == null || max == null) return
-                    if (debounceTimer) clearTimeout(debounceTimer)
-                    debounceTimer = setTimeout(
-                        () => emit('zoom', min - props.startEpoch, max - props.startEpoch),
-                        ZOOM_FETCH_DEBOUNCE_MS,
-                    )
-                },
-            ],
+            setScale: [zoom.onSetScale],
         },
     }
     const data: uPlot.AlignedData = [[props.startEpoch, props.startEpoch + props.durationSec]]
@@ -203,17 +203,7 @@ function applyWindow(): void {
     if (!chart) return
     const lo = (props.window?.start ?? 0) + props.startEpoch
     const hi = (props.window?.end ?? props.durationSec) + props.startEpoch
-    const cur = chart.scales.x
-    if (
-        cur.min != null &&
-        cur.max != null &&
-        Math.abs(cur.min - lo) < 1e-6 &&
-        Math.abs(cur.max - hi) < 1e-6
-    ) {
-        return
-    }
-    isInitialRender = true
-    chart.setScale('x', { min: lo, max: hi })
+    zoom.apply(chart, lo, hi)
 }
 
 let resizeObserver: ResizeObserver | null = null
@@ -232,7 +222,7 @@ onBeforeUnmount(() => {
     chart?.destroy()
     chart = null
     resizeObserver?.disconnect()
-    if (debounceTimer) clearTimeout(debounceTimer)
+    zoom.dispose()
 })
 
 watch(

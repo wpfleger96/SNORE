@@ -35,3 +35,9 @@ export function zoomOutWindow(start: number, end: number, duration: number): Zoo
     const center = (start + end) / 2
     return clampZoomWindow(center, end - start, duration)
 }
+
+/** Whether two zoom windows are the same to the millisecond; null (whole night) equals only null. */
+export function sameWindow(a: ZoomWindow | null, b: ZoomWindow | null): boolean {
+    if (!a || !b) return a === b
+    return Math.abs(a.start - b.start) < 1e-3 && Math.abs(a.end - b.end) < 1e-3
+}
