@@ -10,7 +10,10 @@ vi.mock('vue-router', () => ({
 
 vi.mock('@/api/sessions', () => ({ getSession: vi.fn() }))
 vi.mock('@/api/events', () => ({ getSessionEvents: vi.fn() }))
-vi.mock('@/api/days', () => ({ getDay: vi.fn() }))
+vi.mock('@/api/days', () => ({
+    getDay: vi.fn(),
+    getNightTimeline: vi.fn(() => Promise.resolve({ lanes: [] })),
+}))
 vi.mock('@/api/health', () => ({ getHealthNight: vi.fn() }))
 
 vi.mock('@/composables/useWaveformWindow', () => ({
@@ -40,6 +43,13 @@ vi.mock('@/composables/useAvailableDates', () => ({
 vi.mock('@/components/WaveformChart.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('@/components/WaveformToolbar.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('@/components/MultiWaveformView.vue', () => ({ default: { template: '<div />' } }))
+vi.mock('@/components/EventLanesChart.vue', () => ({
+    default: {
+        name: 'EventLanesChart',
+        props: ['lanes'],
+        template: '<div class="lanes-stub" />',
+    },
+}))
 
 vi.mock('uplot', () => ({
     default: function UPlotMock(this: Record<string, unknown>) {
@@ -61,6 +71,9 @@ vi.mock('@/components/InfoHint.vue', () => ({
 }))
 
 import { getSession } from '@/api/sessions'
+import { getSessionEvents } from '@/api/events'
+import { getNightTimeline } from '@/api/days'
+import type { EventLane } from '@/types'
 import SessionDetailView from '@/views/SessionDetailView.vue'
 
 // Only the fields SessionDetailView reads are populated.
@@ -290,5 +303,43 @@ describe('SessionDetailView pressure views', () => {
         expect(findCard(wrapper, 'Pressure 95th')).toBeDefined()
         expect(findCard(wrapper, 'Pressure 99.5th')).toBeUndefined()
         expect(wrapper.findAll('section h2')).toHaveLength(0)
+    })
+})
+
+describe('SessionDetailView event lanes', () => {
+    beforeEach(() => vi.clearAllMocks())
+
+    it('test_device_lane_stays_empty_when_session_has_none_of_its_events', async () => {
+        // The device scored UA on another night, so the timeline lists a UA lane.
+        const deviceLanes: EventLane[] = [
+            { lane: 'CA', label: 'Central / Clear Airway', kind: 'flag', markers: [] },
+            { lane: 'OA', label: 'Obstructive Apnea', kind: 'flag', markers: [] },
+            { lane: 'UA', label: 'Unclassified Apnea', kind: 'flag', markers: [] },
+        ]
+        vi.mocked(getNightTimeline).mockResolvedValue({ lanes: deviceLanes } as never)
+        vi.mocked(getSessionEvents).mockResolvedValue([
+            { id: 1, event_type: 'OA', offset_seconds: 100, duration_seconds: 12, start_time: 0 },
+        ])
+
+        const wrapper = await mountSession(null, { has_event_data: true, device_id: 4 })
+
+        expect(getNightTimeline).toHaveBeenCalledWith('2026-05-03', 4)
+        const lanes = wrapper
+            .findComponent({ name: 'EventLanesChart' })
+            .props('lanes') as EventLane[]
+        expect(lanes.map((l) => [l.lane, l.markers.length])).toEqual([
+            ['CA', 0],
+            ['OA', 1],
+            ['UA', 0],
+        ])
+    })
+
+    it('test_timeline_failure_hides_lanes_and_keeps_the_page', async () => {
+        vi.mocked(getNightTimeline).mockRejectedValue(new Error('boom'))
+
+        const wrapper = await mountSession(null, { device_id: 4 })
+
+        expect(wrapper.find('.lanes-stub').exists()).toBe(false)
+        expect(wrapper.text()).not.toContain('boom')
     })
 })

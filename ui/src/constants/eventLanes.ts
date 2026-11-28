@@ -40,28 +40,30 @@ export function laneColor(lane: string): string {
 }
 
 /**
- * Lanes for one session's device events, in contract order. A lane shows when the session has an
- * event of one of its codes. Flags sit at the annotation time (start plus recorded duration),
- * spans run from start for their duration, matching the night timeline.
+ * Fill the device's lanes (the night timeline's list, in its order) with one session's events.
+ * Every lane stays, empty when the session has none of its codes. Flags sit at the annotation time
+ * (start plus recorded duration), spans run from start for their duration, as on the timeline.
  */
-export function sessionLanes(sessionId: number, events: EventItem[]): EventLane[] {
-    const lanes: EventLane[] = []
-    for (const spec of EVENT_LANES) {
+export function sessionLanes(
+    sessionId: number,
+    deviceLanes: Pick<EventLane, 'lane' | 'label' | 'kind'>[],
+    events: EventItem[],
+): EventLane[] {
+    return deviceLanes.map(({ lane, label, kind }) => {
+        const codes = EVENT_LANES.find((l) => l.lane === lane)?.codes ?? [lane]
         const markers: LaneMarker[] = events
-            .filter((e) => spec.codes.includes(e.event_type))
+            .filter((e) => codes.includes(e.event_type))
             .map((e) => ({
                 session_id: sessionId,
                 event_type: e.event_type,
-                kind: spec.kind,
+                kind,
                 offset_seconds:
-                    spec.kind === 'flag'
+                    kind === 'flag'
                         ? e.offset_seconds + (e.duration_seconds ?? 0)
                         : e.offset_seconds,
                 duration_seconds: e.duration_seconds ?? null,
                 source: 'device',
             }))
-        if (markers.length)
-            lanes.push({ lane: spec.lane, label: spec.label, kind: spec.kind, markers })
-    }
-    return lanes
+        return { lane, label, kind, markers }
+    })
 }

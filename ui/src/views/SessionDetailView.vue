@@ -1098,7 +1098,7 @@ import RunningAhiChart from '@/components/RunningAhiChart.vue'
 import TimeAtPressureChart from '@/components/TimeAtPressureChart.vue'
 import { getSession } from '@/api/sessions'
 import { getSessionEvents } from '@/api/events'
-import { getDay } from '@/api/days'
+import { getDay, getNightTimeline } from '@/api/days'
 import { getHealthNight } from '@/api/health'
 import { useWaveformWindow } from '@/composables/useWaveformWindow'
 import { createWaveformCacheRegistry } from '@/utils/waveformCache'
@@ -1120,7 +1120,7 @@ import {
     secToHours,
 } from '@/utils/formatting'
 import { maskEntryName, styleLabel } from '@/utils/maskOptions'
-import type { ChartBand, SessionDetail, EventItem, HealthNightDetailRead } from '@/types'
+import type { ChartBand, SessionDetail, EventItem, EventLane, HealthNightDetailRead } from '@/types'
 
 const props = defineProps<{ sessionId: number }>()
 const route = useRoute()
@@ -1270,7 +1270,10 @@ const {
 
 const singleChartRef = ref<InstanceType<typeof WaveformChart>>()
 const lanesRef = ref<InstanceType<typeof EventLanesChart>>()
-const lanes = computed(() => sessionLanes(props.sessionId, events.value))
+// The device's lane list comes from the night timeline, so every type the device has ever scored
+// keeps a row; this session's events fill them. A timeline failure just hides the lanes.
+const deviceLanes = ref<EventLane[]>([])
+const lanes = computed(() => sessionLanes(props.sessionId, deviceLanes.value, events.value))
 const multiViewRef = ref<InstanceType<typeof MultiWaveformView>>()
 
 const rawT = route.query.t ? Number(route.query.t) : null
@@ -1472,6 +1475,7 @@ watch(
         healthError.value = null
         healthNight.value = null
         resetWaveformData()
+        deviceLanes.value = []
         cacheRegistry.clear()
         void loadDates()
 
@@ -1479,6 +1483,12 @@ watch(
             const s = await getSession(newId)
             if (gen !== loadGeneration) return
             session.value = s
+
+            getNightTimeline(s.therapy_day, s.device_id)
+                .then((t) => {
+                    if (gen === loadGeneration) deviceLanes.value = t.lanes
+                })
+                .catch(() => {})
 
             selectedType.value = s.waveform_types.includes('flow')
                 ? 'flow'

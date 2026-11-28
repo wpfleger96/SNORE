@@ -40,24 +40,36 @@ describe('EVENT_LANES', () => {
     })
 })
 
+const DEVICE_LANES = EVENT_LANES.filter((l) => ['CA', 'OA', 'UA', 'H'].includes(l.lane))
+
 describe('sessionLanes', () => {
     it('test_flag_sits_at_start_plus_duration_and_null_duration_at_start', () => {
-        const lanes = sessionLanes(3, [evt('OA', 100, 12), evt('H', 200, null)])
+        const lanes = sessionLanes(3, DEVICE_LANES, [evt('OA', 100, 12), evt('H', 200, null)])
 
-        expect(lanes.map((l) => l.lane)).toEqual(['OA', 'H'])
-        expect(lanes[0]!.markers[0]!.offset_seconds).toBe(112)
-        expect(lanes[1]!.markers[0]!.offset_seconds).toBe(200)
+        expect(lanes.find((l) => l.lane === 'OA')!.markers[0]!.offset_seconds).toBe(112)
+        expect(lanes.find((l) => l.lane === 'H')!.markers[0]!.offset_seconds).toBe(200)
+    })
+
+    it('test_device_lanes_are_kept_empty_in_device_order', () => {
+        const lanes = sessionLanes(3, DEVICE_LANES, [evt('OA', 100, 12)])
+
+        expect(lanes.map((l) => [l.lane, l.markers.length])).toEqual([
+            ['CA', 0],
+            ['OA', 1],
+            ['UA', 0],
+            ['H', 0],
+        ])
     })
 
     it('test_caa_lands_in_the_ca_lane_keeping_its_code', () => {
-        const [lane] = sessionLanes(3, [evt('CAA', 50, 10)])
+        const [lane] = sessionLanes(3, DEVICE_LANES, [evt('CAA', 50, 10)])
 
         expect(lane!.lane).toBe('CA')
         expect(lane!.markers[0]!.event_type).toBe('CAA')
     })
 
     it('test_span_starts_at_event_start', () => {
-        const [lane] = sessionLanes(3, [evt('PB', 300, 120)])
+        const [lane] = sessionLanes(3, EVENT_LANES.slice(0, 1), [evt('PB', 300, 120)])
 
         expect(lane!.markers[0]).toMatchObject({
             kind: 'span',
