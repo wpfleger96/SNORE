@@ -154,3 +154,37 @@ def test_title_names_excluded_sessions_other_devices_and_overlaps_result() -> No
 def test_empty_night_renders_no_waveform_png_result() -> None:
     png = render_night(_timeline(night_start=None, lanes=[], sessions=[]), [], (0, 1))
     assert png.startswith(b"\x89PNG\r\n\x1a\n")
+
+
+def test_nested_mask_on_spans_shade_only_outside_their_union_result() -> None:
+    from snore.mcp.rendering import mask_off_stretches
+    from snore.services.schemas import NightSpan
+
+    timeline = _timeline(
+        duration_seconds=1000.0,
+        mask_on_spans=[
+            NightSpan(session_id=1, offset_seconds=0, duration_seconds=800),
+            NightSpan(session_id=2, offset_seconds=60, duration_seconds=120),
+        ],
+    )
+    assert mask_off_stretches(timeline) == [(800.0, 1000.0)]
+    fig = _build_night_figure(timeline, [("flow", _channel())], (0, 1000))
+    assert len(fig.axes[1].patches) == 1
+
+
+def test_unknown_mask_spans_shade_nothing_result() -> None:
+    timeline = _timeline(mask_on_spans=None)
+    fig = _build_night_figure(timeline, [("flow", _channel())], (0, 600))
+    assert len(fig.axes[1].patches) == 0
+
+
+def test_three_overlapping_mask_spans_merge_before_shading_result() -> None:
+    from snore.mcp.rendering import mask_off_stretches
+    from snore.services.schemas import NightSpan
+
+    spans = [
+        NightSpan(session_id=i, offset_seconds=start, duration_seconds=300)
+        for i, start in ((1, 0), (2, 100), (3, 200))
+    ]
+    timeline = _timeline(duration_seconds=900.0, mask_on_spans=spans)
+    assert mask_off_stretches(timeline) == [(500.0, 900.0)]

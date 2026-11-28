@@ -188,6 +188,21 @@ def _night_title(timeline: NightTimeline) -> str:
     return "  |  ".join(parts)
 
 
+def mask_off_stretches(timeline: NightTimeline) -> list[tuple[float, float]]:
+    """Night time outside every mask-on span; nothing when the spans are unknown."""
+    if timeline.mask_on_spans is None:
+        return []
+    gaps = []
+    cursor = 0.0
+    for span in sorted(timeline.mask_on_spans, key=lambda s: s.offset_seconds):
+        if span.offset_seconds > cursor:
+            gaps.append((cursor, span.offset_seconds))
+        cursor = max(cursor, span.offset_seconds + span.duration_seconds)
+    if timeline.duration_seconds > cursor:
+        gaps.append((cursor, timeline.duration_seconds))
+    return gaps
+
+
 def _build_night_figure(
     timeline: NightTimeline,
     channels: Sequence[tuple[str, NightChannel]],
@@ -254,21 +269,10 @@ def _build_night_figure(
     lane_ax.set_ylim(-0.5, max(len(lanes), 1) - 0.5)
     lane_ax.set_title("Event flags", loc="left", fontsize=8)
 
-    spans = timeline.mask_on_spans or []
+    mask_off = mask_off_stretches(timeline)
     for ax, (name, channel) in zip(axes[1:], channels, strict=True):
-        # Shade mask-off time: everything outside the mask-on spans.
-        edges = (
-            [0.0]
-            + [
-                e
-                for s in spans
-                for e in (s.offset_seconds, s.offset_seconds + s.duration_seconds)
-            ]
-            + [timeline.duration_seconds]
-        )
-        for lo, hi in zip(edges[::2], edges[1::2], strict=False):
-            if hi > lo:
-                ax.axvspan(at(lo), at(hi), color="#e5e7eb", linewidth=0)
+        for lo, hi in mask_off:
+            ax.axvspan(at(lo), at(hi), color="#e5e7eb", linewidth=0)
         for segment in channel.segments:
             xs = [at(t) for t in segment.timestamps]
             ys = [float("nan") if v is None else v for v in segment.values]
