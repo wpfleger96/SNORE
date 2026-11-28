@@ -320,7 +320,7 @@ class TestNightWaveform:
             f"/api/v1/days/{NIGHT}/waveforms/flow?max_points=100"
         ).json()
 
-        assert (short["thinning"], short["returned_samples"]) == ("lttb", 102)
+        assert (short["thinning"], short["returned_samples"]) == ("none", 102)
         assert (long["thinning"], long["returned_samples"]) == ("lttb", 100)
 
     def test_categorical_run_starts_keep_one_sample_runs_or_report_unavailable(

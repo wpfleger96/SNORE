@@ -480,15 +480,19 @@ class NightTimelineService(ProfileScopedService):
             return sessions, "none"
         shares = iter(share_budget(lengths, max_points))
         out = []
+        reduced = False
         for sid, offset, runs in sessions:
             kept = []
             for ts, vs in runs:
                 share = next(shares)
-                kept.append(
-                    (ts, vs) if len(ts) <= share else lttb_downsample(ts, vs, share)
-                )
+                if len(ts) <= share:
+                    kept.append((ts, vs))
+                else:
+                    kept.append(lttb_downsample(ts, vs, share))
+                    reduced = True
             out.append((sid, offset, kept))
-        return out, "lttb"
+        # The per-run floor can keep every sample; then nothing was lost.
+        return out, "lttb" if reduced else "none"
 
     @staticmethod
     def _run_starts(
