@@ -345,7 +345,7 @@ FastAPI application serving the same data as the CLI through HTTP endpoints. Lau
 **Experimental operations:** operations that return SNORE's own heuristics carry the FastAPI `experimental` tag: everything on the analysis and validation routers (tagged at `include_router`), `GET /sessions/{id}/waveforms/compare`, `GET /days/{date}/experimental` and `GET /stats/experimental`. No other operation may return a field tagged experimental (`experimental_field`). `tests/unit/test_provenance_tags.py` enforces this and pins the tagged list against `ui/src/tests/experimentalOperations.json`, which `ui/src/tests/experimentalBoundary.test.ts` uses to keep default pages off those operations.
 
 **Key patterns:**
-- Dependency injection: `db: Session = Depends(get_db)` for database sessions
+- Dependency injection: `db: DbDep` (or `ImmediateDbDep`) for database sessions; both are `scope="function"` so the commit lands before the response is sent, and a test fails on any request-scoped `get_db` use
 - Caller-controlled transactions: `get_db()` handles commit/rollback
 - Domain exceptions: `NotFoundError` → 404, genuine `ValueError` → 500
 - LTTB downsampling: 720k-point waveforms served in <100ms via `max_points` param

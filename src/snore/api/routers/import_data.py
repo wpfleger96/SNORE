@@ -10,16 +10,16 @@ import uuid
 from collections.abc import AsyncGenerator, Awaitable, Callable, MutableMapping
 from datetime import date
 from pathlib import Path
-from typing import IO, Annotated, Any
+from typing import IO, Any
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.datastructures import UploadFile as StarletteUploadFile
 
-from snore.api.deps import ActorDep, get_db
+from snore.api.deps import ActorDep, DbDep
 from snore.api.guards import RequireAuth, RequireWritable
 from snore.api.import_jobs import (
     TERMINAL_STATES,
@@ -362,7 +362,7 @@ async def _resolve_profile_id(
 async def import_files(
     request: Request,
     actor: RequireWritable,
-    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
+    db: DbDep,
 ) -> JobResponse:
     max_upload_bytes, max_upload_files, max_file_bytes = _get_upload_limits()
 
@@ -627,7 +627,7 @@ async def import_files(
 async def precheck_upload(
     body: PrecheckRequest,
     actor: RequireAuth,
-    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
+    db: DbDep,
 ) -> PrecheckResponse:
     """Return which client files are already present in the server backup.
 
@@ -665,7 +665,7 @@ async def precheck_upload(
 async def rescan_archive(
     body: RescanRequest,
     actor: RequireWritable,
-    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
+    db: DbDep,
 ) -> JobResponse:
     """Re-import CPAP sessions from the server-side raw archive.
 
@@ -805,7 +805,7 @@ def _to_import_result_summary(result_dict: dict[str, Any]) -> ImportResultSummar
 @router.get("/jobs", response_model=PipelineJobsListResponse)
 async def list_pipeline_jobs(
     actor: RequireAuth,
-    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
+    db: DbDep,
 ) -> PipelineJobsListResponse:
     """List all pipeline (import) jobs visible to the authenticated actor.
 

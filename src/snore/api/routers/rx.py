@@ -1,10 +1,7 @@
-from typing import Annotated
-
-from fastapi import APIRouter, Depends, Query, Response
-from sqlalchemy.ext.asyncio import AsyncSession
+from fastapi import APIRouter, Query, Response
 
 from snore.analysis.rx_tracker import RxTracker
-from snore.api.deps import ActorDep, get_db
+from snore.api.deps import ActorDep, DbDep
 from snore.api.schemas import (
     RxAllResponse,
     RxChangesResponse,
@@ -13,8 +10,6 @@ from snore.api.schemas import (
 )
 
 router = APIRouter()
-
-DbDep = Annotated[AsyncSession, Depends(get_db, scope="function")]
 
 
 @router.get("/history", response_model=list[RxPeriodResponse])

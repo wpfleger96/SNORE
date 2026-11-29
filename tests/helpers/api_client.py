@@ -39,9 +39,10 @@ def make_test_client(
             client IP to ``127.0.0.1`` (required for localhost-only endpoints
             and rate-limit tests).
 
-    The actor override always declares ``Depends(get_db, scope="function")`` so FastAPI's
-    per-request dependency cache resolves both the actor and route db params
-    to the same override node, calling ``begin()`` exactly once per request.
+    Every override declares ``Depends(get_db, scope="function")``, the same
+    scope as the routes' ``DbDep``.  FastAPI's dependency cache keys on scope,
+    so a mismatched scope would resolve a second session (and a second
+    ``begin()``) in the same request.
     """
     app = create_app()
 
@@ -53,8 +54,8 @@ def make_test_client(
 
     # ImmediateDbDep uses get_db_immediate which would open its own
     # session_scope (requiring a real initialized DB).  Override it to reuse
-    # the test session that get_db already provides.  Declaring Depends(get_db, scope="function")
-    # here lets FastAPI's per-request dependency cache return the already-
+    # the test session that get_db already provides.  Declaring get_db with the
+    # routes' function scope lets the dependency cache return the already-
     # resolved (and already-transacted) session so begin() fires only once.
     async def _override_db_immediate(
         db: Annotated[AsyncSession, Depends(get_db, scope="function")],

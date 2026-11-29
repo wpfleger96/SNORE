@@ -302,6 +302,13 @@ SessionServiceDep = Annotated[SessionService, Depends(service_dep(SessionService
 def list_sessions(svc: SessionServiceDep, dates: DateRangeParams = Depends()) -> ...:
     svc.list_sessions(from_date=dates.start_datetime, ...)
 ```
+Routes that need the session directly take `db: DbDep` (or `ImmediateDbDep` for
+write-lock-first work), never a bare `Depends(get_db)`: the aliases are
+`scope="function"`, so the commit runs before the response is sent.  A
+request-scoped use commits after the client has its 2xx.
+`test_every_route_uses_function_scoped_db_sessions` enforces this, including
+dependencies passed to `include_router`.  Test overrides of `get_db` must declare
+the same function scope.
 
 **CLI display:** use the helpers in `cli/display/` (`print_table`, `print_header`,
 `print_kv`, ...) instead of hand-rolled f-string alignment. Repeated Click options
