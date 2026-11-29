@@ -419,8 +419,9 @@ export interface paths {
          * List Device Tokens
          * @description List the user's live device tokens, newest first.
          *
-         *     A token left behind by a password change elsewhere (stale
-         *     ``session_version``) can no longer sign in, so it is not listed.
+         *     A token left behind by anything that bumps ``session_version`` elsewhere
+         *     (a password change, disabling 2FA, unlinking Google) can no longer sign
+         *     in, so it is not listed.
          */
         get: operations['list_device_tokens_api_v1_auth_device_tokens_get']
         put?: never
@@ -429,6 +430,30 @@ export interface paths {
          * @description Mint a device token from a normal sign-in; the raw token is returned once.
          */
         post: operations['create_device_token_api_v1_auth_device_tokens_post']
+        delete?: never
+        options?: never
+        head?: never
+        patch?: never
+        trace?: never
+    }
+    '/api/v1/auth/device-tokens/connect-ticket': {
+        parameters: {
+            query?: never
+            header?: never
+            path?: never
+            cookie?: never
+        }
+        get?: never
+        put?: never
+        /**
+         * Create Connect Ticket
+         * @description Issue a 60-second single-use ticket for ``GET /auth/google/connect``.
+         *
+         *     The app opens the connect flow in its system sign-in sheet, which has no
+         *     SNORE session; the ticket identifies this device's user there without
+         *     putting the device token in a URL.
+         */
+        post: operations['create_connect_ticket_api_v1_auth_device_tokens_connect_ticket_post']
         delete?: never
         options?: never
         head?: never
@@ -449,6 +474,34 @@ export interface paths {
          */
         put: operations['set_sync_profile_api_v1_auth_device_tokens_current_sync_profile_put']
         post?: never
+        delete?: never
+        options?: never
+        head?: never
+        patch?: never
+        trace?: never
+    }
+    '/api/v1/auth/device-tokens/exchange': {
+        parameters: {
+            query?: never
+            header?: never
+            path?: never
+            cookie?: never
+        }
+        get?: never
+        put?: never
+        /**
+         * Exchange Login Code
+         * @description Exchange a mobile Google sign-in code and its PKCE verifier for a device token.
+         *
+         *     The code is single-use and expires after two minutes; the verifier proves
+         *     the caller is the app that started the flow, so another app registered for
+         *     ``io.pfleger.snore://`` cannot use an intercepted code.  Health sync starts off
+         *     (``sync_profile_id`` null).  If the account must still enroll in TOTP, a
+         *     normal login cookie is set instead so the app can run enrollment first.
+         *     CSRF-exempt when it carries no ``Origin`` (the native app): the one-time
+         *     code is the credential.
+         */
+        post: operations['exchange_login_code_api_v1_auth_device_tokens_exchange_post']
         delete?: never
         options?: never
         head?: never
@@ -540,9 +593,15 @@ export interface paths {
          *     the session user.  The Google account's email must match the user's
          *     ``canonical_email`` (verified at callback time).
          *
-         *     Demo role is blocked at the ``RequireWritable`` guard (403).  Admin
-         *     accounts are allowed — this is the intended path for admins, who are
-         *     deliberately excluded from the email auto-link path in ``resolve_login``.
+         *     The mobile app's sign-in sheet has no SNORE session, so it authenticates
+         *     with a single-use ``ticket`` from ``POST /auth/device-tokens/connect-ticket``
+         *     instead; the ticket's user is authoritative even if the sheet also holds a
+         *     session cookie for someone else.  The device must still be live and
+         *     writable, and the outcome redirects to the app.
+         *
+         *     Demo role is blocked (403, or a ticket rejection).  Admin accounts are
+         *     allowed — this is the intended path for admins, who are deliberately
+         *     excluded from the email auto-link path in ``resolve_login``.
          *
          *     Why GET is CSRF-safe: a forged GET can only *start* a flow bound to the
          *     victim's ``user_id``; completing it requires Google claims whose verified
@@ -572,7 +631,8 @@ export interface paths {
          * @description Initiate a Google OAuth login flow (login-only; never provisions accounts).
          *
          *     Issues a ``snore_pre_auth`` browser-binding cookie when absent and inserts
-         *     an ``oauth_attempts`` row, then redirects the browser to Google.
+         *     an ``oauth_attempts`` row, then redirects the browser to Google.  A mobile
+         *     flow (``client=mobile``) must carry the app's S256 ``app_challenge``.
          */
         get: operations['google_login_api_v1_auth_google_login_get']
         put?: never
@@ -2972,6 +3032,11 @@ export interface components {
              */
             spearman_r?: number | null
         }
+        /** ConnectTicketResponse */
+        ConnectTicketResponse: {
+            /** Ticket */
+            ticket: string
+        }
         /** CreateDeviceTokenRequest */
         CreateDeviceTokenRequest: {
             /** Name */
@@ -3929,6 +3994,30 @@ export interface components {
              * @description Share of all device-scored events (%)
              */
             percentage: number
+        }
+        /** ExchangeRequest */
+        ExchangeRequest: {
+            /** Code */
+            code: string
+            /** Code Verifier */
+            code_verifier: string
+            /** Name */
+            name: string
+        }
+        /**
+         * ExchangeResponse
+         * @description Either a device token, or (enrollment pending) a login cookie is set instead.
+         */
+        ExchangeResponse: {
+            /** Id */
+            id?: number | null
+            /** Token */
+            token?: string | null
+            /**
+             * Totp Enrollment Required
+             * @default false
+             */
+            totp_enrollment_required: boolean
         }
         /**
          * ExperimentalStats
@@ -8163,6 +8252,26 @@ export interface operations {
             }
         }
     }
+    create_connect_ticket_api_v1_auth_device_tokens_connect_ticket_post: {
+        parameters: {
+            query?: never
+            header?: never
+            path?: never
+            cookie?: never
+        }
+        requestBody?: never
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown
+                }
+                content: {
+                    'application/json': components['schemas']['ConnectTicketResponse']
+                }
+            }
+        }
+    }
     set_sync_profile_api_v1_auth_device_tokens_current_sync_profile_put: {
         parameters: {
             query?: never
@@ -8183,6 +8292,39 @@ export interface operations {
                 }
                 content: {
                     'application/json': components['schemas']['MessageResponse']
+                }
+            }
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown
+                }
+                content: {
+                    'application/json': components['schemas']['HTTPValidationError']
+                }
+            }
+        }
+    }
+    exchange_login_code_api_v1_auth_device_tokens_exchange_post: {
+        parameters: {
+            query?: never
+            header?: never
+            path?: never
+            cookie?: never
+        }
+        requestBody: {
+            content: {
+                'application/json': components['schemas']['ExchangeRequest']
+            }
+        }
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown
+                }
+                content: {
+                    'application/json': components['schemas']['ExchangeResponse']
                 }
             }
             /** @description Validation Error */
@@ -8282,7 +8424,9 @@ export interface operations {
     }
     google_connect_api_v1_auth_google_connect_get: {
         parameters: {
-            query?: never
+            query?: {
+                ticket?: string | null
+            }
             header?: never
             path?: never
             cookie?: never
@@ -8298,11 +8442,23 @@ export interface operations {
                     'application/json': unknown
                 }
             }
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown
+                }
+                content: {
+                    'application/json': components['schemas']['HTTPValidationError']
+                }
+            }
         }
     }
     google_login_api_v1_auth_google_login_get: {
         parameters: {
-            query?: never
+            query?: {
+                client?: 'mobile' | null
+                app_challenge?: string | null
+            }
             header?: never
             path?: never
             cookie?: never
@@ -8316,6 +8472,15 @@ export interface operations {
                 }
                 content: {
                     'application/json': unknown
+                }
+            }
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown
+                }
+                content: {
+                    'application/json': components['schemas']['HTTPValidationError']
                 }
             }
         }

@@ -7,6 +7,8 @@ GET    /api/v1/auth/device-tokens                       — List the user's live
 DELETE /api/v1/auth/device-tokens/{id}                  — Revoke a token
 PUT    /api/v1/auth/device-tokens/current/sync-profile  — Set Health sync destination (bearer)
 POST   /api/v1/auth/device-tokens/web-session           — Device-bound cookie for the web view (bearer)
+POST   /api/v1/auth/device-tokens/exchange              — Mobile Google sign-in code → token
+POST   /api/v1/auth/device-tokens/connect-ticket        — One-time ticket to connect Google (bearer)
 
 The app signs in with the ordinary password (+TOTP) routes, mints a token
 here with that cookie, and from then on authenticates with
@@ -16,6 +18,8 @@ background sync together.  Multiuser only; every route is 403 in local mode.
 """
 
 from __future__ import annotations
+
+import hmac
 
 from datetime import UTC, datetime
 from typing import Annotated
@@ -30,11 +34,16 @@ from snore.api.config import get_config
 from snore.api.constants import NO_STORE
 from snore.api.deps import BoundedPathId, ImmediateDbDep, get_db
 from snore.api.guards import RequireAuth, RequireWritable
-from snore.api.routers.auth._common import SessionTicket, apply_session_cookie
+from snore.api.routers.auth._common import (
+    TOKEN_MAX_LEN,
+    SessionTicket,
+    apply_session_cookie,
+)
 from snore.api.schemas import MessageResponse
 from snore.auth import device_tokens
 from snore.auth.actor import ActorContext
 from snore.auth.session_cookie import clear_session_cookie
+from snore.auth.totp import enrollment_required
 from snore.database import models
 
 
@@ -70,6 +79,27 @@ class SyncProfileRequest(BaseModel):
     profile_id: int | None
 
 
+class ExchangeRequest(BaseModel):
+    code: Annotated[str, StringConstraints(max_length=TOKEN_MAX_LEN)]
+    # RFC 7636: 43-128 characters.
+    code_verifier: Annotated[str, StringConstraints(min_length=43, max_length=128)]
+    name: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)
+    ]
+
+
+class ExchangeResponse(BaseModel):
+    """Either a device token, or (enrollment pending) a login cookie is set instead."""
+
+    id: int | None = None
+    token: str | None = None
+    totp_enrollment_required: bool = False
+
+
+class ConnectTicketResponse(BaseModel):
+    ticket: str
+
+
 async def _owned_live_profile(
     db: AsyncSession, actor: ActorContext, profile_id: int
 ) -> bool:
@@ -82,6 +112,28 @@ async def _owned_live_profile(
             )
         )
     ).scalar_one_or_none() is not None
+
+
+async def _mint(
+    db: AsyncSession,
+    user: models.User,
+    profile_id: int,
+    name: str,
+    sync_profile_id: int | None,
+) -> tuple[int, str]:
+    """Insert a device token; return ``(id, raw_token)``."""
+    raw, token_hash = device_tokens.new_device_token()
+    device = models.DeviceToken(
+        user_id=user.id,
+        token_hash=token_hash,
+        name=name,
+        active_profile_id=profile_id,
+        sync_profile_id=sync_profile_id,
+        session_version=user.session_version,
+    )
+    db.add(device)
+    await db.flush()
+    return device.id, raw
 
 
 def _require_bearer(actor: ActorContext) -> int:
@@ -108,19 +160,11 @@ async def create_device_token(
     if user is None:
         raise HTTPException(status_code=401, detail="Authentication required")
 
-    raw, token_hash = device_tokens.new_device_token()
-    device = models.DeviceToken(
-        user_id=actor.user_id,
-        token_hash=token_hash,
-        name=body.name,
-        active_profile_id=actor.profile_id,
-        sync_profile_id=body.sync_profile_id,
-        session_version=user.session_version,
+    device_id, raw = await _mint(
+        db, user, actor.profile_id, body.name, body.sync_profile_id
     )
-    db.add(device)
-    await db.flush()
     response = JSONResponse(
-        content=CreateDeviceTokenResponse(id=device.id, token=raw).model_dump(),
+        content=CreateDeviceTokenResponse(id=device_id, token=raw).model_dump(),
         status_code=201,
         headers=NO_STORE,
     )
@@ -233,3 +277,81 @@ async def create_web_session(
         SessionTicket(actor.user_id, actor.profile_id, user.session_version, device_id),
     )
     return response
+
+
+@router.post("/exchange", response_model=ExchangeResponse)
+async def exchange_login_code(
+    body: ExchangeRequest,
+    # Function scope commits before the response is sent, so the app never
+    # holds a token whose row failed to commit.
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
+) -> JSONResponse:
+    """Exchange a mobile Google sign-in code and its PKCE verifier for a device token.
+
+    The code is single-use and expires after two minutes; the verifier proves
+    the caller is the app that started the flow, so another app registered for
+    ``io.pfleger.snore://`` cannot use an intercepted code.  Health sync starts off
+    (``sync_profile_id`` null).  If the account must still enroll in TOTP, a
+    normal login cookie is set instead so the app can run enrollment first.
+    CSRF-exempt when it carries no ``Origin`` (the native app): the one-time
+    code is the credential.
+    """
+    cfg = get_config()
+    grant = await device_tokens.consume_grant(db, kind="login_code", raw=body.code)
+    if (
+        grant is None
+        or grant.app_challenge is None
+        or grant.profile_id is None
+        or not hmac.compare_digest(
+            device_tokens.s256_challenge(body.code_verifier), grant.app_challenge
+        )
+    ):
+        raise HTTPException(status_code=401, detail="Authentication failed")
+    user = await db.get(models.User, grant.user_id)
+    if user is None or user.disabled_at is not None:
+        raise HTTPException(status_code=401, detail="Authentication failed")
+
+    if enrollment_required(user, require_totp=cfg.require_totp):
+        response = JSONResponse(
+            content=ExchangeResponse(totp_enrollment_required=True).model_dump(),
+            headers=NO_STORE,
+        )
+        apply_session_cookie(
+            response,
+            cfg,
+            SessionTicket(user.id, grant.profile_id, user.session_version),
+        )
+        return response
+
+    device_id, raw = await _mint(db, user, grant.profile_id, body.name, None)
+    response = JSONResponse(
+        content=ExchangeResponse(id=device_id, token=raw).model_dump(),
+        headers=NO_STORE,
+    )
+    # A leftover cookie would outrank the new bearer token.
+    clear_session_cookie(response, secure=cfg.secure_cookie)
+    return response
+
+
+@router.post("/connect-ticket", response_model=ConnectTicketResponse)
+async def create_connect_ticket(
+    actor: RequireWritable,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> JSONResponse:
+    """Issue a 60-second single-use ticket for ``GET /auth/google/connect``.
+
+    The app opens the connect flow in its system sign-in sheet, which has no
+    SNORE session; the ticket identifies this device's user there without
+    putting the device token in a URL.
+    """
+    device_id = _require_bearer(actor)
+    ticket = await device_tokens.issue_grant(
+        db,
+        kind="connect_ticket",
+        user_id=actor.user_id,
+        device_token_id=device_id,
+        ttl=device_tokens.CONNECT_TICKET_TTL,
+    )
+    return JSONResponse(
+        content=ConnectTicketResponse(ticket=ticket).model_dump(), headers=NO_STORE
+    )

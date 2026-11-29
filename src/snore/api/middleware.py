@@ -14,7 +14,9 @@
     always rejected.  When ``public_origin`` is ``None`` in multiuser mode the
     check fails closed (403) rather than open.  Requests authenticated by a
     valid device bearer token (and no session cookie) are exempt: browsers
-    never send that header on their own.
+    never send that header on their own.  So is the mobile code exchange when
+    it carries no ``Origin`` (the native app), since its one-time code is the
+    credential.
 
     Also:
     - Applies a 16 KiB body ceiling to all ``/api/v1/auth/`` requests via a
@@ -67,6 +69,9 @@ _AUTH_BODY_LIMIT = 16 * 1024  # 16 KiB
 # Requests that authenticated with a valid bearer token skip the per-IP auth
 # limiter, which would only throttle legitimate app use behind a shared IP.
 _WEB_SESSION_PATH = "/api/v1/auth/device-tokens/web-session"
+# Mobile Google sign-in code exchange: the native app sends no Origin, and the
+# one-time code (bound to the app's PKCE verifier) is the credential.
+_EXCHANGE_PATH = "/api/v1/auth/device-tokens/exchange"
 
 # ---------------------------------------------------------------------------
 # AuthMiddleware
@@ -142,6 +147,7 @@ async def _resolve_multiuser_actor(request: Request) -> ActorContext | None:
         get_bearer_token,
         get_session_token,
     )
+    from snore.auth.totp import enrollment_required  # noqa: PLC0415
     from snore.database import models  # noqa: PLC0415
     from snore.database.session import session_scope  # noqa: PLC0415
 
@@ -195,15 +201,7 @@ async def _resolve_multiuser_actor(request: Request) -> ActorContext | None:
                     sync_profile_id=device.sync_profile_id,
                     via_bearer=not cookie,
                 )
-            # Local accounts (password_hash set) that have never completed TOTP
-            # enrollment require it when enforcement is on.  Google-only accounts
-            # (password_hash is None) and demo users are exempt.
-            if (
-                cfg.require_totp
-                and user.password_hash is not None
-                and user.totp_enabled_at is None
-                and user.role != "demo"
-            ):
+            if enrollment_required(user, require_totp=cfg.require_totp):
                 actor = dataclasses.replace(actor, enrollment_required=True)
     except Exception as exc:
         logger.warning("Multiuser actor resolution failed: %s", exc)
@@ -337,13 +335,19 @@ class AuthPathMiddleware(BaseHTTPMiddleware):
 
         # Requests authenticated by a valid bearer token skip the origin check:
         # browsers never attach an Authorization header by themselves, so they
-        # cannot be forged cross-site.  A cookie request is always checked.
+        # cannot be forged cross-site.  A cookie request is checked, except an
+        # ``/exchange`` call with no ``Origin`` (the native app; a browser
+        # always sends one on a cross-site POST): its one-time code is the
+        # credential.
         # A cookieless bearer that didn't resolve (revoked, logged out, made
         # up) gets 401, so the app learns it is signed out.
         if (
             cfg.auth_mode is AuthMode.MULTIUSER
             and request.method in _UNSAFE_METHODS
             and not _is_bearer_actor(request)
+            and not (
+                request.url.path == _EXCHANGE_PATH and "origin" not in request.headers
+            )
         ):
             from starlette.responses import JSONResponse  # noqa: PLC0415
 

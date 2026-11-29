@@ -3,7 +3,7 @@
 Routes
 ------
 GET  /api/v1/auth/google/login
-GET  /api/v1/auth/google/connect   (authenticated; links Google to the session user)
+GET  /api/v1/auth/google/connect   (session or mobile ticket; links Google to that user)
 POST /api/v1/auth/invites/google   (invite token in request body)
 GET  /api/v1/auth/google/callback  (single callback for all flow kinds)
 
@@ -20,12 +20,27 @@ Security controls
 - The callback uses two transaction windows so no DB connection is held during
   Google network I/O; window 2 consumes the attempt via a conditional UPDATE
   (replay protection) and rolls back on any failure via ``TxFailure``.
-- Every OAuth failure returns the identical generic 400 — no state oracle.
+- A browser login failure returns the identical generic 400 — no state oracle.
+  A browser connect failure redirects to ``/account`` with an inline error,
+  except an expired or used attempt, which also gets the generic 400.
+
+Mobile app (``client=mobile``)
+------------------------------
+The app runs these flows in the system sign-in sheet, which keeps its own
+cookies, so browser binding works unchanged.  Instead of a session cookie the
+callback redirects to ``io.pfleger.snore://auth/callback``: a login yields a one-time
+``code`` bound to the app's PKCE ``app_challenge`` (exchanged at
+``POST /auth/device-tokens/exchange``); a connect yields only its outcome.
+
+Failures redirect with ``error`` (login) or ``connect_error`` (connect) set
+to one ``FailureReason``: ``cancelled`` (the user declined at Google),
+``expired`` (the attempt expired or was used before the callback), ``invalid_ticket``
+(connect only: the ticket was bad, used, or its device is no longer live), or
+``failed`` (anything else).
 """
 
 from __future__ import annotations
 
-import base64
 import hashlib
 import hmac
 import logging
@@ -47,8 +62,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from snore.api.client_ip import get_client_ip
 from snore.api.config import AppConfig, get_config
 from snore.api.constants import NO_STORE
-from snore.api.deps import get_db, get_raw_session
-from snore.api.guards import RequireWritable
+from snore.api.deps import get_actor, get_db, get_raw_session
+from snore.api.guards import require_writable
 from snore.api.routers.auth._common import (
     TOKEN_MAX_LEN,
     issue_session_redirect,
@@ -60,6 +75,8 @@ from snore.api.routers.auth._google_resolution import (
     resolve_login,
     resolve_signup,
 )
+from snore.auth import device_tokens
+from snore.auth.actor import Role
 from snore.auth.emails import normalize_email
 from snore.auth.google_oauth import OAuthError, fetch_google_id_token_claims
 from snore.auth.invite import invite_valid_clauses
@@ -81,6 +98,15 @@ _GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 _CALLBACK_PATH = "/api/v1/auth/google/callback"
 
 _FlowKind = Literal["login", "signup"]
+FailureReason = Literal["cancelled", "failed", "expired", "invalid_ticket"]
+
+_MOBILE = "mobile"
+# A private-use scheme named after the app's reverse-domain bundle ID, as RFC 8252
+# §7.1 recommends.  ``://`` is kept because the app's sign-in sheet matches the
+# scheme alone.
+_APP_CALLBACK = "io.pfleger.snore://auth/callback"
+# base64url SHA-256 without padding is exactly 43 characters.
+_APP_CHALLENGE_PATTERN = r"^[A-Za-z0-9_-]{43}$"
 
 
 class GoogleInviteInitRequest(BaseModel):
@@ -90,9 +116,7 @@ class GoogleInviteInitRequest(BaseModel):
 def _pkce_pair() -> tuple[str, str]:
     """Return ``(verifier, S256_challenge)`` for PKCE (RFC 7636 §4.2)."""
     verifier = secrets.token_urlsafe(32)
-    digest = hashlib.sha256(verifier.encode()).digest()
-    challenge = base64.urlsafe_b64encode(digest).rstrip(b"=").decode()
-    return verifier, challenge
+    return verifier, device_tokens.s256_challenge(verifier)
 
 
 def _oauth_failure_response() -> JSONResponse:
@@ -107,6 +131,25 @@ def _oauth_failure_response() -> JSONResponse:
 def _connect_failure_redirect() -> RedirectResponse:
     """Connect flows fail back to /account so the SPA can show the error inline."""
     return RedirectResponse(url="/account?google_connect_error=1", status_code=302)
+
+
+def _app_redirect(**params: str) -> RedirectResponse:
+    return RedirectResponse(url=f"{_APP_CALLBACK}?{urlencode(params)}", status_code=302)
+
+
+def _flow_failure(
+    client: str | None, *, connect: bool, reason: FailureReason = "failed"
+) -> Response:
+    """The failure response for a flow, or a connect ticket, from a known client.
+
+    The app gets ``reason`` in its callback; a browser gets the generic 400,
+    or for a connect the inline-error redirect.
+    """
+    if client == _MOBILE:
+        return _app_redirect(**{"connect_error" if connect else "error": reason})
+    if connect:
+        return _connect_failure_redirect()
+    return _oauth_failure_response()
 
 
 def _google_gate(cfg: AppConfig) -> JSONResponse | None:
@@ -147,6 +190,8 @@ async def _begin_google_flow(
     expected_canonical_email: str | None = None,
     login_hint: str | None = None,
     connect_user_id: int | None = None,
+    client: str | None = None,
+    app_challenge: str | None = None,
 ) -> _GoogleFlowStart:
     """Create an ``oauth_attempts`` row and build the Google authorization URL.
 
@@ -189,6 +234,8 @@ async def _begin_google_flow(
             browser_session_hash=hashlib.sha256(pre_auth_value.encode()).hexdigest(),
             expires_at=now + timedelta(seconds=cfg.oauth_attempt_ttl_seconds),
             connect_user_id=connect_user_id,
+            client=client,
+            app_challenge=app_challenge,
         )
     )
     await db.flush()
@@ -227,17 +274,24 @@ def _set_pre_auth_cookie(
 async def google_login(
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
+    client: Literal["mobile"] | None = Query(default=None),
+    app_challenge: str | None = Query(default=None, pattern=_APP_CHALLENGE_PATTERN),
 ) -> Response:
     """Initiate a Google OAuth login flow (login-only; never provisions accounts).
 
     Issues a ``snore_pre_auth`` browser-binding cookie when absent and inserts
-    an ``oauth_attempts`` row, then redirects the browser to Google.
+    an ``oauth_attempts`` row, then redirects the browser to Google.  A mobile
+    flow (``client=mobile``) must carry the app's S256 ``app_challenge``.
     """
     cfg = get_config()
     if (gate := _google_gate(cfg)) is not None:
         return gate
+    if (client == _MOBILE) != (app_challenge is not None):
+        return _oauth_failure_response()
 
-    flow = await _begin_google_flow(db, cfg, request, kind="login")
+    flow = await _begin_google_flow(
+        db, cfg, request, kind="login", client=client, app_challenge=app_challenge
+    )
     response: RedirectResponse = RedirectResponse(url=flow.auth_url, status_code=302)
     _set_pre_auth_cookie(response, cfg, flow)
     return response
@@ -246,8 +300,8 @@ async def google_login(
 @router.get("/google/connect")
 async def google_connect(
     request: Request,
-    actor: RequireWritable,
     db: Annotated[AsyncSession, Depends(get_db)],
+    ticket: str | None = Query(default=None, max_length=TOKEN_MAX_LEN),
 ) -> Response:
     """Link a Google identity to the authenticated user's account.
 
@@ -255,9 +309,15 @@ async def google_connect(
     the session user.  The Google account's email must match the user's
     ``canonical_email`` (verified at callback time).
 
-    Demo role is blocked at the ``RequireWritable`` guard (403).  Admin
-    accounts are allowed — this is the intended path for admins, who are
-    deliberately excluded from the email auto-link path in ``resolve_login``.
+    The mobile app's sign-in sheet has no SNORE session, so it authenticates
+    with a single-use ``ticket`` from ``POST /auth/device-tokens/connect-ticket``
+    instead; the ticket's user is authoritative even if the sheet also holds a
+    session cookie for someone else.  The device must still be live and
+    writable, and the outcome redirects to the app.
+
+    Demo role is blocked (403, or a ticket rejection).  Admin accounts are
+    allowed — this is the intended path for admins, who are deliberately
+    excluded from the email auto-link path in ``resolve_login``.
 
     Why GET is CSRF-safe: a forged GET can only *start* a flow bound to the
     victim's ``user_id``; completing it requires Google claims whose verified
@@ -267,20 +327,93 @@ async def google_connect(
     ``GET /google/login``.
     """
     cfg = get_config()
+    # A browser request authenticates before the feature gate, so a signed-out
+    # caller gets 401 rather than 503.
+    actor = (
+        None if ticket is not None else require_writable(await get_actor(request, db))
+    )
     if (gate := _google_gate(cfg)) is not None:
         return gate
-    user = await db.get(models.User, actor.user_id)
+
+    client: str | None = None
+    if actor is None:
+        client = _MOBILE
+        user = await _redeem_connect_ticket(db, ticket or "")
+        if user is None:
+            return _flow_failure(client, connect=True, reason="invalid_ticket")
+    else:
+        user = await db.get(models.User, actor.user_id)
+        if user is None:
+            raise HTTPException(status_code=401, detail="Authentication required")
+
     flow = await _begin_google_flow(
         db,
         cfg,
         request,
         kind="login",
-        connect_user_id=actor.user_id,
-        login_hint=user.canonical_email if user else None,
+        connect_user_id=user.id,
+        login_hint=user.canonical_email,
+        client=client,
     )
     response: RedirectResponse = RedirectResponse(url=flow.auth_url, status_code=302)
     _set_pre_auth_cookie(response, cfg, flow)
     return response
+
+
+async def _redeem_connect_ticket(db: AsyncSession, ticket: str) -> models.User | None:
+    """Consume a connect ticket; return its user if the device is still live and writable."""
+    grant = await device_tokens.consume_grant(db, kind="connect_ticket", raw=ticket)
+    if grant is None or grant.device_token_id is None:
+        return None
+    user = await db.get(models.User, grant.user_id)
+    device = await db.get(models.DeviceToken, grant.device_token_id)
+    if user is None or device is None or not device_tokens.is_live(device, user):
+        return None
+    if user.role == Role.DEMO:
+        return None
+    return user
+
+
+async def _find_attempt(
+    db: AsyncSession, state: str
+) -> tuple[models.OauthAttempt | None, bool]:
+    """Look up the attempt by ``state`` alone; return it and whether it is still live.
+
+    Deliberately no ``kind`` filter: ``state`` is UNIQUE, and ``kind`` is
+    server-written at initiation.  A spent or expired attempt is still
+    returned so its flow can fail the right way (for the app: ``expired``).
+    """
+    attempt = (
+        await db.execute(
+            select(models.OauthAttempt).where(models.OauthAttempt.state == state)
+        )
+    ).scalar_one_or_none()
+    live = (
+        attempt is not None
+        and attempt.consumed_at is None
+        and attempt.expires_at > datetime.now(UTC)
+    )
+    return attempt, live
+
+
+def _attempt_failure(
+    attempt: models.OauthAttempt | None,
+    *,
+    live: bool,
+    reason: FailureReason = "failed",
+) -> Response:
+    """The failure response for a callback, given what ``_find_attempt`` found.
+
+    A spent or expired attempt tells the app ``expired`` so its sheet closes;
+    a browser still gets the generic 400, as for an unknown ``state``.
+    """
+    if attempt is None or (not live and attempt.client != _MOBILE):
+        return _oauth_failure_response()
+    return _flow_failure(
+        attempt.client,
+        connect=attempt.connect_user_id is not None,
+        reason=reason if live else "expired",
+    )
 
 
 @router.get("/google/callback")
@@ -313,45 +446,21 @@ async def google_callback(
         # rather than a raw JSON 400 so the SPA can show an inline message.
         if state:
             async with db.begin():
-                cancelled = (
-                    (
-                        await db.execute(
-                            select(models.OauthAttempt).where(
-                                models.OauthAttempt.state == state,
-                                models.OauthAttempt.consumed_at.is_(None),
-                                models.OauthAttempt.expires_at > datetime.now(UTC),
-                            )
-                        )
-                    )
-                    .scalars()
-                    .first()
-                )
-                if cancelled is not None and cancelled.connect_user_id is not None:
-                    return _connect_failure_redirect()
+                attempt, live = await _find_attempt(db, state)
+            # Only the user declining is a cancel; any other Google error is
+            # a real failure the app must show.
+            reason: FailureReason = (
+                "cancelled" if error == "access_denied" else "failed"
+            )
+            return _attempt_failure(attempt, live=live, reason=reason)
         return _oauth_failure_response()
 
     # Window 1: short read — identify and validate attempt.
     async with db.begin():
-        # Deliberately no ``kind`` filter: ``state`` is UNIQUE, and ``kind``
-        # is server-written at initiation (CHECK-constrained to
-        # login|signup).  Dispatch is driven by ``connect_user_id`` first,
-        # then ``kind`` — neither is used for selection.
-        attempt = (
-            (
-                await db.execute(
-                    select(models.OauthAttempt).where(
-                        models.OauthAttempt.state == state,
-                        models.OauthAttempt.consumed_at.is_(None),
-                        models.OauthAttempt.expires_at > datetime.now(UTC),
-                    )
-                )
-            )
-            .scalars()
-            .first()
-        )
-        if attempt is None:
+        attempt, live = await _find_attempt(db, state)
+        if attempt is None or not live:
             logger.warning("Google callback: no valid attempt for state")
-            return _oauth_failure_response()
+            return _attempt_failure(attempt, live=False)
 
         # Capture what we need before the transaction closes.
         kind = attempt.kind
@@ -361,6 +470,9 @@ async def google_callback(
         attempt_browser_hash = attempt.browser_session_hash or ""
         attempt_expected_email = attempt.expected_canonical_email or ""
         attempt_connect_user_id: int | None = attempt.connect_user_id
+        attempt_client = attempt.client
+        attempt_app_challenge = attempt.app_challenge
+        is_connect = attempt_connect_user_id is not None
 
         # For signups: the attempt must reference a still-valid invite; read
         # it here to capture (invite_id, role) for window-2 resolution.
@@ -392,9 +504,7 @@ async def google_callback(
     cookie_hash = hashlib.sha256(pre_auth_value.encode()).hexdigest()
     if not hmac.compare_digest(cookie_hash, attempt_browser_hash):
         logger.warning("Google callback: browser binding cookie mismatch")
-        if attempt_connect_user_id is not None:
-            return _connect_failure_redirect()
-        return _oauth_failure_response()
+        return _flow_failure(attempt_client, connect=is_connect)
 
     # Network I/O (no transaction held): exchange authorization code.
     try:
@@ -408,9 +518,7 @@ async def google_callback(
         )
     except OAuthError as e:
         logger.warning("OAuth error in google_callback: %s", e)
-        if attempt_connect_user_id is not None:
-            return _connect_failure_redirect()
-        return _oauth_failure_response()
+        return _flow_failure(attempt_client, connect=is_connect)
 
     # Local: a signup must be completed by the invited Google account.
     if kind == "signup":
@@ -443,6 +551,8 @@ async def google_callback(
 
             if attempt_connect_user_id is not None:
                 await resolve_connect(db, cfg, claims, user_id=attempt_connect_user_id)
+                if attempt_client == _MOBILE:
+                    return _app_redirect(connected="1")
                 return RedirectResponse(
                     url="/account?google_connected=1", status_code=302
                 )
@@ -461,19 +571,27 @@ async def google_callback(
                 )
             else:
                 ticket = await resolve_login(db, cfg, claims)
+            if attempt_client == _MOBILE:
+                # No session cookie: the app exchanges this code, with the
+                # verifier only it holds, for a device token.
+                login_code = await device_tokens.issue_grant(
+                    db,
+                    kind="login_code",
+                    user_id=ticket.user_id,
+                    profile_id=ticket.profile_id,
+                    app_challenge=attempt_app_challenge,
+                    ttl=device_tokens.LOGIN_CODE_TTL,
+                )
+                return _app_redirect(code=login_code)
             return issue_session_redirect(cfg, ticket)
     except TxFailure:
-        if attempt_connect_user_id is not None:
-            return _connect_failure_redirect()
-        return _oauth_failure_response()
+        return _flow_failure(attempt_client, connect=is_connect)
     except IntegrityError:
         # Two concurrent flows racing to link the same (provider, subject)
         # identity: the loser's commit violates the unique constraint.  Keep
         # the uniform generic failure instead of surfacing a 500.
-        logger.warning("Google callback lost an identity-link race; returning 400")
-        if attempt_connect_user_id is not None:
-            return _connect_failure_redirect()
-        return _oauth_failure_response()
+        logger.warning("Google callback lost an identity-link race")
+        return _flow_failure(attempt_client, connect=is_connect)
 
 
 @router.post("/invites/google")

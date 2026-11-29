@@ -272,6 +272,11 @@ class OauthAttempt(Base):
     connect_user_id: Mapped[int | None] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE")
     )
+    # "mobile" when started from the app's system sign-in sheet: outcomes
+    # redirect to io.pfleger.snore://auth/callback instead of setting a session cookie.
+    client: Mapped[str | None] = mapped_column(String(10))
+    # Mobile login only: base64url SHA-256 of the app's code_verifier.
+    app_challenge: Mapped[str | None] = mapped_column(String(64))
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utc_now)
 
     __table_args__ = (
@@ -321,6 +326,38 @@ class DeviceToken(Base):
         return (
             f"<DeviceToken(id={self.id}, user_id={self.user_id}, name={self.name!r})>"
         )
+
+
+class MobileAuthGrant(Base):
+    """Short-lived, single-use secret handed to the mobile app (hash stored).
+
+    ``login_code``: issued by a mobile Google sign-in, exchanged with the
+    app's PKCE verifier for a device token.  ``connect_ticket``: issued to a
+    device so its system sign-in sheet can start the Google connect flow.
+    """
+
+    __tablename__ = "mobile_auth_grants"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    kind: Mapped[str] = mapped_column(String(20))
+    secret_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    profile_id: Mapped[int | None] = mapped_column(
+        ForeignKey("profiles.id", ondelete="CASCADE")
+    )
+    app_challenge: Mapped[str | None] = mapped_column(String(64))
+    device_token_id: Mapped[int | None] = mapped_column(
+        ForeignKey("device_tokens.id", ondelete="CASCADE")
+    )
+    expires_at: Mapped[datetime] = mapped_column(UTCDateTime)
+    consumed_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utc_now)
+
+    __table_args__ = (
+        CheckConstraint(
+            "kind IN ('login_code','connect_ticket')", name="chk_mobile_grant_kind"
+        ),
+    )
 
 
 # ---------------------------------------------------------------------------
