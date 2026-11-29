@@ -9,8 +9,10 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    NaiveDatetime,
     Strict,
     StringConstraints,
+    WithJsonSchema,
     model_validator,
 )
 
@@ -20,6 +22,7 @@ from snore.services.schemas import (
     DayExperimentalMetrics,
     DayListItem,
     DeleteDataResult,
+    HealthKitBatchResult,
     HealthNightDetailRead,
     HealthNightSummaryRead,
     HealthSampleRead,
@@ -87,6 +90,11 @@ __all__ = [
     "HealthNightSummaryRead",
     "HealthNightDetailRead",
     "HealthSampleRead",
+    "HealthKitBatchResult",
+    "HealthKitQuantitySample",
+    "HealthKitSample",
+    "HealthKitSleepSample",
+    "HealthSamplesBatch",
 ]
 
 
@@ -546,3 +554,119 @@ class PipelineJobsListResponse(BaseModel):
 
 class DateListResponse(BaseModel):
     dates: list[date]
+
+
+# ---------------------------------------------------------------------------
+# POST /health/samples — HealthKit sync batches
+# ---------------------------------------------------------------------------
+
+HEALTH_SYNC_MAX_ITEMS = 2000
+
+HealthKitUuid = Annotated[
+    str,
+    StringConstraints(
+        pattern=r"^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
+        to_upper=True,
+    ),
+]
+"""Canonical hyphenated UUID, stored upper-case as HealthKit formats it."""
+
+
+HEALTH_SYNC_EARLIEST = datetime(1970, 1, 1)
+HEALTH_SYNC_LATEST = datetime(2100, 1, 1)
+HEALTH_SYNC_MAX_DURATION = timedelta(days=2)
+
+
+def _local_wall_time(value: datetime) -> datetime:
+    if not HEALTH_SYNC_EARLIEST <= value < HEALTH_SYNC_LATEST:
+        raise ValueError(
+            f"time must be from {HEALTH_SYNC_EARLIEST:%Y-%m-%d} up to, not including,"
+            f" {HEALTH_SYNC_LATEST:%Y-%m-%d}"
+        )
+    # The export.zip import stores whole seconds; match it so the dedup key does.
+    return value.replace(microsecond=0)
+
+
+LocalWallTime = Annotated[
+    NaiveDatetime,
+    AfterValidator(_local_wall_time),
+    # Not ``format: date-time``: that format requires an offset, and these have none.
+    WithJsonSchema(
+        {
+            "type": "string",
+            "description": (
+                "Local wall-clock time with no offset, YYYY-MM-DDTHH:MM:SS."
+                f" From {HEALTH_SYNC_EARLIEST:%Y-%m-%d} up to, not including,"
+                f" {HEALTH_SYNC_LATEST:%Y-%m-%d}. Fractional seconds are truncated."
+                f" A sample spans at most {HEALTH_SYNC_MAX_DURATION.days} days."
+            ),
+            "examples": ["2026-11-27T23:10:00"],
+        }
+    ),
+]
+
+
+class _HealthKitSampleBase(BaseModel):
+    # Forbidding extras is what keeps value_num off sleep samples and
+    # value_text off quantity samples.
+    model_config = ConfigDict(extra="forbid")
+
+    uuid: HealthKitUuid
+    # Provisional until the on-device check of HealthKit data: naive local
+    # wall-clock times plus the offset, the same shape the export.zip import stores.
+    start_time: LocalWallTime
+    end_time: LocalWallTime
+    utc_offset_seconds: int = Field(ge=-18 * 3600, le=18 * 3600)
+    source_name: str = Field(min_length=1, max_length=200)
+    source_version: str | None = Field(default=None, max_length=50)
+    device_info: str | None = Field(default=None, max_length=500)
+
+    @model_validator(mode="after")
+    def _duration_in_range(self) -> _HealthKitSampleBase:
+        if self.end_time < self.start_time:
+            raise ValueError("end_time must not be before start_time")
+        if self.end_time - self.start_time > HEALTH_SYNC_MAX_DURATION:
+            raise ValueError(
+                f"a sample may span at most {HEALTH_SYNC_MAX_DURATION.days} days"
+            )
+        return self
+
+
+class HealthKitSleepSample(_HealthKitSampleBase):
+    record_type: Literal["HKCategoryTypeIdentifierSleepAnalysis"]
+    value_text: Literal[
+        "InBed", "AsleepUnspecified", "Awake", "AsleepCore", "AsleepDeep", "AsleepREM"
+    ]
+
+
+class HealthKitQuantitySample(_HealthKitSampleBase):
+    record_type: Literal[
+        "HKQuantityTypeIdentifierOxygenSaturation",
+        "HKQuantityTypeIdentifierRespiratoryRate",
+        "HKQuantityTypeIdentifierAppleSleepingBreathingDisturbances",
+    ]
+    value_num: float = Field(allow_inf_nan=False)
+
+
+HealthKitSample = Annotated[
+    HealthKitSleepSample | HealthKitQuantitySample,
+    Field(discriminator="record_type"),
+]
+
+
+class HealthSamplesBatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    profile_id: int = Field(description="Must equal the device token's sync profile.")
+    samples: list[HealthKitSample] = Field(
+        default_factory=list, max_length=HEALTH_SYNC_MAX_ITEMS
+    )
+    deleted_uuids: list[HealthKitUuid] = Field(
+        default_factory=list, max_length=HEALTH_SYNC_MAX_ITEMS
+    )
+
+    @model_validator(mode="after")
+    def _uuids_unique(self) -> HealthSamplesBatch:
+        if len({s.uuid for s in self.samples}) != len(self.samples):
+            raise ValueError("each sample uuid may appear only once per batch")
+        return self

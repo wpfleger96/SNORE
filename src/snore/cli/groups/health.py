@@ -263,7 +263,7 @@ async def health_show(ctx: CliCtx, night_date: datetime) -> None:
 
     from snore.database.models import HealthSample  # noqa: PLC0415
     from snore.exceptions import NotFoundError  # noqa: PLC0415
-    from snore.parsers.apple_health.type_handlers import SLEEP_TYPE  # noqa: PLC0415
+    from snore.parsers.apple_health.normalize import SLEEP_TYPE  # noqa: PLC0415
     from snore.services.health_service import HealthService  # noqa: PLC0415
 
     night = night_date.date()

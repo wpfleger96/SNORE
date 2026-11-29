@@ -1,8 +1,6 @@
-"""Type registry and per-record parsing logic for Apple Health data.
+"""Per-record parsing of ``export.xml`` Apple Health records.
 
-To add a future quantity metric: add one entry to ``QUANTITY_TYPES`` (HK
-identifier → expected unit, or ``None`` to accept whatever arrives).  No other
-changes required.
+The type registry and value normalisation live in ``normalize.py``.
 """
 
 from __future__ import annotations
@@ -11,17 +9,12 @@ from datetime import datetime
 from xml.etree.ElementTree import Element
 
 from snore.parsers.apple_health.models import RawHealthRecord
+from snore.parsers.apple_health.normalize import (
+    QUANTITY_TYPES,
+    SLEEP_TYPE,
+    quantity_value,
+)
 from snore.parsers.base import session_night
-
-SLEEP_TYPE = "HKCategoryTypeIdentifierSleepAnalysis"
-SPO2_TYPE = "HKQuantityTypeIdentifierOxygenSaturation"
-
-QUANTITY_TYPES: dict[str, str | None] = {
-    SPO2_TYPE: "%",
-    "HKQuantityTypeIdentifierRespiratoryRate": "count/min",
-    # Real exports write unit "count" (a non-integer nightly value); accept whatever arrives.
-    "HKQuantityTypeIdentifierAppleSleepingBreathingDisturbances": None,
-}
 
 # Maps all 7 XML sleep value strings to canonical stage names.
 # Legacy pre-watchOS-9 "Asleep" treated as AsleepUnspecified per spec.
@@ -50,18 +43,6 @@ def _parse_hk_timestamp(s: str) -> tuple[datetime, int]:
     return dt.replace(tzinfo=None), offset_secs
 
 
-def _spo2_percent(value: float) -> float:
-    """Return an SpO2 value on the percent scale.
-
-    Sources write SpO2 as a fraction (0.95) or a percent (95), both with unit
-    ``%``.  The plausible ranges are disjoint, so a value in [0.5, 1.0] is a
-    fraction and is scaled.  Anything else is kept as recorded; night aggregates
-    drop values outside 50-100 %.  Migration 022 applies the same rule to rows
-    imported before this conversion existed.
-    """
-    return round(value * 100, 4) if 0.5 <= value <= 1.0 else value
-
-
 def parse_xml_record(elem: Element) -> RawHealthRecord | None:
     """Parse a ``<Record>`` Element into a ``RawHealthRecord``.
 
@@ -88,11 +69,9 @@ def parse_xml_record(elem: Element) -> RawHealthRecord | None:
             return None  # unknown sleep value string — skip
     else:
         try:
-            value_num = round(float(raw_value), 4)
+            value_num = quantity_value(hk_type, float(raw_value))
         except ValueError:
             return None
-        if hk_type == SPO2_TYPE:
-            value_num = _spo2_percent(value_num)
         # Unit is stored as-is even if it mismatches the expected unit —
         # preserving data fidelity over silent coercion.
 

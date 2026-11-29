@@ -17,13 +17,13 @@ from snore.database.txn import run_txn
 from snore.database.write_gate import write_gate
 from snore.parsers.apple_health import xml_reader
 from snore.parsers.apple_health.models import RawHealthRecord
+from snore.parsers.apple_health.normalize import SLEEP_TYPE
 from snore.parsers.apple_health.parser import AppleHealthParser
-from snore.parsers.apple_health.type_handlers import SLEEP_TYPE
-from snore.services.schemas import HealthImportResult
+from snore.services.schemas import HealthImportResult, HealthKitBatchResult
 
 logger = logging.getLogger(__name__)
 
-__all__ = ["HealthImportService"]
+__all__ = ["HealthImportService", "apply_healthkit_batch"]
 
 # Number of nights per recompute transaction. Batching avoids O(N) separate
 # write_gate acquisitions for multi-year backfills (e.g. 1 095 nights = 3 years).
@@ -189,6 +189,48 @@ class HealthImportService:
 
         nights_recomputed = len(affected_nights) if not dry_run else 0
         return inserted_total, skipped_total, nights_recomputed
+
+
+async def apply_healthkit_batch(
+    db: AsyncSession,
+    profile_id: int,
+    samples: list[RawHealthRecord],
+    deleted_uuids: list[str],
+) -> HealthKitBatchResult:
+    """Apply one HealthKit sync batch inside the caller's transaction.
+
+    The UUID identifies a sample.  Each sample's content is stored once (shared
+    with identical content from the zip import or other samples), its UUID is
+    pointed at that row, and a row is deleted once no UUID maps to it: after a
+    deletion, or when a resent UUID's content changed.  Every night touched is
+    recomputed.  The caller's single transaction makes the batch all or
+    nothing, and a replayed batch changes nothing.
+    """
+    importer = HealthSampleImporter()
+    uuids = [s.external_uuid for s in samples if s.external_uuid is not None]
+    previous = await importer.uuid_rows(uuids, profile_id, db)
+    first_new_id = await importer.first_new_sample_id(db)
+    inserted, _, _ = await importer.insert_samples_batch(samples, profile_id, db)
+    await importer.map_uuids(samples, profile_id, db)
+    current = await importer.uuid_rows(uuids, profile_id, db)
+
+    moved = [u for u in uuids if previous.get(u) != current[u]]
+    released = {previous[u] for u in moved if u in previous}
+    released |= await importer.unmap_uuids(deleted_uuids, profile_id, db)
+    deleted, deleted_nights = await importer.delete_unmapped_rows(released, db)
+
+    nights = deleted_nights | {
+        s.night_date for s in samples if s.record_type == SLEEP_TYPE
+    }
+    for night in sorted(nights):
+        await importer.recompute_nightly_summary(profile_id, night, db)
+    return HealthKitBatchResult(
+        inserted=inserted,
+        adopted=sum(current[u] < first_new_id for u in moved),
+        skipped_duplicates=len(uuids) - len(moved),
+        deleted=deleted,
+        affected_nights=sorted(nights),
+    )
 
 
 async def _count_new_vs_dup(

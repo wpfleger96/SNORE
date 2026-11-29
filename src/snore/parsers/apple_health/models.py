@@ -8,7 +8,7 @@ from datetime import date, datetime
 
 @dataclass
 class RawHealthRecord:
-    """One Apple Health record, normalised from the export.xml reader.
+    """One Apple Health record, normalised from export.xml or HealthKit sync.
 
     The downstream importer layer consumes this type directly.
 
@@ -46,4 +46,7 @@ class RawHealthRecord:
     """``session_night`` of ``start_time`` (noon split), the CPAP ``Day.date`` rule."""
 
     ingest_channel: str
-    """Provenance tag; currently always ``"export_xml"``.  Future channels may add values."""
+    """Provenance tag: ``"export_xml"`` for the zip import, ``"healthkit"`` for app sync."""
+
+    external_uuid: str | None = None
+    """HealthKit sample UUID; ``None`` for zip records."""

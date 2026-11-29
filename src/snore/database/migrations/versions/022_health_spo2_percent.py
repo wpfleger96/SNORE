@@ -2,7 +2,7 @@
 
 Sources write SpO2 as a fraction (0.95) or a percent (95), both with unit ``%``,
 and the parser used to store either as recorded.  It now scales fractions at
-import (``_spo2_percent`` in ``parsers/apple_health/type_handlers.py``); this
+import (``_spo2_percent`` in ``parsers/apple_health/normalize.py``); this
 revision applies the same rule to existing rows: a value in [0.5, 1.0] is a
 fraction and becomes ``ROUND(value_num * 100, 4)``.  Values in neither plausible
 range are left as recorded.  ``value_num`` is the only value column.

@@ -564,6 +564,7 @@ class HealthSample(Base):
         # SQLite treats NULLs as distinct in UNIQUE constraints, so category rows
         # (value_num IS NULL) would never conflict on re-import without the sentinel.
         # -1.0 is safe: SpO2 %, respiratory rate, and disturbance counts are all >= 0.
+        # _DEDUP_KEY_MATCH in health_importers.py mirrors this key; keep them in step.
         Index(
             "uq_health_sample_dedup",
             "profile_id",
@@ -598,6 +599,27 @@ class HealthSample(Base):
             f"<HealthSample(id={self.id}, profile_id={self.profile_id}, "
             f"record_type={self.record_type}, night_date={self.night_date})>"
         )
+
+
+class HealthSampleUuid(Base):
+    """A HealthKit sample UUID and the deduplicated ``health_samples`` row it maps to.
+
+    The UUID identifies the sample; the row holds its current content.  Distinct
+    HealthKit samples with identical content share one row, and a UUID resent
+    with changed content moves to that content's row.  A row is deleted once no
+    UUID maps to it, whether its UUIDs were deleted or moved.  Zip rows that no
+    UUID ever matched have no mapping and are never deleted by sync.
+    """
+
+    __tablename__ = "health_sample_uuids"
+
+    profile_id: Mapped[int] = mapped_column(
+        ForeignKey("profiles.id", ondelete="CASCADE"), primary_key=True
+    )
+    external_uuid: Mapped[str] = mapped_column(String(36), primary_key=True)
+    health_sample_id: Mapped[int] = mapped_column(
+        ForeignKey("health_samples.id", ondelete="CASCADE"), index=True
+    )
 
 
 class HealthNightlySummary(Base):

@@ -1537,6 +1537,30 @@ export interface paths {
         patch?: never
         trace?: never
     }
+    '/api/v1/health/samples': {
+        parameters: {
+            query?: never
+            header?: never
+            path?: never
+            cookie?: never
+        }
+        get?: never
+        put?: never
+        /**
+         * Post Samples
+         * @description Apply one HealthKit sync batch from the app, all or nothing.
+         *
+         *     ``profile_id`` must equal the device's sync profile; otherwise 409
+         *     ``sync_destination_changed``, so a batch queued before the sync profile
+         *     changed never lands in the new one.  Replaying a committed batch is a no-op.
+         */
+        post: operations['post_samples_api_v1_health_samples_post']
+        delete?: never
+        options?: never
+        head?: never
+        patch?: never
+        trace?: never
+    }
     '/api/v1/import/': {
         parameters: {
             query?: never
@@ -4354,6 +4378,111 @@ export interface components {
             skipped: number
         }
         /**
+         * HealthKitBatchResult
+         * @description Result of applying one HealthKit sync batch (``POST /health/samples``).
+         *
+         *     ``inserted`` and ``deleted`` count rows; ``adopted`` and
+         *     ``skipped_duplicates`` count samples.
+         */
+        HealthKitBatchResult: {
+            /**
+             * Adopted
+             * @description Samples newly linked to a row stored before this batch, such as an export.zip row with the same content
+             */
+            adopted: number
+            /**
+             * Affected Nights
+             * @description Nights whose sleep summary was recomputed
+             */
+            affected_nights: string[]
+            /**
+             * Deleted
+             * @description Sample rows removed because no UUID maps to them any longer: deleted samples, or the old content of resent samples
+             */
+            deleted: number
+            /**
+             * Inserted
+             * @description Sample rows created for content not stored yet
+             */
+            inserted: number
+            /**
+             * Skipped Duplicates
+             * @description Samples already stored under their UUID with this content
+             */
+            skipped_duplicates: number
+        }
+        /** HealthKitQuantitySample */
+        HealthKitQuantitySample: {
+            /** Device Info */
+            device_info?: string | null
+            /**
+             * End Time
+             * @description Local wall-clock time with no offset, YYYY-MM-DDTHH:MM:SS. From 1970-01-01 up to, not including, 2100-01-01. Fractional seconds are truncated. A sample spans at most 2 days.
+             * @example 2026-11-27T23:10:00
+             */
+            end_time: string
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            record_type:
+                | 'HKQuantityTypeIdentifierAppleSleepingBreathingDisturbances'
+                | 'HKQuantityTypeIdentifierOxygenSaturation'
+                | 'HKQuantityTypeIdentifierRespiratoryRate'
+            /** Source Name */
+            source_name: string
+            /** Source Version */
+            source_version?: string | null
+            /**
+             * Start Time
+             * @description Local wall-clock time with no offset, YYYY-MM-DDTHH:MM:SS. From 1970-01-01 up to, not including, 2100-01-01. Fractional seconds are truncated. A sample spans at most 2 days.
+             * @example 2026-11-27T23:10:00
+             */
+            start_time: string
+            /** Utc Offset Seconds */
+            utc_offset_seconds: number
+            /** Uuid */
+            uuid: string
+            /** Value Num */
+            value_num: number
+        }
+        /** HealthKitSleepSample */
+        HealthKitSleepSample: {
+            /** Device Info */
+            device_info?: string | null
+            /**
+             * End Time
+             * @description Local wall-clock time with no offset, YYYY-MM-DDTHH:MM:SS. From 1970-01-01 up to, not including, 2100-01-01. Fractional seconds are truncated. A sample spans at most 2 days.
+             * @example 2026-11-27T23:10:00
+             */
+            end_time: string
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            record_type: 'HKCategoryTypeIdentifierSleepAnalysis'
+            /** Source Name */
+            source_name: string
+            /** Source Version */
+            source_version?: string | null
+            /**
+             * Start Time
+             * @description Local wall-clock time with no offset, YYYY-MM-DDTHH:MM:SS. From 1970-01-01 up to, not including, 2100-01-01. Fractional seconds are truncated. A sample spans at most 2 days.
+             * @example 2026-11-27T23:10:00
+             */
+            start_time: string
+            /** Utc Offset Seconds */
+            utc_offset_seconds: number
+            /** Uuid */
+            uuid: string
+            /**
+             * Value Text
+             * @enum {string}
+             */
+            value_text:
+                'InBed' | 'AsleepUnspecified' | 'Awake' | 'AsleepCore' | 'AsleepDeep' | 'AsleepREM'
+        }
+        /**
          * HealthNightDetailRead
          * @description Nightly sleep summary with oximetry, respiratory rate and breathing disturbances.
          */
@@ -4537,6 +4666,21 @@ export interface components {
              * @description Sleep stage for sleep-analysis samples (InBed, Awake, AsleepCore, AsleepDeep, AsleepREM or AsleepUnspecified); null for quantity samples
              */
             value_text?: string | null
+        }
+        /** HealthSamplesBatch */
+        HealthSamplesBatch: {
+            /** Deleted Uuids */
+            deleted_uuids?: string[]
+            /**
+             * Profile Id
+             * @description Must equal the device token's sync profile.
+             */
+            profile_id: number
+            /** Samples */
+            samples?: (
+                | components['schemas']['HealthKitSleepSample']
+                | components['schemas']['HealthKitQuantitySample']
+            )[]
         }
         /**
          * HypopneaEvent
@@ -9753,6 +9897,39 @@ export interface operations {
                 }
                 content: {
                     'application/json': components['schemas']['HealthSampleRead'][]
+                }
+            }
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown
+                }
+                content: {
+                    'application/json': components['schemas']['HTTPValidationError']
+                }
+            }
+        }
+    }
+    post_samples_api_v1_health_samples_post: {
+        parameters: {
+            query?: never
+            header?: never
+            path?: never
+            cookie?: never
+        }
+        requestBody: {
+            content: {
+                'application/json': components['schemas']['HealthSamplesBatch']
+            }
+        }
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown
+                }
+                content: {
+                    'application/json': components['schemas']['HealthKitBatchResult']
                 }
             }
             /** @description Validation Error */
