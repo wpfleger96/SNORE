@@ -13,9 +13,9 @@ async def get_db() -> AsyncGenerator[AsyncSession]:
     """FastAPI dependency that provides a committed/rolled-back AsyncSession.
 
     Always inject it through ``DbDep`` (``get_db_immediate`` through
-    ``ImmediateDbDep``), which declare ``scope="function"``.  FastAPI runs a request-scoped ``yield`` dependency's
-    cleanup after the response is sent, so the commit would land after the
-    client already holds its 2xx.  Function scope commits before the response.
+    ``ImmediateDbDep``), which declare ``scope="function"``.  FastAPI runs a
+    request-scoped ``yield`` dependency's cleanup after the response is sent,
+    so the commit would land after the client already holds its 2xx.  Function scope commits before the response.
     ``test_every_route_uses_function_scoped_db_sessions`` enforces this.
     """
     async with session_scope() as session:
