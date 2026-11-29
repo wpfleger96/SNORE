@@ -69,7 +69,7 @@ const props = withDefaults(
         confirmPhrase?: string
         /** Label for the confirm button. Defaults to "Delete". */
         confirmLabel?: string
-        /** Show the trash icon on the confirm button. Off for non-delete actions. */
+        /** Show the trash icon on the confirm button. Defaults on; pass false where the action isn't a deletion. */
         trashIcon?: boolean
         /** Extra classes for the dialog panel, e.g. to bound and scroll a long dialog. */
         contentClass?: HTMLAttributes['class']

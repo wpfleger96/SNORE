@@ -256,6 +256,15 @@ class TestCookieFormat:
         legacy = _make_signer(api.secret).sign(payload).decode()
         assert (await api.call("GET", "/me", cookie=legacy)).status_code == 200
 
+    async def test_legacy_json_cookie_with_device_is_rejected(self, api: Api) -> None:
+        from snore.auth.session_cookie import _make_signer  # noqa: PLC0415
+
+        _, user_id, (profile_id,) = await _seed_user()
+        payload = json.dumps({"u": user_id, "p": profile_id, "v": 0, "d": 1})
+        legacy = _make_signer(api.secret).sign(payload).decode()
+        assert decode_session(api.secret, legacy) is None
+        assert (await api.call("GET", "/me", cookie=legacy)).status_code == 401
+
 
 class TestProfileAndLogout:
     async def test_profile_switch_is_shared_between_web_view_and_bearer(

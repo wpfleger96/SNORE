@@ -1073,6 +1073,14 @@ describe('AccountView — devices card', () => {
         expect(revokeDialog(wrapper).props('message')).toContain("Will's iPhone")
     })
 
+    it('test_revoke_dialog_says_revoke_without_trash_icon', async () => {
+        const wrapper = await mountAndLoad()
+        await wrapper.findAll('.device-row')[0].find('button').trigger('click')
+        const dialog = revokeDialog(wrapper)
+        expect(dialog.props('confirmLabel')).toBe('Revoke')
+        expect(dialog.props('trashIcon')).toBe(false)
+    })
+
     it('test_revoke_current_device_signs_out', async () => {
         vi.mocked(revokeDeviceToken).mockResolvedValueOnce({ message: 'Device revoked' })
         const wrapper = await mountAndLoad()

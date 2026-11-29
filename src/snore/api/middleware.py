@@ -216,7 +216,10 @@ def _is_bearer_actor(request: Request) -> bool:
 
     Only a token that resolved counts: an arbitrary ``Authorization`` header
     must not lift the CSRF check or the auth rate limit.  ``via_bearer`` is
-    never set when a session cookie is present.
+    never set when a session cookie is present.  Relies on ``AuthMiddleware``
+    running outside this module's middlewares (see the order in ``app.py``);
+    otherwise no actor is set yet and every bearer request is treated as a
+    cookie request.
     """
     actor: ActorContext | None = getattr(request.state, "actor", None)
     return actor is not None and actor.via_bearer

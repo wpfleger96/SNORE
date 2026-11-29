@@ -94,7 +94,7 @@ def _require_bearer(actor: ActorContext) -> int:
 async def create_device_token(
     body: CreateDeviceTokenRequest,
     actor: RequireWritable,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: ImmediateDbDep,
 ) -> JSONResponse:
     """Mint a device token from a normal sign-in; the raw token is returned once."""
     if actor.device_token_id is not None:
@@ -136,8 +136,9 @@ async def list_device_tokens(
 ) -> JSONResponse:
     """List the user's live device tokens, newest first.
 
-    A token left behind by a password change elsewhere (stale
-    ``session_version``) can no longer sign in, so it is not listed.
+    A token left behind by anything that bumps ``session_version`` elsewhere
+    (a password change, disabling 2FA, unlinking Google) can no longer sign
+    in, so it is not listed.
     """
     rows = (
         (

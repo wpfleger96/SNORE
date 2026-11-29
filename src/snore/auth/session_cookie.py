@@ -84,7 +84,13 @@ def decode_session(
     try:
         raw = _make_signer(secret).unsign(token.encode(), max_age=max_age).decode()
         if raw.startswith("{"):
+            # Legacy JSON form; remove once cookies issued before the
+            # ``u:p:v[:d]`` format have expired (COOKIE_MAX_AGE_SECONDS).
             data = json.loads(raw)
+            if "d" in data:
+                # Only a pre-release build issued device-bound JSON; fail closed
+                # so revoking that device still signs its web view out.
+                return None
             return SessionClaims(int(data["u"]), int(data["p"]), int(data["v"]))
         fields = [int(f) for f in raw.split(":")]
         if len(fields) not in (3, 4):
@@ -93,7 +99,7 @@ def decode_session(
         return SessionClaims(u, p, v, d[0] if d else None)
     except (SignatureExpired, BadSignature):
         return None
-    except (KeyError, ValueError, TypeError, AttributeError):
+    except (KeyError, ValueError, TypeError):
         return None
 
 
