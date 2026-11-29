@@ -61,6 +61,8 @@ from snore.auth.actor import ActorContext
 logger = logging.getLogger(__name__)
 
 _AUTH_PATH_PREFIX = "/api/v1/auth"
+# Called on every full page load; read-only, with no credential to guess.
+_AUTH_STATUS_PATH = f"{_AUTH_PATH_PREFIX}/status"
 _UNSAFE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 
 HEALTH_SAMPLES_PATH = "/api/v1/health/samples"
@@ -439,7 +441,8 @@ class AuthPathMiddleware(BaseHTTPMiddleware):
 class RateLimitMiddleware(BaseHTTPMiddleware):
     """Per-IP sliding-window rate limiter for public auth endpoints.
 
-    Applies to all requests under ``/api/v1/auth/`` in multiuser mode.
+    Applies to all requests under ``/api/v1/auth/`` in multiuser mode, except
+    ``/auth/status``.
     Uses the canonical ``get_client_ip()`` helper so the IP key matches
     what the credential lockout store keys on.
     """
@@ -460,6 +463,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         if (
             cfg.auth_mode is AuthMode.MULTIUSER
             and request.url.path.startswith(_AUTH_PATH_PREFIX)
+            and request.url.path != _AUTH_STATUS_PATH
             and not (
                 request.url.path == _WEB_SESSION_PATH and _is_bearer_actor(request)
             )

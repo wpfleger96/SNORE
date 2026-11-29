@@ -351,7 +351,7 @@ FastAPI application serving the same data as the CLI through HTTP endpoints. Lau
 - LTTB downsampling: 720k-point waveforms served in <100ms via `max_points` param
 - CORS: Configured for Vue dev server (`localhost:5173`)
 - OpenAPI: Auto-generated docs at `/docs`
-- Auth middleware (`api/middleware.py`): `AuthMiddleware` resolves the actor from the signed session cookie on every request (auto-provisions the local actor in local mode); `AuthPathMiddleware` enforces the CSRF Origin/Referer check on unsafe methods, a 16 KiB body cap on `/api/v1/auth/*`, and blanket `Cache-Control: no-store` on auth responses; `RateLimitMiddleware` applies a per-IP 30 req/60 s window to `/api/v1/auth/*` in multiuser mode
+- Auth middleware (`api/middleware.py`): `AuthMiddleware` resolves the actor from the signed session cookie on every request (auto-provisions the local actor in local mode); `AuthPathMiddleware` enforces the CSRF Origin/Referer check on unsafe methods, a 16 KiB body cap on `/api/v1/auth/*`, and blanket `Cache-Control: no-store` on auth responses; `RateLimitMiddleware` applies a per-IP 30 req/60 s window to `/api/v1/auth/*` in multiuser mode, except `/api/v1/auth/status`, which every page load calls
 
 ### Background Job Pipeline
 

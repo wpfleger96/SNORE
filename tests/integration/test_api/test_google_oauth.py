@@ -26,7 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from snore.api.app import create_app
 from snore.api.config import load_config, set_config
-from snore.api.deps import get_actor, get_db, get_raw_session
+from snore.api.deps import get_actor, get_db, get_db_immediate, get_raw_session
 from snore.auth.actor import ActorContext, AuthMode
 from snore.auth.factory import ActorContextFactory
 from snore.database import models
@@ -1467,6 +1467,7 @@ class TestGoogleNotConfigured:
             return await ActorContextFactory(db).make_local(mode=AuthMode.LOCAL)
 
         app.dependency_overrides[get_db] = _override_db
+        app.dependency_overrides[get_db_immediate] = _override_db
         app.dependency_overrides[get_raw_session] = _override_raw_session
         app.dependency_overrides[get_actor] = _override_actor
 

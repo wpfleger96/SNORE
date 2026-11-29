@@ -1,10 +1,12 @@
 from collections.abc import AsyncGenerator, Callable
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from datetime import date, datetime, time
 from typing import Annotated
 
 from fastapi import Depends, Path, Query, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from snore.api.errors import db_busy_maps_to_409
 from snore.auth.actor import ActorContext, AuthMode
 from snore.database.session import check_db_staleness, get_session, session_scope
 
@@ -15,7 +17,8 @@ async def get_db() -> AsyncGenerator[AsyncSession]:
     Always inject it through ``DbDep`` (``get_db_immediate`` through
     ``ImmediateDbDep``), which declare ``scope="function"``.  FastAPI runs a
     request-scoped ``yield`` dependency's cleanup after the response is sent,
-    so the commit would land after the client already holds its 2xx.  Function scope commits before the response.
+    so the commit would land after the client already holds its 2xx.
+    Function scope commits before the response.
     ``test_every_route_uses_function_scoped_db_sessions`` enforces this.
     """
     async with session_scope() as session:
@@ -29,10 +32,34 @@ async def get_db_immediate() -> AsyncGenerator[AsyncSession]:
     contending writers queue on busy_timeout rather than failing instantly on a
     WAL snapshot-upgrade conflict.  Use for endpoints that read before writing
     to prevent SQLITE_BUSY bypassing the timeout that a deferred-BEGIN
-    transaction would trigger.
+    transaction would trigger.  If the lock is still held when busy_timeout
+    runs out, the request gets a retryable 409 rather than a 500.
     """
-    async with session_scope(immediate=True) as session:
+    async with _immediate_scope() as session:
         yield session
+
+
+@asynccontextmanager
+async def _immediate_scope() -> AsyncGenerator[AsyncSession]:
+    async with db_busy_maps_to_409(), session_scope(immediate=True) as session:
+        yield session
+
+
+WriteScope = Callable[[], AbstractAsyncContextManager[AsyncSession]]
+
+
+def get_write_scope() -> WriteScope:
+    """FastAPI dependency for routes that take the write lock only on success.
+
+    Returns a factory for a short ``BEGIN IMMEDIATE`` scope, mapped to 409 like
+    ``get_db_immediate``.  Use it where checks before the write are expensive
+    and reachable anonymously (sign-in), so a failed request never holds the
+    lock.  Tests override it to reuse their session.
+    """
+    return _immediate_scope
+
+
+WriteScopeDep = Annotated[WriteScope, Depends(get_write_scope)]
 
 
 # SQLite INTEGER is a signed 64-bit value; larger ids overflow the driver.
@@ -74,10 +101,7 @@ async def get_raw_session() -> AsyncGenerator[AsyncSession]:
         await session.close()
 
 
-async def get_actor(
-    request: Request,
-    db: DbDep,
-) -> ActorContext:
+async def get_actor(request: Request) -> ActorContext:
     """Return the actor for this request.
 
     In local mode: AuthMiddleware auto-provisions and sets request.state.actor.
@@ -104,8 +128,11 @@ async def get_actor(
 
     from snore.auth.factory import ActorContextFactory  # noqa: PLC0415
 
-    factory = ActorContextFactory(db)
-    return await factory.make_local(mode=AuthMode.LOCAL)
+    # Defensive fallback: a real server never gets here, because the
+    # middleware already provisioned the local actor.  Provision the same way
+    # it does, in a separate committed session.
+    async with session_scope() as db:
+        return await ActorContextFactory(db).make_local(mode=AuthMode.LOCAL)
 
 
 ActorDep = Annotated[ActorContext, Depends(get_actor)]

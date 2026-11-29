@@ -28,8 +28,10 @@ __all__ = [
 async def db_busy_maps_to_409() -> AsyncGenerator[None]:
     """Map SQLite write-lock contention to 409 instead of a generic 500.
 
-    Covers writers the reset job intentionally does not serialize
-    (imports, analysis jobs).
+    Wraps ``BEGIN IMMEDIATE`` scopes: ``get_db_immediate`` (every route on
+    ``ImmediateDbDep``), a successful sign-in's write, and the reset job.  When
+    another writer (an import, an analysis job) still holds the lock after
+    ``BUSY_TIMEOUT_MS``, the caller gets a retryable 409.
     """
     try:
         yield

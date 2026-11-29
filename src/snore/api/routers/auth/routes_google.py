@@ -62,7 +62,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from snore.api.client_ip import get_client_ip
 from snore.api.config import AppConfig, get_config
 from snore.api.constants import NO_STORE
-from snore.api.deps import DbDep, get_actor, get_raw_session
+from snore.api.deps import ImmediateDbDep, get_actor, get_raw_session
 from snore.api.guards import require_writable
 from snore.api.routers.auth._common import (
     TOKEN_MAX_LEN,
@@ -270,10 +270,18 @@ def _set_pre_auth_cookie(
     )
 
 
-@router.get("/google/login")
+async def _require_google() -> None:
+    """Dependency form of ``_google_gate``, for a route that must check before its session opens."""
+    if _google_gate(get_config()) is not None:
+        raise HTTPException(
+            status_code=503, detail="Google login not configured", headers=NO_STORE
+        )
+
+
+@router.get("/google/login", dependencies=[Depends(_require_google)])
 async def google_login(
     request: Request,
-    db: DbDep,
+    db: ImmediateDbDep,
     client: Literal["mobile"] | None = Query(default=None),
     app_challenge: str | None = Query(default=None, pattern=_APP_CHALLENGE_PATTERN),
 ) -> Response:
@@ -282,10 +290,10 @@ async def google_login(
     Issues a ``snore_pre_auth`` browser-binding cookie when absent and inserts
     an ``oauth_attempts`` row, then redirects the browser to Google.  A mobile
     flow (``client=mobile``) must carry the app's S256 ``app_challenge``.
+    The feature check runs as a dependency first, so a 503 never takes the
+    lock.
     """
     cfg = get_config()
-    if (gate := _google_gate(cfg)) is not None:
-        return gate
     if (client == _MOBILE) != (app_challenge is not None):
         return _oauth_failure_response()
 
@@ -300,7 +308,7 @@ async def google_login(
 @router.get("/google/connect")
 async def google_connect(
     request: Request,
-    db: DbDep,
+    db: ImmediateDbDep,
     ticket: str | None = Query(default=None, max_length=TOKEN_MAX_LEN),
 ) -> Response:
     """Link a Google identity to the authenticated user's account.
@@ -329,9 +337,7 @@ async def google_connect(
     cfg = get_config()
     # A browser request authenticates before the feature gate, so a signed-out
     # caller gets 401 rather than 503.
-    actor = (
-        None if ticket is not None else require_writable(await get_actor(request, db))
-    )
+    actor = None if ticket is not None else require_writable(await get_actor(request))
     if (gate := _google_gate(cfg)) is not None:
         return gate
 
@@ -598,7 +604,7 @@ async def google_callback(
 async def google_invite_initiate(
     request: Request,
     body: GoogleInviteInitRequest,
-    db: DbDep,
+    db: ImmediateDbDep,
 ) -> JSONResponse:
     """Initiate a Google OAuth signup flow for an invite token.
 

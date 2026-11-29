@@ -27,11 +27,12 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, StringConstraints
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from snore.api.client_ip import get_client_ip
 from snore.api.config import get_config
 from snore.api.constants import NO_STORE
-from snore.api.deps import DbDep
+from snore.api.deps import DbDep, ImmediateDbDep, WriteScopeDep
 from snore.api.guards import RequireAuth
 from snore.api.routers.auth._common import (
     EMAIL_MAX_LEN,
@@ -113,21 +114,29 @@ async def login(
     request: Request,
     body: LoginRequest,
     db: DbDep,
+    write_scope: WriteScopeDep,
 ) -> JSONResponse:
-    """Authenticate with email + password; set session cookie on success."""
+    """Authenticate with email + password; set session cookie on success.
+
+    Every check runs on an ordinary read session, so a failed password never
+    takes the SQLite write lock.  A correct password does, in a short write
+    scope that re-checks the account and commits before the response; a
+    re-check that refuses the sign-in has still waited for the lock.  A TOTP
+    password step takes the lock only to store a rehashed password.
+    """
     cfg = get_config()
     lockout = get_lockout_store()
     canonical = normalize_email(body.email)
     ip = get_client_ip(request)
 
-    # Validate password byte length before any DB work or KDF.
+    # Validate password byte length before the user lookup or any KDF.
     try:
         validate_password_bytes(body.password)
     except ValueError:
         await dummy_verify_async()
         raise HTTPException(status_code=401, detail="Authentication failed") from None
 
-    # Check lockout FIRST before any DB work.
+    # Check lockout before the user lookup.
     if lockout.is_locked(canonical, ip):
         # Return a generic 401 — don't reveal that it's specifically a lockout.
         raise HTTPException(status_code=401, detail="Authentication failed")
@@ -159,10 +168,6 @@ async def login(
         lockout.record_failure(canonical, ip)
         raise HTTPException(status_code=401, detail="Authentication failed")
 
-    # Rehash if needed (transparent upgrade).
-    if new_hash is not None:
-        user_row.password_hash = new_hash
-
     lockout.record_success(canonical, ip)
 
     # TOTP 2FA branch: if the user has active TOTP enrollment, return a
@@ -173,6 +178,10 @@ async def login(
     # the cookie directly before the TOTP check runs).  last_login_at is
     # updated only when full auth completes (POST /login/totp).
     if user_row.totp_secret is not None and user_row.totp_enabled_at is not None:
+        if new_hash is not None:
+            async with write_scope() as wdb:
+                user = await _recheck_user(wdb, user_row)
+                user.password_hash = new_hash
         return JSONResponse(
             content={
                 "totp_required": True,
@@ -183,19 +192,20 @@ async def login(
             headers=NO_STORE,
         )
 
-    user_row.last_login_at = datetime.now(UTC)
-
-    # Opportunistic cleanup of expired/consumed oauth_attempts rows.
-    await opportunistic_purge_oauth_attempts(db)
-
-    # Resolve profile (use current default).
-    factory = ActorContextFactory(db)
-    actor = await factory.make(
-        user_id=user_row.id,
-        active_profile_id=user_row.default_profile_id,
-        mode=cfg.auth_mode,
-    )
-
+    async with write_scope() as wdb:
+        user = await _recheck_user(wdb, user_row)
+        if new_hash is not None:
+            # Transparent upgrade of an outdated hash.
+            user.password_hash = new_hash
+        user.last_login_at = datetime.now(UTC)
+        # Opportunistic cleanup of expired/consumed oauth_attempts rows.
+        await opportunistic_purge_oauth_attempts(wdb)
+        # Resolve profile (use current default).
+        actor = await ActorContextFactory(wdb).make(
+            user_id=user.id,
+            active_profile_id=user.default_profile_id,
+            mode=cfg.auth_mode,
+        )
     response = JSONResponse(
         content={"message": "Logged in"},
         headers=NO_STORE,
@@ -208,11 +218,29 @@ async def login(
     return response
 
 
+async def _recheck_user(db: AsyncSession, checked: models.User) -> models.User:
+    """Re-read ``checked`` under the write lock; refuse if it changed since the check.
+
+    ``checked`` is the row the password was verified against on the read
+    session.  A password change, ``session_version`` bump (which TOTP enable
+    and disable also make), disable or deletion committed in between gets 401.
+    """
+    user = await db.get(models.User, checked.id)
+    if (
+        user is None
+        or user.password_hash != checked.password_hash
+        or user.session_version != checked.session_version
+        or user.disabled_at is not None
+    ):
+        raise HTTPException(status_code=401, detail="Authentication failed")
+    return user
+
+
 @router.post("/login/totp", response_model=MessageResponse)
 async def login_totp(
     request: Request,
     body: TotpChallengeRequest,
-    db: DbDep,
+    db: ImmediateDbDep,
 ) -> JSONResponse:
     """Complete a TOTP second-factor challenge issued by POST /login.
 
@@ -303,7 +331,7 @@ async def logout(
 @router.post("/demo-login", response_model=MessageResponse)
 async def demo_login(
     request: Request,
-    db: DbDep,
+    db: ImmediateDbDep,
 ) -> JSONResponse:
     """Sign in as the demo account (read-only, no password required).
 
