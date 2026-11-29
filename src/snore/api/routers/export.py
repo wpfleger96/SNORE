@@ -60,7 +60,7 @@ def _export_tmpdir() -> Iterator[Path]:
 @router.get("/csv")
 async def export_csv(
     actor: ActorDep,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     from_date: date | None = Query(default=None),
     to_date: date | None = Query(default=None),
     device: str | None = Query(default=None),
@@ -94,7 +94,7 @@ async def export_csv(
 @router.get("/json")
 async def export_json(
     actor: ActorDep,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     from_date: date | None = Query(default=None),
     to_date: date | None = Query(default=None),
     device: str | None = Query(default=None),

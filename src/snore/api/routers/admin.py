@@ -148,7 +148,7 @@ class InviteItem(BaseModel):
 @router.get("/users", response_model=list[UserItem])
 async def list_users(
     actor: RequireAdmin,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> list[UserItem]:
     """Return all users (including disabled) ordered by id."""
     # Registration is invite-only, so the table is bounded by deliberate admin
@@ -196,7 +196,7 @@ async def patch_user(
     user_id: int,
     body: PatchUserRequest,
     actor: RequireAdmin,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> MessageResponse:
     """Update a user's display_name and/or role.
 
@@ -265,7 +265,7 @@ async def patch_user(
 async def disable_user(
     user_id: int,
     actor: RequireAdmin,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> MessageResponse:
     """Disable a user account, invalidating all existing sessions.
 
@@ -290,7 +290,7 @@ async def disable_user(
 async def enable_user(
     user_id: int,
     actor: RequireAdmin,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> MessageResponse:
     """Re-enable a previously disabled user account.
 
@@ -314,7 +314,7 @@ async def reset_user_totp(
     request: Request,
     user_id: int,
     actor: RequireAdmin,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     body: TotpResetRequest | None = None,
 ) -> JSONResponse:
     """Reset TOTP enrollment for a user, forcing re-enrollment on next login.
@@ -390,7 +390,7 @@ async def reset_user_totp(
 async def create_invite(
     body: CreateInviteRequest,
     actor: RequireAdmin,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> JSONResponse:
     """Create an invite link for a new user.
 
@@ -438,7 +438,7 @@ async def create_invite(
 @router.get("/invites", response_model=list[InviteItem])
 async def list_invites(
     actor: RequireAdmin,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> list[InviteItem]:
     """Return pending invites (not redeemed, not revoked, not expired)."""
     now = datetime.now(UTC)
@@ -464,7 +464,7 @@ async def list_invites(
 async def revoke_invite(
     invite_id: int,
     actor: RequireAdmin,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> MessageResponse:
     """Revoke a pending invite.
 
@@ -505,7 +505,7 @@ class McpStatus(BaseModel):
 @router.get("/mcp/status", response_model=McpStatus)
 async def get_mcp_status(
     actor: RequireAdmin,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> McpStatus:
     """Return the current MCP server status.
 
@@ -564,7 +564,7 @@ class ResetAllBindingsResponse(BaseModel):
 @router.get("/mcp/google-bindings", response_model=list[GoogleBindingItem])
 async def list_google_bindings(
     actor: RequireAdmin,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> list[GoogleBindingItem]:
     """Return all Google-linked auth_identities with the owning user's details.
 
@@ -603,7 +603,7 @@ async def list_google_bindings(
 @router.delete("/mcp/google-bindings", response_model=ResetAllBindingsResponse)
 async def reset_all_google_bindings(
     actor: RequireAdmin,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> ResetAllBindingsResponse:
     """Delete Google bindings for all users who have a password.
 
@@ -658,7 +658,7 @@ async def reset_all_google_bindings(
 async def reset_google_binding(
     user_id: int,
     actor: RequireAdmin,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> MessageResponse:
     """Delete all Google bindings for a single user and invalidate their sessions.
 

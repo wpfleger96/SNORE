@@ -188,7 +188,7 @@ async def run_batch_analysis(
 @router.get("/analysis/jobs", response_model=AnalysisJobsListResponse)
 async def list_analysis_jobs(
     actor: RequireAuth,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> AnalysisJobsListResponse:
     from snore.api.jobs import merge_job_lists, terminal_records_query  # noqa: PLC0415
     from snore.api.schemas import AnalysisJobStatus  # noqa: PLC0415

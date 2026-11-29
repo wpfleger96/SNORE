@@ -43,7 +43,7 @@ router = APIRouter()
 async def run_validation(
     body: ValidationRequest,
     actor: RequireWritable,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> ValidationReport:
     validator = BatchValidator(db, actor.profile_id)
     return await validator.validate_date_range(
@@ -57,7 +57,7 @@ async def run_validation(
 async def run_fl_validation(
     body: FlValidationRequest,
     actor: RequireAuth,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> FlValidationReport:
     validator = FlowLimitationValidator(db, actor.profile_id)
     return await validator.validate_date_range(
@@ -70,7 +70,7 @@ async def run_fl_validation(
 async def run_rera_validation(
     body: ReraValidationRequest,
     actor: RequireAuth,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> ReraValidationReport:
     validator = ReraValidator(db, actor.profile_id)
     return await validator.validate_date_range(
@@ -83,7 +83,7 @@ async def run_rera_validation(
 async def run_apple_cross_validation(
     body: AppleCrossValidationRequest,
     actor: RequireAuth,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> AppleCrossValidationReport:
     validator = AppleCrossValidator(db, actor.profile_id)
     try:
@@ -102,7 +102,7 @@ async def run_apple_cross_validation(
 async def run_breath_trends_validation(
     body: BreathTrendsValidationRequest,
     actor: RequireAuth,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> BreathTrendsValidationReport:
     validator = BreathTrendsValidator(db, actor.profile_id)
     return await validator.validate_date_range(
@@ -141,7 +141,7 @@ async def create_validation_run(
     body: ValidationRunRequest,
     actor: RequireWritable,
     response: Response,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> ValidationRunStatus:
     spec = get_spec(body.validator_type)
     if spec is None:
@@ -255,7 +255,7 @@ async def list_validation_runs(
     actor: RequireAuth,
     pagination: Annotated[PaginationParams, Depends()],
     validator_type: Annotated[ValidatorType | None, Query()] = None,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> ValidationRunsListResponse:
     from sqlalchemy.orm import defer  # noqa: PLC0415
 
@@ -307,7 +307,7 @@ async def list_validation_runs(
 async def get_validation_run(
     run_id: int,
     actor: RequireAuth,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> ValidationRunDetail:
     from snore.api.jobs import owned_or_404  # noqa: PLC0415
     from snore.database import models  # noqa: PLC0415
@@ -323,7 +323,7 @@ async def delete_validation_run(
     run_id: int,
     actor: RequireWritable,
     response: Response,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> None:
     from sqlalchemy import delete as sa_delete  # noqa: PLC0415
 

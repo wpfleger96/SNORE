@@ -931,7 +931,7 @@ class TestP2UploadLifecycle:
             yield async_db_session
 
         async def override_actor(
-            db: Annotated[AsyncSession, Depends(get_db)],
+            db: Annotated[AsyncSession, Depends(get_db, scope="function")],
         ) -> ActorContext:
             return await ActorContextFactory(db).make_local(mode=AuthMode.LOCAL)
 
@@ -1913,7 +1913,7 @@ class TestP3AuthBodyCeiling413:
                 yield async_db_session
 
         async def override_actor(
-            db: Annotated[AsyncSession, Depends(get_db)],
+            db: Annotated[AsyncSession, Depends(get_db, scope="function")],
         ) -> ActorContext:
             return await ActorContextFactory(db).make_local(mode=AuthMode.LOCAL)
 

@@ -247,3 +247,74 @@ class TestDependencyRollbackOnError:
             f"App returned {response.status_code} — lifespan may not have "
             "completed migrations before serving: {response.text}"
         )
+
+
+@pytest.mark.integration
+class TestCommitBeforeResponse:
+    """A 2xx must mean the write is committed: clients act on it at once."""
+
+    async def test_write_route_commits_before_response_body_is_sent(self, real_app):
+        from sqlalchemy import event  # noqa: PLC0415
+        from sqlalchemy.orm import Session  # noqa: PLC0415
+
+        _, app = real_app
+        events: list[str] = []
+
+        def _on_commit(session: Session) -> None:
+            events.append("commit")
+
+        event.listen(Session, "after_commit", _on_commit)
+
+        async def _recording_app(scope, receive, send):
+            async def _send(message):
+                if message["type"] == "http.response.body":
+                    events.append("body-sent")
+                await send(message)
+
+            await app(scope, receive, _send)
+
+        async with AsyncClient(
+            transport=ASGITransport(app=_recording_app), base_url="http://test"
+        ) as client:
+            resp = await client.patch(
+                "/api/v1/auth/me/preferences", json={"landing_page": "stats"}
+            )
+
+        event.remove(Session, "after_commit", _on_commit)
+        assert resp.status_code == 200
+        # The middleware's actor lookup commits too; the route's own commit is
+        # the one that would trail the body.  Every commit must precede it.
+        first_body = events.index("body-sent")
+        assert "commit" in events
+        assert "commit" not in events[first_body:], events
+
+    def test_every_route_uses_function_scoped_db_sessions(self, real_app):
+        """FastAPI runs a request-scoped yield dependency's cleanup after the
+        response is sent, so ``get_db``'s commit would land after the client
+        already has its 2xx.  Every use must be ``scope="function"``."""
+        from fastapi.dependencies.models import Dependant  # noqa: PLC0415
+        from fastapi.routing import APIRoute  # noqa: PLC0415
+
+        from snore.api.deps import get_db, get_db_immediate  # noqa: PLC0415
+
+        _, app = real_app
+        offenders: list[str] = []
+
+        def _walk(route: str, dependant: Dependant) -> None:
+            for dep in dependant.dependencies:
+                if dep.call in (get_db, get_db_immediate) and dep.scope != "function":
+                    offenders.append(f"{route} -> {dep.call.__name__}")
+                _walk(route, dep)
+
+        routes = list(app.routes)
+        checked = 0
+        while routes:
+            r = routes.pop()
+            if isinstance(r, APIRoute):
+                checked += 1
+                _walk(f"{sorted(r.methods)} {r.name}", r.dependant)
+            elif hasattr(r, "original_router"):  # FastAPI's included-router wrapper
+                routes.extend(r.original_router.routes)
+
+        assert checked > 100  # guards against the walk silently missing routers
+        assert offenders == []

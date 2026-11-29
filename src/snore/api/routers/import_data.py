@@ -362,7 +362,7 @@ async def _resolve_profile_id(
 async def import_files(
     request: Request,
     actor: RequireWritable,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> JobResponse:
     max_upload_bytes, max_upload_files, max_file_bytes = _get_upload_limits()
 
@@ -627,7 +627,7 @@ async def import_files(
 async def precheck_upload(
     body: PrecheckRequest,
     actor: RequireAuth,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> PrecheckResponse:
     """Return which client files are already present in the server backup.
 
@@ -665,7 +665,7 @@ async def precheck_upload(
 async def rescan_archive(
     body: RescanRequest,
     actor: RequireWritable,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> JobResponse:
     """Re-import CPAP sessions from the server-side raw archive.
 
@@ -805,7 +805,7 @@ def _to_import_result_summary(result_dict: dict[str, Any]) -> ImportResultSummar
 @router.get("/jobs", response_model=PipelineJobsListResponse)
 async def list_pipeline_jobs(
     actor: RequireAuth,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> PipelineJobsListResponse:
     """List all pipeline (import) jobs visible to the authenticated actor.
 

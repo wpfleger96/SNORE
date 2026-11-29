@@ -70,7 +70,7 @@ class InviteInfoResponse(BaseModel):
 async def lookup_invite(
     request: Request,
     body: InviteLookupRequest,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> JSONResponse:
     """Return invite metadata (email, valid) for a token submitted in the request body.
 
@@ -121,7 +121,7 @@ async def lookup_invite(
 async def redeem_invite_route(
     request: Request,
     body: InviteRedeemRequest,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> JSONResponse:
     """Redeem an invite with a password — create user + profile atomically.
 

@@ -113,7 +113,7 @@ class AuthStatusResponse(BaseModel):
 async def login(
     request: Request,
     body: LoginRequest,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> JSONResponse:
     """Authenticate with email + password; set session cookie on success."""
     cfg = get_config()
@@ -213,7 +213,7 @@ async def login(
 async def login_totp(
     request: Request,
     body: TotpChallengeRequest,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> JSONResponse:
     """Complete a TOTP second-factor challenge issued by POST /login.
 
@@ -304,7 +304,7 @@ async def logout(
 @router.post("/demo-login", response_model=MessageResponse)
 async def demo_login(
     request: Request,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> JSONResponse:
     """Sign in as the demo account (read-only, no password required).
 
@@ -360,7 +360,7 @@ async def demo_login(
 @router.get("/status", response_model=AuthStatusResponse)
 async def auth_status(
     request: Request,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> JSONResponse:
     """Return authentication state and profile list for the current session."""
     from snore.services.demo_service import DemoService  # noqa: PLC0415
@@ -443,7 +443,7 @@ async def set_active_profile(
     request: Request,
     body: ActiveProfileRequest,
     actor: RequireAuth,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> JSONResponse:
     """Switch the active profile; re-validates ownership."""
     cfg = get_config()

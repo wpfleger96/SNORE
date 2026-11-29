@@ -26,7 +26,7 @@ from snore.services.profile_service import (
 
 router = APIRouter()
 
-DbDep = Annotated[AsyncSession, Depends(get_db)]
+DbDep = Annotated[AsyncSession, Depends(get_db, scope="function")]
 
 
 class ProfileResponse(BaseModel):

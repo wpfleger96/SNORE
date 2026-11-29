@@ -140,7 +140,7 @@ async def _get_user_or_401(db: AsyncSession, user_id: int) -> models.User:
 @router.get("", response_model=MeResponse)
 async def get_me(
     actor: RequireAuth,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> JSONResponse:
     """Return the authenticated user's account information."""
     user = await _get_user_or_401(db, actor.user_id)
@@ -190,7 +190,7 @@ async def get_me(
 async def update_display_name(
     actor: RequireWritable,
     body: DisplayNameRequest,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> JSONResponse:
     """Update the authenticated user's display name."""
     user = await _get_user_or_401(db, actor.user_id)
@@ -212,7 +212,7 @@ async def change_password(
     request: Request,
     actor: RequireWritable,
     body: PasswordChangeRequest,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> JSONResponse:
     """Change the authenticated user's password; bumps session_version and re-issues cookie."""
     from snore.api.config import get_config  # noqa: PLC0415
@@ -276,7 +276,7 @@ async def change_password(
 @router.delete("/identities/google", response_model=MessageResponse)
 async def unlink_google(
     actor: RequireWritable,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> JSONResponse:
     """Delete the user's Google identity and invalidate all sessions.
 
@@ -339,7 +339,7 @@ async def unlink_google(
 @router.get("/preferences", response_model=UserPreferences)
 async def get_preferences(
     actor: RequireAuth,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> JSONResponse:
     """Return the authenticated user's preferences, filling gaps with defaults."""
     user = await _get_user_or_401(db, actor.user_id)
@@ -355,7 +355,7 @@ async def get_preferences(
 async def update_preferences(
     actor: RequireWritable,
     body: UserPreferencesUpdate,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> JSONResponse:
     """Merge supplied preferences into stored preferences; return the merged result."""
     user = await _get_user_or_401(db, actor.user_id)

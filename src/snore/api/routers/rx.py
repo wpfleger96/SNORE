@@ -14,7 +14,7 @@ from snore.api.schemas import (
 
 router = APIRouter()
 
-DbDep = Annotated[AsyncSession, Depends(get_db)]
+DbDep = Annotated[AsyncSession, Depends(get_db, scope="function")]
 
 
 @router.get("/history", response_model=list[RxPeriodResponse])

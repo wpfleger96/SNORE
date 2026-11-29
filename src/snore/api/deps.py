@@ -10,7 +10,14 @@ from snore.database.session import check_db_staleness, get_session, session_scop
 
 
 async def get_db() -> AsyncGenerator[AsyncSession]:
-    """FastAPI dependency that provides a committed/rolled-back AsyncSession."""
+    """FastAPI dependency that provides a committed/rolled-back AsyncSession.
+
+    Always declare it as ``Depends(get_db, scope="function")``, as with
+    ``get_db_immediate``.  FastAPI runs a request-scoped ``yield`` dependency's
+    cleanup after the response is sent, so the commit would land after the
+    client already holds its 2xx.  Function scope commits before the response.
+    ``test_every_route_uses_function_scoped_db_sessions`` enforces this.
+    """
     async with session_scope() as session:
         yield session
 
@@ -33,7 +40,7 @@ _MAX_DB_ID = 2**63 - 1
 BoundedPathId = Annotated[int, Path(le=_MAX_DB_ID)]
 BoundedQueryId = Annotated[int | None, Query(le=_MAX_DB_ID)]
 
-ImmediateDbDep = Annotated[AsyncSession, Depends(get_db_immediate)]
+ImmediateDbDep = Annotated[AsyncSession, Depends(get_db_immediate, scope="function")]
 
 
 async def get_raw_session() -> AsyncGenerator[AsyncSession]:
@@ -60,7 +67,7 @@ async def get_raw_session() -> AsyncGenerator[AsyncSession]:
 
 async def get_actor(
     request: Request,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> ActorContext:
     """Return the actor for this request.
 
@@ -99,7 +106,7 @@ def service_dep[T](cls: Callable[[AsyncSession, int], T]) -> Callable[..., T]:
     """Return a FastAPI dependency that constructs ``cls(db, profile_id)``."""
 
     async def _dep(
-        db: Annotated[AsyncSession, Depends(get_db)],
+        db: Annotated[AsyncSession, Depends(get_db, scope="function")],
         actor: ActorDep,
     ) -> T:
         return cls(db, actor.profile_id)

@@ -1462,7 +1462,7 @@ class TestGoogleNotConfigured:
             yield async_db_session
 
         async def _override_actor(
-            db: Annotated[AsyncSession, Depends(get_db)],
+            db: Annotated[AsyncSession, Depends(get_db, scope="function")],
         ) -> ActorContext:
             return await ActorContextFactory(db).make_local(mode=AuthMode.LOCAL)
 
@@ -1498,7 +1498,7 @@ class TestGoogleNotConfigured:
             yield async_db_session
 
         async def _override_actor(
-            db: Annotated[AsyncSession, Depends(get_db)],
+            db: Annotated[AsyncSession, Depends(get_db, scope="function")],
         ) -> ActorContext:
             return await ActorContextFactory(db).make_local(mode=AuthMode.LOCAL)
 

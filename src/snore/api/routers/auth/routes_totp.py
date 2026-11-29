@@ -140,7 +140,7 @@ async def _replace_recovery_codes(db: AsyncSession, user_id: int) -> list[str]:
 @router.get("", response_model=TotpStatusResponse)
 async def totp_status(
     actor: RequireAuth,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> JSONResponse:
     """Return the caller's TOTP enrollment status and remaining recovery code count."""
     user = await db.get(models.User, actor.user_id)
@@ -172,7 +172,7 @@ async def totp_status(
 @router.post("/setup", response_model=TotpSetupResponse)
 async def totp_setup(
     actor: RequireWritable,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> JSONResponse:
     """Begin TOTP enrollment: generate a new secret and return setup material.
 
@@ -221,7 +221,7 @@ async def totp_confirm(
     request: Request,
     body: TotpConfirmRequest,
     actor: RequireWritable,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> JSONResponse:
     """Confirm TOTP enrollment with the first successful code.
 
@@ -291,7 +291,7 @@ async def totp_disable(
     request: Request,
     body: TotpDisableRequest,
     actor: RequireWritable,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> JSONResponse:
     """Disable TOTP after verifying both the current password and a TOTP/recovery code.
 
@@ -367,7 +367,7 @@ async def totp_regenerate_recovery_codes(
     request: Request,
     body: TotpRegenerateRequest,
     actor: RequireWritable,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> JSONResponse:
     """Regenerate recovery codes after verifying a TOTP code (not a recovery code).
 

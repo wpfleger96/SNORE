@@ -733,7 +733,7 @@ class TestDeleteAnalysisCrossProfileIsolation:
                 yield async_db_session
 
         async def override_get_db_immediate(
-            db: Annotated[AsyncSession, Depends(get_db)],
+            db: Annotated[AsyncSession, Depends(get_db, scope="function")],
         ) -> AsyncGenerator[AsyncSession]:
             yield db
 

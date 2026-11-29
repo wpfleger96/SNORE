@@ -39,7 +39,7 @@ def make_test_client(
             client IP to ``127.0.0.1`` (required for localhost-only endpoints
             and rate-limit tests).
 
-    The actor override always declares ``Depends(get_db)`` so FastAPI's
+    The actor override always declares ``Depends(get_db, scope="function")`` so FastAPI's
     per-request dependency cache resolves both the actor and route db params
     to the same override node, calling ``begin()`` exactly once per request.
     """
@@ -53,11 +53,11 @@ def make_test_client(
 
     # ImmediateDbDep uses get_db_immediate which would open its own
     # session_scope (requiring a real initialized DB).  Override it to reuse
-    # the test session that get_db already provides.  Declaring Depends(get_db)
+    # the test session that get_db already provides.  Declaring Depends(get_db, scope="function")
     # here lets FastAPI's per-request dependency cache return the already-
     # resolved (and already-transacted) session so begin() fires only once.
     async def _override_db_immediate(
-        db: Annotated[AsyncSession, Depends(get_db)],
+        db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     ) -> AsyncGenerator[AsyncSession]:
         yield db
 
@@ -67,7 +67,7 @@ def make_test_client(
         if unauthenticated:
 
             async def _override_actor(
-                db: Annotated[AsyncSession, Depends(get_db)],
+                db: Annotated[AsyncSession, Depends(get_db, scope="function")],
             ) -> ActorContext:
                 raise HTTPException(status_code=401, detail="Authentication required")
 
@@ -75,14 +75,14 @@ def make_test_client(
             _actor = actor
 
             async def _override_actor(
-                db: Annotated[AsyncSession, Depends(get_db)],
+                db: Annotated[AsyncSession, Depends(get_db, scope="function")],
             ) -> ActorContext:
                 return _actor
 
         else:
 
             async def _override_actor(
-                db: Annotated[AsyncSession, Depends(get_db)],
+                db: Annotated[AsyncSession, Depends(get_db, scope="function")],
             ) -> ActorContext:
                 return await ActorContextFactory(db).make_local(mode=AuthMode.LOCAL)
 
