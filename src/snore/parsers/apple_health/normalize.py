@@ -24,11 +24,6 @@ QUANTITY_TYPES: dict[str, str | None] = {
     BREATHING_DISTURBANCES_TYPE: None,
 }
 
-SLEEP_STAGES: frozenset[str] = frozenset(
-    {"InBed", "AsleepUnspecified", "Awake", "AsleepCore", "AsleepDeep", "AsleepREM"}
-)
-"""Canonical sleep stage names stored in ``value_text``."""
-
 
 def quantity_value(record_type: str, value: float) -> float:
     """Return a quantity sample's stored value: 4-decimal rounding, SpO2 as percent."""

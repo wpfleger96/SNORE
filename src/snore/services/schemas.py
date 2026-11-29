@@ -1879,7 +1879,9 @@ class HealthKitBatchResult(BaseModel):
     """Result of applying one HealthKit sync batch (``POST /health/samples``)."""
 
     inserted: int = Field(description="Health samples inserted")
-    adopted: int = Field(description="Existing rows that took a sample's UUID")
+    adopted: int = Field(
+        description="Samples matching an already-stored row, which gained their UUID"
+    )
     skipped_duplicates: int = Field(description="Samples already stored")
     deleted: int = Field(description="Rows removed by deleted_uuids")
     affected_nights: list[date] = Field(

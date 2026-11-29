@@ -554,8 +554,6 @@ class HealthSample(Base):
     night_date: Mapped[date] = mapped_column(Date)
     utc_offset_seconds: Mapped[int | None] = mapped_column(Integer, nullable=True)
     ingest_channel: Mapped[str] = mapped_column(String(20))
-    # HealthKit sample UUID; set on HealthKit inserts and adopted by matching zip rows.
-    external_uuid: Mapped[str | None] = mapped_column(String(36), nullable=True)
     # Absolute audit instant.
     imported_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utc_now)
 
@@ -584,13 +582,6 @@ class HealthSample(Base):
             "night_date",
         ),
         Index(
-            "uq_health_samples_profile_external_uuid",
-            "profile_id",
-            "external_uuid",
-            unique=True,
-            sqlite_where=text("external_uuid IS NOT NULL"),
-        ),
-        Index(
             "ix_health_samples_profile_night_source",
             "profile_id",
             "night_date",
@@ -607,6 +598,25 @@ class HealthSample(Base):
             f"<HealthSample(id={self.id}, profile_id={self.profile_id}, "
             f"record_type={self.record_type}, night_date={self.night_date})>"
         )
+
+
+class HealthSampleUuid(Base):
+    """A HealthKit sample UUID and the deduplicated ``health_samples`` row it maps to.
+
+    Distinct HealthKit samples with identical content share one row, so the
+    row stays until every UUID mapped to it has been deleted.  Zip rows that no
+    UUID ever matched have no mapping and are never deleted by sync.
+    """
+
+    __tablename__ = "health_sample_uuids"
+
+    profile_id: Mapped[int] = mapped_column(
+        ForeignKey("profiles.id", ondelete="CASCADE"), primary_key=True
+    )
+    external_uuid: Mapped[str] = mapped_column(String(36), primary_key=True)
+    health_sample_id: Mapped[int] = mapped_column(
+        ForeignKey("health_samples.id", ondelete="CASCADE"), index=True
+    )
 
 
 class HealthNightlySummary(Base):

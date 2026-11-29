@@ -199,14 +199,16 @@ async def apply_healthkit_batch(
 ) -> HealthKitBatchResult:
     """Apply one HealthKit sync batch inside the caller's transaction.
 
-    Inserts new samples, hands UUIDs to exact-match zip rows, deletes by UUID,
+    Inserts new samples, maps every UUID to its row, deletes by UUID,
     then recomputes the sleep summary of every night touched.  The caller's
     single transaction makes the batch all-or-nothing, and a replayed batch
     changes nothing.
     """
     importer = HealthSampleImporter()
-    inserted, skipped, _ = await importer.insert_samples_batch(samples, profile_id, db)
-    adopted = await importer.adopt_uuids(samples, profile_id, db)
+    inserted, _, _ = await importer.insert_samples_batch(samples, profile_id, db)
+    # Every sample carries a UUID, so each inserted row gained one mapping;
+    # mappings beyond those attach to rows that already existed.
+    mapped = await importer.map_uuids(samples, profile_id, db)
     deleted, deleted_nights = await importer.delete_by_uuids(
         deleted_uuids, profile_id, db
     )
@@ -217,8 +219,8 @@ async def apply_healthkit_batch(
         await importer.recompute_nightly_summary(profile_id, night, db)
     return HealthKitBatchResult(
         inserted=inserted,
-        adopted=adopted,
-        skipped_duplicates=skipped - adopted,
+        adopted=mapped - inserted,
+        skipped_duplicates=len(samples) - mapped,
         deleted=deleted,
         affected_nights=sorted(nights),
     )

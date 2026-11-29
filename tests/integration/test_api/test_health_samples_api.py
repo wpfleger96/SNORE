@@ -17,7 +17,12 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from snore.auth.actor import ActorContext, AuthMode, Role
-from snore.database.models import HealthNightlySummary, HealthSample, Profile
+from snore.database.models import (
+    HealthNightlySummary,
+    HealthSample,
+    HealthSampleUuid,
+    Profile,
+)
 from tests.helpers.api_client import make_test_client
 
 _URL = "/api/v1/health/samples"
@@ -82,6 +87,17 @@ def _rows(db_session: Session, profile_id: int) -> list[HealthSample]:
     )
 
 
+def _uuids(db_session: Session, profile_id: int) -> dict[str, int]:
+    """UUID → mapped ``health_samples`` row id."""
+    db_session.expire_all()
+    return {
+        m.external_uuid: m.health_sample_id
+        for m in db_session.scalars(
+            select(HealthSampleUuid).where(HealthSampleUuid.profile_id == profile_id)
+        )
+    }
+
+
 def _summary(db_session: Session, profile_id: int) -> HealthNightlySummary | None:
     db_session.expire_all()
     return db_session.scalars(
@@ -133,8 +149,7 @@ class TestInsert:
 
         client.post(_URL, json={"profile_id": test_profile.id, "samples": [sample]})
 
-        (row,) = _rows(db_session, test_profile.id)
-        assert row.external_uuid == sample["uuid"].upper()
+        assert list(_uuids(db_session, test_profile.id)) == [sample["uuid"].upper()]
 
 
 class TestAdoption:
@@ -170,7 +185,7 @@ class TestAdoption:
         assert resp.json()["skipped_duplicates"] == 0
         (row,) = _rows(db_session, test_profile.id)
         assert row.ingest_channel == "export_xml"
-        assert row.external_uuid == sample["uuid"]
+        assert _uuids(db_session, test_profile.id) == {sample["uuid"]: row.id}
 
     def test_adopted_zip_row_is_deleted_by_uuid(self, client, db_session, test_profile):
         self._seed_zip_row(db_session, test_profile.id)
@@ -185,20 +200,77 @@ class TestAdoption:
         assert resp.json()["deleted"] == 1
         assert _rows(db_session, test_profile.id) == []
 
-    def test_second_sample_with_same_key_does_not_steal_uuid(
+    def test_identical_sample_with_new_uuid_maps_to_same_row(
         self, client, db_session, test_profile
     ):
-        first = _sleep()
+        first, second = _sleep(), _sleep()
         client.post(_URL, json={"profile_id": test_profile.id, "samples": [first]})
 
         resp = client.post(
-            _URL, json={"profile_id": test_profile.id, "samples": [_sleep()]}
+            _URL, json={"profile_id": test_profile.id, "samples": [second]}
         )
 
-        assert resp.json()["adopted"] == 0
-        assert resp.json()["skipped_duplicates"] == 1
+        assert resp.json()["inserted"] == 0
+        assert resp.json()["adopted"] == 1
         (row,) = _rows(db_session, test_profile.id)
-        assert row.external_uuid == first["uuid"]
+        assert _uuids(db_session, test_profile.id) == {
+            first["uuid"]: row.id,
+            second["uuid"]: row.id,
+        }
+
+    def test_identical_samples_in_one_batch_insert_one_row_with_both_uuids(
+        self, client, db_session, test_profile
+    ):
+        resp = client.post(
+            _URL, json={"profile_id": test_profile.id, "samples": [_sleep(), _sleep()]}
+        )
+
+        assert resp.json()["inserted"] == 1
+        assert resp.json()["adopted"] == 1
+        assert len(_rows(db_session, test_profile.id)) == 1
+        assert len(_uuids(db_session, test_profile.id)) == 2
+
+    @pytest.mark.parametrize("first_deleted", [0, 1], ids=["a-then-b", "b-then-a"])
+    def test_shared_row_stays_until_last_uuid_is_deleted(
+        self, client, db_session, test_profile, first_deleted
+    ):
+        samples = [_sleep(), _sleep()]
+        client.post(_URL, json={"profile_id": test_profile.id, "samples": samples})
+        order = [samples[first_deleted]["uuid"], samples[1 - first_deleted]["uuid"]]
+
+        resp = client.post(
+            _URL, json={"profile_id": test_profile.id, "deleted_uuids": order[:1]}
+        )
+
+        assert resp.json()["deleted"] == 0
+        assert len(_rows(db_session, test_profile.id)) == 1
+        assert _summary(db_session, test_profile.id) is not None
+
+        resp = client.post(
+            _URL, json={"profile_id": test_profile.id, "deleted_uuids": order[1:]}
+        )
+
+        assert resp.json()["deleted"] == 1
+        assert resp.json()["affected_nights"] == ["2026-11-27"]
+        assert _rows(db_session, test_profile.id) == []
+        assert _uuids(db_session, test_profile.id) == {}
+        assert _summary(db_session, test_profile.id) is None
+
+    def test_zip_row_without_uuid_is_never_deleted(
+        self, client, db_session, test_profile
+    ):
+        self._seed_zip_row(db_session, test_profile.id)
+
+        resp = client.post(
+            _URL,
+            json={
+                "profile_id": test_profile.id,
+                "deleted_uuids": [str(uuid.uuid4()).upper()],
+            },
+        )
+
+        assert resp.json()["deleted"] == 0
+        assert len(_rows(db_session, test_profile.id)) == 1
 
 
 class TestDeletion:
@@ -249,14 +321,13 @@ class TestDeletion:
             "deleted_uuids": [gone["uuid"]],
         }
         client.post(_URL, json=body)
-        before = [(r.id, r.external_uuid) for r in _rows(db_session, test_profile.id)]
+        before = _uuids(db_session, test_profile.id)
 
         resp = client.post(_URL, json=body)
 
         assert resp.json()["inserted"] == 0
         assert resp.json()["deleted"] == 0
-        after = [(r.id, r.external_uuid) for r in _rows(db_session, test_profile.id)]
-        assert after == before
+        assert _uuids(db_session, test_profile.id) == before
 
 
 class TestDestination:

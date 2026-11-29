@@ -547,6 +547,7 @@ class TestDbResetMultiuser:
             "events",
             "health_nightly_summaries",
             "health_samples",
+            "health_sample_uuids",
             "import_job_records",
             "mask_log",
             "sessions",
