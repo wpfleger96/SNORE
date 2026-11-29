@@ -51,7 +51,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from snore.api import reset_jobs
 from snore.api.client_ip import get_client_ip
 from snore.api.constants import NO_STORE
-from snore.api.deps import DbDep
+from snore.api.deps import DbDep, ImmediateDbDep
 from snore.api.guards import RequireAuth, RequireWritable
 from snore.api.routers.auth._common import reissue_session
 from snore.api.schemas import (
@@ -190,7 +190,7 @@ async def get_me(
 async def update_display_name(
     actor: RequireWritable,
     body: DisplayNameRequest,
-    db: DbDep,
+    db: ImmediateDbDep,
 ) -> JSONResponse:
     """Update the authenticated user's display name."""
     user = await _get_user_or_401(db, actor.user_id)
@@ -212,7 +212,7 @@ async def change_password(
     request: Request,
     actor: RequireWritable,
     body: PasswordChangeRequest,
-    db: DbDep,
+    db: ImmediateDbDep,
 ) -> JSONResponse:
     """Change the authenticated user's password; bumps session_version and re-issues cookie."""
     from snore.api.config import get_config  # noqa: PLC0415
@@ -276,7 +276,7 @@ async def change_password(
 @router.delete("/identities/google", response_model=MessageResponse)
 async def unlink_google(
     actor: RequireWritable,
-    db: DbDep,
+    db: ImmediateDbDep,
 ) -> JSONResponse:
     """Delete the user's Google identity and invalidate all sessions.
 
@@ -355,7 +355,7 @@ async def get_preferences(
 async def update_preferences(
     actor: RequireWritable,
     body: UserPreferencesUpdate,
-    db: DbDep,
+    db: ImmediateDbDep,
 ) -> JSONResponse:
     """Merge supplied preferences into stored preferences; return the merged result."""
     user = await _get_user_or_401(db, actor.user_id)

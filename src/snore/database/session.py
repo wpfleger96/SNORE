@@ -133,6 +133,10 @@ _TXN_OPT_IMMEDIATE = "IMMEDIATE"
 TXN_OPT_IMMEDIATE: dict[str, str] = {_TXN_OPT_KEY: _TXN_OPT_IMMEDIATE}
 
 
+# How long a connection waits for another writer's lock before "database is locked".
+BUSY_TIMEOUT_MS = 15000
+
+
 def _get_init_lock() -> asyncio.Lock:
     """Return the module-level asyncio.Lock, creating it on first call.
 
@@ -711,7 +715,7 @@ def _register_sqlite_pragmas_on_async_engine(async_engine: AsyncEngine) -> None:
         try:
             cursor.execute("PRAGMA foreign_keys=ON")
             cursor.execute("PRAGMA journal_mode=WAL")
-            cursor.execute("PRAGMA busy_timeout=15000")
+            cursor.execute(f"PRAGMA busy_timeout={BUSY_TIMEOUT_MS}")
             cursor.execute("PRAGMA cache_size=-64000")  # 64MB cache
             cursor.execute("PRAGMA temp_store=MEMORY")
             # Cap WAL file growth so checkpoints shrink an oversized WAL back

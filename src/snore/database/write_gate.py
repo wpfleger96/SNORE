@@ -1,10 +1,11 @@
 """Shared single-writer gate for background bulk-write transactions.
 
-SNORE uses SQLite in WAL mode with ``busy_timeout=5000``.  Two background
+SNORE uses SQLite in WAL mode with ``busy_timeout`` set to
+``session.BUSY_TIMEOUT_MS``.  Two background
 workers write concurrently: the import worker (sustained bulk chunk
 transactions via ``run_txn``) and the analysis worker (short INSERT-only
 result stores via ``session_scope``).  When back-to-back import chunks hold
-the SQLite write lock, a concurrent analysis store can exhaust its 5 s
+the SQLite write lock, a concurrent analysis store can exhaust its
 ``busy_timeout`` and fail with "database is locked".
 
 This module exposes a module-level ``threading.Lock`` as an async context

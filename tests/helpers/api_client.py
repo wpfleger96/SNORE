@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
 from typing import Annotated
 
 from fastapi import Depends, HTTPException
@@ -11,7 +12,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from snore.api.app import create_app
-from snore.api.deps import get_actor, get_db, get_db_immediate
+from snore.api.deps import (
+    WriteScope,
+    get_actor,
+    get_db,
+    get_db_immediate,
+    get_write_scope,
+)
 from snore.auth.actor import ActorContext, AuthMode
 from snore.auth.factory import ActorContextFactory
 
@@ -63,6 +70,18 @@ def make_test_client(
         yield db
 
     app.dependency_overrides[get_db_immediate] = _override_db_immediate
+
+    # The sign-in write scope likewise reuses the test session.
+    async def _override_write_scope(
+        db: Annotated[AsyncSession, Depends(get_db, scope="function")],
+    ) -> WriteScope:
+        @asynccontextmanager
+        async def _scope() -> AsyncGenerator[AsyncSession]:
+            yield db
+
+        return _scope
+
+    app.dependency_overrides[get_write_scope] = _override_write_scope
 
     if not no_actor_override:
         if unauthenticated:

@@ -28,7 +28,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from snore.api.client_ip import get_client_ip
 from snore.api.config import get_config
 from snore.api.constants import NO_STORE
-from snore.api.deps import DbDep
+from snore.api.deps import DbDep, ImmediateDbDep
 from snore.api.guards import RequireAuth, RequireWritable
 from snore.api.routers.auth._common import (
     PASSWORD_MAX_CHARS,
@@ -172,7 +172,7 @@ async def totp_status(
 @router.post("/setup", response_model=TotpSetupResponse)
 async def totp_setup(
     actor: RequireWritable,
-    db: DbDep,
+    db: ImmediateDbDep,
 ) -> JSONResponse:
     """Begin TOTP enrollment: generate a new secret and return setup material.
 
@@ -221,7 +221,7 @@ async def totp_confirm(
     request: Request,
     body: TotpConfirmRequest,
     actor: RequireWritable,
-    db: DbDep,
+    db: ImmediateDbDep,
 ) -> JSONResponse:
     """Confirm TOTP enrollment with the first successful code.
 
@@ -291,7 +291,7 @@ async def totp_disable(
     request: Request,
     body: TotpDisableRequest,
     actor: RequireWritable,
-    db: DbDep,
+    db: ImmediateDbDep,
 ) -> JSONResponse:
     """Disable TOTP after verifying both the current password and a TOTP/recovery code.
 
@@ -367,7 +367,7 @@ async def totp_regenerate_recovery_codes(
     request: Request,
     body: TotpRegenerateRequest,
     actor: RequireWritable,
-    db: DbDep,
+    db: ImmediateDbDep,
 ) -> JSONResponse:
     """Regenerate recovery codes after verifying a TOTP code (not a recovery code).
 
