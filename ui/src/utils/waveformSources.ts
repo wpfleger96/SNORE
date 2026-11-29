@@ -47,6 +47,7 @@ export function nightFetcher(
             ...flattenSegments(r.segments),
             unit: r.unit,
             resolution: resolutionOf(r.thinning),
+            categorical: r.categorical,
         }
     }
 }

@@ -34,6 +34,7 @@ export interface WaveformSlice {
     values: (number | null)[] // null marks a recording gap
     unit: string
     resolution: WaveformResolution
+    categorical?: boolean // codes, drawn as steps; only the night endpoint reports it
 }
 
 /** Fetch one window from whichever endpoint backs a chart (session or night). */
@@ -155,15 +156,14 @@ function materialize(chunk: Chunk, from: number, to: number): WaveformSlice {
         values: chunk.values.slice(from, to + 1),
         unit: chunk.unit,
         resolution: chunk.resolution,
+        categorical: chunk.categorical,
     }
 }
 
 /** Slice a chunk to [startSec, endSec]; empty when the window does not overlap the chunk's data. */
 function sliceChunk(chunk: Chunk, startSec: number, endSec: number): WaveformSlice {
     const b = sliceBounds(chunk, startSec, endSec)
-    return b === null
-        ? { timestamps: [], values: [], unit: chunk.unit, resolution: chunk.resolution }
-        : materialize(chunk, b.from, b.to)
+    return b === null ? materialize(chunk, 0, -1) : materialize(chunk, b.from, b.to)
 }
 
 export class WaveformWindowCache {

@@ -35,7 +35,7 @@
             :label="label"
             :waveform-type="type"
             :bands="bands"
-            :categorical="categorical"
+            :categorical="data.categorical ?? false"
             :resolution="data.resolution"
             :sync-key="syncKey"
             :start-epoch="startEpoch"
@@ -58,7 +58,12 @@ import { getNightWaveform, UNREADABLE_CHANNEL } from '@/api/days'
 import { BASE_MAX_POINTS } from '@/constants/waveform'
 import { useWaveformWindow } from '@/composables/useWaveformWindow'
 import { WAVEFORM_LABELS, type ChartBand } from '@/types'
-import { resolutionOf, type WaveformCacheRegistry, type WaveformSlice } from '@/utils/waveformCache'
+import {
+    buildWaveformParams,
+    resolutionOf,
+    type WaveformCacheRegistry,
+    type WaveformSlice,
+} from '@/utils/waveformCache'
 import { nightFetcher } from '@/utils/waveformSources'
 import type { ZoomWindow } from '@/utils/zoomMath'
 
@@ -84,9 +89,6 @@ const emit = defineEmits<{
     remove: []
 }>()
 
-// Matches CATEGORICAL_WAVEFORM_CHANNELS in src/snore/constants.py.
-const CATEGORICAL_TYPES = new Set(['trigger_cycle'])
-const categorical = computed(() => CATEGORICAL_TYPES.has(props.type))
 const label = computed(() => WAVEFORM_LABELS[props.type] ?? props.type)
 
 // Overlap series keep `undefined` for alignment holes (line continues) and `null` for real gaps.
@@ -126,9 +128,10 @@ async function loadOverlapping(start: number, end: number): Promise<void> {
             props.type,
             {
                 device_id: props.deviceId,
-                max_points: BASE_MAX_POINTS,
-                start_seconds: start,
-                end_seconds: end,
+                ...buildWaveformParams(
+                    { startSec: start, endSec: end, maxPoints: BASE_MAX_POINTS },
+                    props.durationSec,
+                ),
             },
             controller.signal,
         )
@@ -148,6 +151,7 @@ async function loadOverlapping(start: number, end: number): Promise<void> {
             extraValues: rest,
             unit: r.unit,
             resolution: resolutionOf(r.thinning),
+            categorical: r.categorical,
         }
         overlapError.value = null
     } catch (err: unknown) {

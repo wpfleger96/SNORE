@@ -15,6 +15,7 @@ vi.mock('@/components/WaveformChart.vue', () => ({
             'extraValues',
             'unit',
             'label',
+            'categorical',
             'waveformType',
             'resolution',
             'window',
@@ -285,6 +286,42 @@ describe('NightChartsView', () => {
         expect(extra).toHaveLength(2)
         expect(extra[0]).toEqual([undefined, 5, undefined, 6, undefined, undefined])
         expect(extra[1]).toEqual([undefined, undefined, 7, undefined, undefined, 8])
+    })
+
+    it('test_categorical_drawing_follows_the_response_not_the_channel_name', async () => {
+        vi.mocked(getNightWaveform).mockImplementation(async (_d, type) => ({
+            ...channel([{ session_id: 1, timestamps: [0, 1], values: [1, 2] }]),
+            categorical: type === 'flow',
+        }))
+        const wrapper = mountView()
+        reveal(0)
+        reveal(2)
+        await flushPromises()
+
+        const charts = wrapper.findAllComponents({ name: 'WaveformChart' })
+        expect(charts.map((c) => [c.props('waveformType'), c.props('categorical')])).toEqual([
+            ['flow', true],
+            ['trigger_cycle', false],
+        ])
+    })
+
+    it('test_overlapping_whole_night_request_omits_bounds_and_reads_categorical', async () => {
+        vi.mocked(getNightWaveform).mockResolvedValue({
+            ...channel([{ session_id: 1, timestamps: [0, 1], values: [1, 2] }]),
+            categorical: true,
+        })
+        const wrapper = mountView(
+            timeline({
+                overlaps: [{ session_ids: [1, 2], offset_seconds: 1, duration_seconds: 3 }],
+            }),
+        )
+        reveal(0)
+        await flushPromises()
+
+        const params = vi.mocked(getNightWaveform).mock.calls[0]![2]!
+        expect(params).not.toHaveProperty('start_seconds')
+        expect(params).not.toHaveProperty('end_seconds')
+        expect(wrapper.findComponent({ name: 'WaveformChart' }).props('categorical')).toBe(true)
     })
 
     it('test_overlapping_sessions_note_names_every_session', async () => {
