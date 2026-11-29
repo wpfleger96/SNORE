@@ -46,9 +46,10 @@ api.interceptors.response.use(
             !sessionLossExpected
         ) {
             const { postToApp } = await import('@/lib/embedded')
-            postToApp({ type: 'session_expired' })
             const { useAuth } = await import('@/composables/useAuth')
-            const { clearAuth } = useAuth()
+            const { isAuthenticated, clearAuth } = useAuth()
+            // Check and clear with no await between, so parallel 401s tell the app once.
+            if (isAuthenticated.value) postToApp({ type: 'session_expired' })
             clearAuth()
             const routerModule = await import('@/router')
             routerModule.default.push('/')

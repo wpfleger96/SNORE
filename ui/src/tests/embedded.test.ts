@@ -29,6 +29,15 @@ describe('embedded mode', () => {
         expect(isEmbedded()).toBe(true)
     })
 
+    it('test_embedded_zero_turns_mode_off', () => {
+        visit('?embedded=1')
+        expect(isEmbedded()).toBe(true)
+
+        visit('?embedded=0')
+        resetEmbeddedForTests()
+        expect(isEmbedded()).toBe(false)
+    })
+
     it('test_plain_page_is_not_embedded', () => {
         visit('?embedded=0')
         expect(isEmbedded()).toBe(false)

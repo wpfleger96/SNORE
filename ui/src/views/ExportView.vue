@@ -134,16 +134,22 @@ import { deviceFilterOptions } from '@/utils/deviceOptions'
 import { exportCsv, exportJson, exportRaw, downloadBlob } from '@/api/export'
 import type { CsvExportParams, RawExportParams, ExportParams } from '@/api/export'
 import { apiPath, isEmbedded, postToApp } from '@/lib/embedded'
+import { useApiLoad } from '@/composables/useApiLoad'
+import { useAvailableDates } from '@/composables/useAvailableDates'
+import DatePickerInput from '@/components/DatePickerInput.vue'
+import ErrorState from '@/components/ErrorState.vue'
 
 const EXPORT_FILENAMES: Record<string, string> = {
     csv: 'snore-export-csv.zip',
     json: 'snore-export.json',
     raw: 'snore-export-raw.zip',
 }
-import { useApiLoad } from '@/composables/useApiLoad'
-import { useAvailableDates } from '@/composables/useAvailableDates'
-import DatePickerInput from '@/components/DatePickerInput.vue'
-import ErrorState from '@/components/ErrorState.vue'
+
+const EXPORTERS: Record<string, (params: ExportParams) => Promise<Blob>> = {
+    csv: exportCsv,
+    json: exportJson,
+    raw: exportRaw,
+}
 
 const { load: loadDates, isDateDisabled, minValue, maxValue } = useAvailableDates()
 
@@ -201,12 +207,7 @@ async function handleExport(): Promise<void> {
             return
         }
 
-        const blob =
-            format.value === 'csv'
-                ? await exportCsv(params)
-                : format.value === 'json'
-                  ? await exportJson(params)
-                  : await exportRaw(params)
+        const blob = await EXPORTERS[format.value](params)
 
         downloadBlob(blob, filename)
         exportResult.value = { size: blob.size }

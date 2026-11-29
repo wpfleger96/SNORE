@@ -1,10 +1,19 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { AxiosError } from 'axios'
 
-const { routerPush, clearAuth } = vi.hoisted(() => ({ routerPush: vi.fn(), clearAuth: vi.fn() }))
+const { routerPush, clearAuth, isAuthenticated } = vi.hoisted(() => {
+    const isAuthenticated = { value: true }
+    return {
+        routerPush: vi.fn(),
+        isAuthenticated,
+        clearAuth: vi.fn(() => {
+            isAuthenticated.value = false
+        }),
+    }
+})
 
 vi.mock('@/router', () => ({ default: { push: routerPush } }))
-vi.mock('@/composables/useAuth', () => ({ useAuth: () => ({ clearAuth }) }))
+vi.mock('@/composables/useAuth', () => ({ useAuth: () => ({ isAuthenticated, clearAuth }) }))
 vi.mock('@/lib/embedded')
 
 import api from '@/api/client'
@@ -22,7 +31,10 @@ async function get401(url: string): Promise<void> {
 }
 
 describe('API client 401 handling', () => {
-    beforeEach(() => vi.clearAllMocks())
+    beforeEach(() => {
+        vi.clearAllMocks()
+        isAuthenticated.value = true
+    })
 
     it('test_data_endpoint_401_tells_app_once_then_signs_out', async () => {
         await get401('/sessions')
@@ -30,6 +42,12 @@ describe('API client 401 handling', () => {
         expect(vi.mocked(postToApp).mock.calls).toEqual([[{ type: 'session_expired' }]])
         expect(clearAuth).toHaveBeenCalledOnce()
         expect(routerPush).toHaveBeenCalledWith('/')
+    })
+
+    it('test_parallel_401s_tell_app_once', async () => {
+        await Promise.all([get401('/sessions'), get401('/days')])
+
+        expect(vi.mocked(postToApp).mock.calls).toEqual([[{ type: 'session_expired' }]])
     })
 
     it('test_auth_endpoint_401_sends_nothing', async () => {

@@ -1,7 +1,7 @@
 /** Embedded mode: the SNORE iOS app shows this UI in a web view.
  *
  * The app loads `<route>?embedded=1`; the flag is kept in `sessionStorage` so
- * in-app navigation keeps the mode.  Messages go to the app through the
+ * in-app navigation keeps the mode, and `?embedded=0` clears it.  Messages go to the app through the
  * `SnoreApp` JavaScript channel that `webview_flutter` registers. */
 
 const STORAGE_KEY = 'snore_embedded'
@@ -24,9 +24,10 @@ let embedded: boolean | undefined
 /** True when this page runs inside the app's web view. */
 export function isEmbedded(): boolean {
     if (embedded === undefined) {
-        if (new URLSearchParams(window.location.search).get('embedded') === '1') {
-            sessionStorage.setItem(STORAGE_KEY, '1')
-        }
+        const param = new URLSearchParams(window.location.search).get('embedded')
+        if (param === '1') sessionStorage.setItem(STORAGE_KEY, '1')
+        // Lets a browser tab that once loaded ?embedded=1 leave the mode.
+        if (param === '0') sessionStorage.removeItem(STORAGE_KEY)
         embedded = sessionStorage.getItem(STORAGE_KEY) === '1'
     }
     return embedded
