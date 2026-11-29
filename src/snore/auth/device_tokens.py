@@ -8,10 +8,11 @@ still signs this one out.
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import secrets
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -58,3 +59,71 @@ async def revoke(db: AsyncSession, device_id: int) -> None:
         )
         .values(revoked_at=datetime.now(UTC))
     )
+
+
+# ---------------------------------------------------------------------------
+# Mobile one-time grants (login codes and connect tickets)
+# ---------------------------------------------------------------------------
+
+LOGIN_CODE_TTL = timedelta(minutes=2)
+CONNECT_TICKET_TTL = timedelta(seconds=60)
+
+
+def s256_challenge(verifier: str) -> str:
+    """RFC 7636 S256: base64url(SHA-256(verifier)) without padding."""
+    digest = hashlib.sha256(verifier.encode()).digest()
+    return base64.urlsafe_b64encode(digest).rstrip(b"=").decode()
+
+
+async def issue_grant(
+    db: AsyncSession,
+    *,
+    kind: str,
+    user_id: int,
+    ttl: timedelta,
+    profile_id: int | None = None,
+    app_challenge: str | None = None,
+    device_token_id: int | None = None,
+) -> str:
+    """Store a single-use grant and return its raw secret (shown once)."""
+    raw, secret_hash = new_device_token()
+    db.add(
+        models.MobileAuthGrant(
+            kind=kind,
+            secret_hash=secret_hash,
+            user_id=user_id,
+            profile_id=profile_id,
+            app_challenge=app_challenge,
+            device_token_id=device_token_id,
+            expires_at=datetime.now(UTC) + ttl,
+        )
+    )
+    await db.flush()
+    return raw
+
+
+async def consume_grant(
+    db: AsyncSession, *, kind: str, raw: str
+) -> models.MobileAuthGrant | None:
+    """Atomically mark an unexpired, unused grant consumed and return it."""
+    now = datetime.now(UTC)
+    secret_hash = hash_device_token(raw)
+    result = await db.execute(
+        update(models.MobileAuthGrant)
+        .where(
+            models.MobileAuthGrant.secret_hash == secret_hash,
+            models.MobileAuthGrant.kind == kind,
+            models.MobileAuthGrant.consumed_at.is_(None),
+            models.MobileAuthGrant.expires_at > now,
+        )
+        .values(consumed_at=now)
+    )
+    if int(result.rowcount) != 1:  # type: ignore[attr-defined]
+        return None
+    return (
+        await db.execute(
+            select(models.MobileAuthGrant).where(
+                models.MobileAuthGrant.secret_hash == secret_hash
+            )
+        )
+    ).scalar_one()

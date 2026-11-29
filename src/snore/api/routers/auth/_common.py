@@ -134,6 +134,13 @@ async def purge_expired_oauth_attempts(db: AsyncSession, now: datetime) -> int:
         .all()
     )
 
+    # One-time mobile grants (codes, tickets) live minutes; same retention.
+    await db.execute(
+        delete(models.MobileAuthGrant).where(
+            models.MobileAuthGrant.expires_at < retention
+        )
+    )
+
     if not stale_ids:
         return 0
 

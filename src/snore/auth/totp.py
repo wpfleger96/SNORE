@@ -28,7 +28,7 @@ from itsdangerous import BadSignature, SignatureExpired, TimestampSigner
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from snore.database.models import TotpRecoveryCode
+from snore.database.models import TotpRecoveryCode, User
 
 TOTP_PENDING_SALT = "snore-totp-pending-v1"
 TOTP_PENDING_MAX_AGE = 300  # seconds
@@ -308,3 +308,16 @@ async def verify_totp_or_recovery(
         ok = await redeem_recovery_code(db, user.id, code.lower())
         return (True, None) if ok else (False, None)
     return False, None
+
+
+def enrollment_required(user: User, *, require_totp: bool) -> bool:
+    """True when enforcement is on and this password account has not enrolled.
+
+    Google-only accounts (no password) and demo users are exempt.
+    """
+    return (
+        require_totp
+        and user.password_hash is not None
+        and user.totp_enabled_at is None
+        and user.role != "demo"
+    )
