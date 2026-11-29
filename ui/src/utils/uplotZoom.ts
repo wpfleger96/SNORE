@@ -18,6 +18,10 @@ export interface ZoomControl {
     dispose: () => void
 }
 
+// Every live control. One drag moves every synced chart, and each starts its own debounced zoom; a
+// double-click on any chart must drop all of them, or one firing late would undo the reset.
+const controls = new Set<{ abandonDrag: () => void }>()
+
 export function createZoomControl(opts: {
     startEpoch: () => number
     onZoom: (startSec: number, endSec: number) => void
@@ -25,28 +29,56 @@ export function createZoomControl(opts: {
 }): ZoomControl {
     let swallowNext = true
     let timer: ReturnType<typeof setTimeout> | null = null
+    // The chart and the x range it last settled at (built, moved by the owner, or zoom emitted).
+    let chart: uPlot | null = null
+    let settled: { min: number; max: number } | null = null
+
+    const cancel = () => {
+        if (timer) clearTimeout(timer)
+        timer = null
+    }
+    const entry = {
+        // Drop a drag still waiting out the debounce and put the chart back where it settled, so a
+        // reset that leaves the owner's window unchanged still shows that window.
+        abandonDrag() {
+            if (!timer) return
+            cancel()
+            if (chart && settled) {
+                swallowNext = true
+                chart.setScale('x', settled)
+            }
+        },
+    }
+    controls.add(entry)
+
     return {
         onSetScale(u, key) {
             if (key !== 'x') return
-            if (swallowNext) {
-                swallowNext = false
-                return
-            }
+            chart = u
             const { min, max } = u.scales.x
             if (min == null || max == null) return
-            if (timer) clearTimeout(timer)
-            timer = setTimeout(
-                () => opts.onZoom(min - opts.startEpoch(), max - opts.startEpoch()),
-                ZOOM_FETCH_DEBOUNCE_MS,
-            )
+            if (swallowNext) {
+                swallowNext = false
+                settled = { min, max }
+                return
+            }
+            cancel()
+            timer = setTimeout(() => {
+                timer = null
+                settled = { min, max }
+                opts.onZoom(min - opts.startEpoch(), max - opts.startEpoch())
+            }, ZOOM_FETCH_DEBOUNCE_MS)
         },
         bind: {
             dblclick: () => () => {
+                controls.forEach((c) => c.abandonDrag())
                 opts.onReset()
                 return null
             },
         },
         apply(u, min, max) {
+            cancel()
+            chart = u
             const cur = u.scales.x
             if (
                 cur.min != null &&
@@ -54,16 +86,19 @@ export function createZoomControl(opts: {
                 Math.abs(cur.min - min) < 1e-6 &&
                 Math.abs(cur.max - max) < 1e-6
             ) {
+                settled = { min, max }
                 return
             }
             swallowNext = true
             u.setScale('x', { min, max })
         },
         arm() {
+            cancel()
             swallowNext = true
         },
         dispose() {
-            if (timer) clearTimeout(timer)
+            cancel()
+            controls.delete(entry)
         },
     }
 }

@@ -189,4 +189,76 @@ describe('WaveformChart with the real uPlot', () => {
         expect(xRange()).toEqual([1005, 1025])
         expect(wrapper.emitted('zoom')).toBeUndefined()
     })
+
+    it('test_chart_whose_samples_stop_early_still_shows_the_whole_window', async () => {
+        mount(WaveformChart, {
+            props: {
+                ...BASE,
+                timestamps: [20, 50, 80],
+                values: [1, 2, 3],
+                window: { start: 0, end: 100 },
+            },
+        })
+        await flushPromises()
+
+        expect(xRange()).toEqual([1000, 1100])
+    })
+
+    it('test_double_click_on_another_chart_mid_drag_drops_every_pending_zoom', async () => {
+        vi.useFakeTimers()
+        try {
+            const props = {
+                ...BASE,
+                timestamps: [0, 50, 100],
+                values: [1, 2, 3],
+                window: { start: 0, end: 100 },
+            }
+            const a = mount(WaveformChart, { props })
+            const b = mount(WaveformChart, { props })
+            await flushPromises()
+            const owned = (w: typeof a) =>
+                (live.charts as unknown as uPlot[]).filter((u) => w.element.contains(u.root)).at(-1)
+            const [ua, ub] = [owned(a), owned(b)]
+            // One drag moves both synced charts; each starts its own debounced zoom.
+            ua!.setScale('x', { min: 1010, max: 1090 })
+            ub!.setScale('x', { min: 1010, max: 1090 })
+            await Promise.resolve()
+            expect([ua!.scales.x.min, ub!.scales.x.max]).toEqual([1010, 1090])
+
+            ub!.over.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+            vi.advanceTimersByTime(500)
+            await Promise.resolve()
+
+            expect(b.emitted('reset')).toHaveLength(1)
+            expect(a.emitted('zoom')).toBeUndefined()
+            expect(b.emitted('zoom')).toBeUndefined()
+            for (const u of [ua!, ub!])
+                expect([u.scales.x.min, u.scales.x.max]).toEqual([1000, 1100])
+        } finally {
+            vi.useRealTimers()
+        }
+    })
+
+    it('test_owner_move_mid_drag_drops_the_pending_zoom', async () => {
+        vi.useFakeTimers()
+        try {
+            const props = {
+                ...BASE,
+                timestamps: ts,
+                values: [1, 2, 3, 4],
+                window: { start: 0, end: 30 },
+            }
+            const w = mount(WaveformChart, { props })
+            await flushPromises()
+            latest().setScale('x', { min: 1010, max: 1020 })
+
+            await w.setProps({ window: { start: 5, end: 25 } })
+            vi.advanceTimersByTime(500)
+
+            expect(w.emitted('zoom')).toBeUndefined()
+            expect(xRange()).toEqual([1005, 1025])
+        } finally {
+            vi.useRealTimers()
+        }
+    })
 })
