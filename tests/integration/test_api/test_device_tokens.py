@@ -377,21 +377,40 @@ class TestCsrfAndRateLimit:
         )
         assert resp.status_code == 403
 
-    async def test_made_up_bearer_gets_no_csrf_or_rate_limit_exemption(
+    async def test_revoked_bearer_write_without_origin_gets_401(self, api: Api) -> None:
+        email, _, _ = await _seed_user()
+        _, token = await api.mint(await api.login(email))
+        assert (await api.call("POST", "/logout", bearer=token)).status_code == 200
+
+        resp = await api.call(
+            "POST", "/device-tokens/web-session", bearer=token, origin=False
+        )
+        assert resp.status_code == 401
+        api.client.cookies.clear()
+        resp = await api.client.post(
+            "/api/v1/profiles/",
+            headers={"authorization": f"Bearer {token}"},
+            json={"name": "x"},
+        )
+        assert resp.status_code == 401
+
+    async def test_made_up_bearer_gets_401_and_no_rate_limit_exemption(
         self, api: Api
     ) -> None:
         resp = await api.call(
             "POST", "/device-tokens/web-session", bearer="made-up", origin=False
         )
-        assert resp.status_code == 403
-        assert resp.json()["detail"] == "Origin not allowed"
+        assert resp.status_code == 401
+        assert resp.json()["detail"] == "Authentication required"
         statuses = [
             (
-                await api.call("POST", "/device-tokens/web-session", bearer="made-up")
+                await api.call(
+                    "POST", "/device-tokens/web-session", bearer="made-up", origin=False
+                )
             ).status_code
             for _ in range(35)
         ]
-        assert 429 in statuses
+        assert set(statuses) == {401, 429}
 
     async def test_web_session_refresh_is_not_rate_limited(self, api: Api) -> None:
         email, _, _ = await _seed_user()

@@ -335,15 +335,28 @@ class AuthPathMiddleware(BaseHTTPMiddleware):
         # Requests authenticated by a valid bearer token skip the origin check:
         # browsers never attach an Authorization header by themselves, so they
         # cannot be forged cross-site.  A cookie request is always checked.
+        # A cookieless bearer that didn't resolve (revoked, logged out, made
+        # up) gets 401, so the app learns it is signed out.
         if (
             cfg.auth_mode is AuthMode.MULTIUSER
             and request.method in _UNSAFE_METHODS
             and not _is_bearer_actor(request)
         ):
+            from starlette.responses import JSONResponse  # noqa: PLC0415
+
+            from snore.auth.session_cookie import (  # noqa: PLC0415
+                get_bearer_token,
+                get_session_token,
+            )
+
+            if get_bearer_token(request) and not get_session_token(request):
+                return JSONResponse(
+                    {"detail": "Authentication required"},
+                    status_code=401,
+                    headers={"Cache-Control": "no-store"},
+                )
             error = self._check_origin(request, cfg)
             if error is not None:
-                from starlette.responses import JSONResponse  # noqa: PLC0415
-
                 return JSONResponse(
                     {"detail": error},
                     status_code=403,
