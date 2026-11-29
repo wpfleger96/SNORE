@@ -3,7 +3,7 @@
  * The night timeline carries lanes already ordered and labelled; the Session page builds the
  * same lanes from its own events with this table. Colours are presentation and live here only.
  */
-import type { EventItem, EventLane, LaneMarker } from '@/types'
+import type { ChartBand, EventItem, EventLane, LaneMarker } from '@/types'
 
 interface LaneSpec {
     lane: string
@@ -98,4 +98,12 @@ export function derivedLargeLeakMarker(
         duration_seconds: durationSeconds,
         source: 'derived',
     }
+}
+
+/** The leak chart's gray bands: the Large Leak lane's spans, device and derived alike. */
+export function largeLeakLaneBands(lanes: EventLane[]): ChartBand[] {
+    return (lanes.find((l) => l.lane === 'LL')?.markers ?? []).map((m) => ({
+        start: m.offset_seconds,
+        end: m.offset_seconds + (m.duration_seconds ?? 0),
+    }))
 }

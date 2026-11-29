@@ -79,9 +79,9 @@ import {
     SelectValue,
 } from '@/components/ui/select'
 import EventLanesChart from './EventLanesChart.vue'
-import { DERIVED_LARGE_LEAK_UNAVAILABLE } from '@/constants/eventLanes'
+import { DERIVED_LARGE_LEAK_UNAVAILABLE, largeLeakLaneBands } from '@/constants/eventLanes'
 import NightChart from './NightChart.vue'
-import { WAVEFORM_LABELS, type ChartBand, type NightTimeline } from '@/types'
+import { WAVEFORM_LABELS, type NightTimeline } from '@/types'
 import type { WaveformCacheRegistry } from '@/utils/waveformCache'
 import { sameWindow, type ZoomWindow } from '@/utils/zoomMath'
 
@@ -113,12 +113,7 @@ const overlapNote = computed(() => {
 })
 
 // The leak chart bands Large Leak from the timeline's LL lane (device and derived alike).
-const largeLeakBands = computed((): ChartBand[] =>
-    (props.timeline.lanes.find((l) => l.lane === 'LL')?.markers ?? []).map((m) => ({
-        start: m.offset_seconds,
-        end: m.offset_seconds + (m.duration_seconds ?? 0),
-    })),
-)
+const largeLeakBands = computed(() => largeLeakLaneBands(props.timeline.lanes))
 
 // The one owner of the night's x range: every lane and chart renders `view`, including ones that
 // mount or rebuild after a zoom.

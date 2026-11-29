@@ -1101,6 +1101,7 @@ import EventLanesChart from '@/components/EventLanesChart.vue'
 import {
     DERIVED_LARGE_LEAK_UNAVAILABLE,
     derivedLargeLeakMarker,
+    largeLeakLaneBands,
     sessionLanes,
 } from '@/constants/eventLanes'
 import StatCard from '@/components/StatCard.vue'
@@ -1133,7 +1134,6 @@ import {
 } from '@/utils/formatting'
 import { maskEntryName, styleLabel } from '@/utils/maskOptions'
 import type {
-    ChartBand,
     SessionDetail,
     EventItem,
     LaneMarker,
@@ -1261,15 +1261,6 @@ const startEpoch = computed(() => {
 
 const fullDuration = computed(() => (session.value ? session.value.duration_hours * 3600 : 0))
 
-// Large Leak spans as session-relative seconds, the leak chart's band positions.
-// Offsets come from the API, so a daylight-saving change cannot shift them.
-const largeLeakBands = computed((): ChartBand[] =>
-    (session.value?.leak_redline?.large_leak_spans ?? []).map((span) => ({
-        start: span.offset_seconds,
-        end: span.offset_seconds + span.duration_seconds,
-    })),
-)
-
 // One registry per mounted view; shared by the single-mode composable and every multi-mode
 // chart, persists across type switches and mode toggles, cleared only on session change.
 const cacheRegistry = createWaveformCacheRegistry()
@@ -1317,6 +1308,8 @@ const lanes = computed(() =>
         derivedLargeLeak.value,
     ),
 )
+// The leak chart bands exactly what the Large Leak lane shows, so the two never disagree.
+const largeLeakBands = computed(() => largeLeakLaneBands(lanes.value))
 const largeLeakNote = computed((): string | null => {
     const onNight = timeline.value?.sessions.some((s) => s.session_id === props.sessionId)
     if (onNight && timeline.value?.completeness.derived_large_leak_unavailable) {
