@@ -27,6 +27,7 @@ import { chooseSelectOption, openSelect, selectedOptionLabel } from './helpers/s
 import { getDevices } from '@/api/devices'
 import { exportCsv } from '@/api/export'
 import ExportView from '@/views/ExportView.vue'
+import { resetEmbeddedForTests } from '@/lib/embedded'
 
 const DEVICE = { manufacturer: 'ResMed', model: 'AirSense 11', serial_number: 'SN1' }
 
@@ -67,5 +68,40 @@ describe('ExportView device filter', () => {
         await chooseSelectOption(wrapper, 'All Devices')
         await clickExport(wrapper)
         expect(vi.mocked(exportCsv).mock.calls.at(-1)![0]).not.toHaveProperty('device')
+    })
+})
+
+describe('ExportView in embedded mode', () => {
+    let wrapper: VueWrapper
+    const postMessage = vi.fn()
+
+    beforeEach(() => {
+        vi.mocked(getDevices).mockResolvedValue([DEVICE] as never)
+        sessionStorage.setItem('snore_embedded', '1')
+        resetEmbeddedForTests()
+        window.SnoreApp = { postMessage }
+    })
+
+    afterEach(() => {
+        wrapper?.unmount()
+        sessionStorage.clear()
+        resetEmbeddedForTests()
+        delete window.SnoreApp
+        vi.clearAllMocks()
+    })
+
+    it('test_export_hands_relative_path_to_app_instead_of_fetching', async () => {
+        wrapper = mount(ExportView, { attachTo: document.body })
+        await flushPromises()
+
+        await chooseSelectOption(wrapper, 'ResMed AirSense 11')
+        await clickExport(wrapper)
+
+        expect(exportCsv).not.toHaveBeenCalled()
+        expect(JSON.parse(postMessage.mock.calls.at(-1)![0])).toEqual({
+            type: 'download',
+            path: '/api/v1/export/csv?device=SN1',
+            filename: 'snore-export-csv.zip',
+        })
     })
 })

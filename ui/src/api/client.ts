@@ -45,6 +45,8 @@ api.interceptors.response.use(
             !error.config?.url?.startsWith('/auth/') &&
             !sessionLossExpected
         ) {
+            const { postToApp } = await import('@/lib/embedded')
+            postToApp({ type: 'session_expired' })
             const { useAuth } = await import('@/composables/useAuth')
             const { clearAuth } = useAuth()
             clearAuth()

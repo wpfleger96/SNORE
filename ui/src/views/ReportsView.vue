@@ -147,6 +147,7 @@ import { Button } from '@/components/ui/button'
 import { Check, Download, Loader2 } from '@lucide/vue'
 import { getSummaryReport, getComparisonReport } from '@/api/reports'
 import { downloadBlob } from '@/api/export'
+import { apiPath, isEmbedded, postToApp } from '@/lib/embedded'
 import { getRxHistory } from '@/api/rx'
 import { formatBytes, formatIso } from '@/utils/formatting'
 import type { RxPeriodResponse } from '@/types'
@@ -232,16 +233,28 @@ async function handleGenerate(): Promise<void> {
     result.value = null
 
     try {
-        let blob: Blob
-        let filename: string
+        const summary = reportType.value === 'summary'
+        const filename = summary
+            ? `snore-report-summary-${fromA.value}-${toA.value}.html`
+            : `snore-report-comparison-${fromA.value}-${toA.value}-vs-${fromB.value}-${toB.value}.html`
 
-        if (reportType.value === 'summary') {
-            blob = await getSummaryReport(fromA.value, toA.value)
-            filename = `snore-report-summary-${fromA.value}-${toA.value}.html`
-        } else {
-            blob = await getComparisonReport(fromA.value, toA.value, fromB.value, toB.value)
-            filename = `snore-report-comparison-${fromA.value}-${toA.value}-vs-${fromB.value}-${toB.value}.html`
+        // The app's web view can't save blob links, so the app downloads the file itself.
+        if (isEmbedded()) {
+            const path = summary
+                ? apiPath('/reports/summary', { from_date: fromA.value, to_date: toA.value })
+                : apiPath('/reports/comparison', {
+                      from_a: fromA.value,
+                      to_a: toA.value,
+                      from_b: fromB.value,
+                      to_b: toB.value,
+                  })
+            postToApp({ type: 'download', path, filename })
+            return
         }
+
+        const blob = summary
+            ? await getSummaryReport(fromA.value, toA.value)
+            : await getComparisonReport(fromA.value, toA.value, fromB.value, toB.value)
 
         downloadBlob(blob, filename)
         result.value = { size: blob.size }

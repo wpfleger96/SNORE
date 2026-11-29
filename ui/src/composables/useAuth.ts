@@ -9,6 +9,7 @@ import {
     switchProfile,
 } from '@/api/auth'
 import { clearStoredResetJobs } from '@/composables/useResetJob'
+import { postToApp } from '@/lib/embedded'
 
 // Module-level singleton — shared across all callers (same pattern as useDarkMode).
 const status = ref<AuthStatusResponse | null>(null)
@@ -171,6 +172,7 @@ export function useAuth() {
             status.value = { ...status.value, active_profile_id: profileId }
         }
         profileKey.value++
+        postToApp({ type: 'profile_changed', profile_id: profileId })
     }
 
     return {

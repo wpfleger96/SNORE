@@ -2,6 +2,7 @@ import { createRouter, createWebHistory } from 'vue-router'
 import type { RouteLocationNormalized } from 'vue-router'
 import { useAuth } from '@/composables/useAuth'
 import { getPreferences } from '@/api/me'
+import { postToApp } from '@/lib/embedded'
 import type { components } from '@/types/generated'
 
 type UserPreferences = components['schemas']['UserPreferences']
@@ -207,6 +208,7 @@ export async function authGuard(to: RouteLocationNormalized): Promise<string | b
 
     // Unauthenticated user on a guarded route → login.
     if (!authed && !to.meta.authFree) {
+        postToApp({ type: 'session_expired' })
         return '/'
     }
 
@@ -243,5 +245,7 @@ export async function authGuard(to: RouteLocationNormalized): Promise<string | b
 }
 
 router.beforeEach(authGuard)
+// The app's navigation delegate misses history-mode transitions, so report them.
+router.afterEach((to) => postToApp({ type: 'route', path: to.fullPath }))
 
 export default router
