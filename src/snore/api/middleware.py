@@ -20,7 +20,7 @@
 
     Also:
     - Applies body ceilings from ``_BODY_LIMITS`` (16 KiB for ``/api/v1/auth/``,
-      2 MiB for ``/api/v1/health/samples``) via a pre-read buffer in
+      8 MiB for ``/api/v1/health/samples``) via a pre-read buffer in
       ``dispatch``.  The full body is consumed before ``call_next``; if the
       ceiling is exceeded, 413 is returned directly so ``Content-Length``
       presence, accuracy, or absence is irrelevant.
@@ -66,7 +66,9 @@ _UNSAFE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 HEALTH_SAMPLES_PATH = "/api/v1/health/samples"
 
 _AUTH_BODY_LIMIT = 16 * 1024  # conservative cap for every auth endpoint
-_HEALTH_SAMPLES_BODY_LIMIT = 2 * 1024 * 1024  # one HealthKit sync batch
+# The largest batch the schema accepts: 2,000 samples with every string at its
+# length limit in 4-byte UTF-8, plus 2,000 deleted UUIDs, is about 6.6 MiB.
+_HEALTH_SAMPLES_BODY_LIMIT = 8 * 1024 * 1024
 
 # Body ceilings by path prefix, enforced while the body streams in.
 _BODY_LIMITS: tuple[tuple[str, int], ...] = (

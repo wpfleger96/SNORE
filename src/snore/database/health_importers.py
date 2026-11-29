@@ -5,9 +5,9 @@ from __future__ import annotations
 from collections import defaultdict
 from collections.abc import Sequence
 from datetime import date
-from typing import Any, cast
+from typing import cast
 
-from sqlalchemy import CursorResult, delete, literal, select, text
+from sqlalchemy import Float, String, Table, bindparam, delete, func, select
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -21,6 +21,20 @@ from snore.parsers.apple_health.models import RawHealthRecord
 from snore.parsers.apple_health.normalize import SLEEP_TYPE
 
 __all__ = ["HealthSampleImporter"]
+
+# A sample's row by its dedup key, for an executemany over the batch: the
+# COALESCE sentinels mirror uq_health_sample_dedup so NULL values match.
+_DEDUP_KEY_MATCH = (
+    HealthSample.profile_id == bindparam("profile_id"),
+    HealthSample.record_type == bindparam("record_type"),
+    HealthSample.source_name == bindparam("source_name"),
+    HealthSample.start_time == bindparam("start_time"),
+    HealthSample.end_time == bindparam("end_time"),
+    func.coalesce(HealthSample.value_text, "")
+    == func.coalesce(bindparam("value_text", type_=String), ""),
+    func.coalesce(HealthSample.value_num, -1.0)
+    == func.coalesce(bindparam("value_num", type_=Float), -1.0),
+)
 
 # Stage sets for summary computation.
 _STAGE_SLEEP = frozenset({"AsleepCore", "AsleepDeep", "AsleepREM"})
@@ -86,52 +100,83 @@ class HealthSampleImporter:
         affected = {s.night_date for s in samples}
         return inserted, skipped, affected
 
+    async def first_new_sample_id(self, db: AsyncSession) -> int:
+        """Return the id the next inserted sample row will get, or a lower one.
+
+        Rows inserted later in the same write transaction have ids at least this.
+        """
+        max_id = await db.scalar(select(func.max(HealthSample.id)))
+        return (max_id or 0) + 1
+
+    async def uuid_rows(
+        self, uuids: Sequence[str], profile_id: int, db: AsyncSession
+    ) -> dict[str, int]:
+        """Return ``{uuid: health_sample_id}`` for the mapped ones among ``uuids``."""
+        if not uuids:
+            return {}
+        result = await db.execute(
+            select(
+                HealthSampleUuid.external_uuid, HealthSampleUuid.health_sample_id
+            ).where(
+                HealthSampleUuid.profile_id == profile_id,
+                HealthSampleUuid.external_uuid.in_(uuids),
+            )
+        )
+        return {u: row_id for u, row_id in result.all()}
+
     async def map_uuids(
         self,
         samples: Sequence[RawHealthRecord],
         profile_id: int,
         db: AsyncSession,
-    ) -> int:
-        """Map each UUID-carrying sample's UUID to its stored row.
+    ) -> None:
+        """Point each sample's UUID at the stored row holding the sample's content.
 
-        Run after ``insert_samples_batch``, so every sample has a row with its
-        dedup key: its own, an ``export.zip`` row's, or that of an earlier
-        HealthKit sample with identical content.  A UUID already mapped is left
-        alone, so a replayed batch maps nothing.  Returns the number of new
-        mappings.
+        Run after ``insert_samples_batch``, so every sample's dedup key has a
+        row: its own, an ``export.zip`` row's, or that of another HealthKit
+        sample with identical content.  A UUID already mapped elsewhere is moved,
+        because the UUID, not the content, identifies the sample.  One
+        executemany for the whole batch.
         """
-        mapped = 0
-        for s in samples:
-            if s.external_uuid is None:
-                continue
-            row_id = select(
-                literal(profile_id), literal(s.external_uuid), HealthSample.id
-            ).where(*_check_sample_exists_clause(profile_id, s))
-            result = await db.execute(
-                insert(HealthSampleUuid)
-                .from_select(
-                    ["profile_id", "external_uuid", "health_sample_id"], row_id
-                )
-                .on_conflict_do_nothing()
-            )
-            mapped += cast("CursorResult[Any]", result).rowcount
-        return mapped
+        params = [
+            {
+                "profile_id": profile_id,
+                "external_uuid": s.external_uuid,
+                "record_type": s.record_type,
+                "source_name": s.source_name,
+                "start_time": s.start_time,
+                "end_time": s.end_time,
+                "value_text": s.value_text,
+                "value_num": s.value_num,
+            }
+            for s in samples
+            if s.external_uuid is not None
+        ]
+        if not params:
+            return
+        # The Core table, not the ORM class: an ORM insert with a parameter
+        # list takes the bulk-insert path, which does not support from_select.
+        stmt = insert(cast("Table", HealthSampleUuid.__table__)).from_select(
+            ["profile_id", "external_uuid", "health_sample_id"],
+            select(
+                bindparam("profile_id"),
+                bindparam("external_uuid", type_=String),
+                HealthSample.id,
+            ).where(*_DEDUP_KEY_MATCH),
+        )
+        stmt = stmt.on_conflict_do_update(
+            index_elements=["profile_id", "external_uuid"],
+            set_={"health_sample_id": stmt.excluded.health_sample_id},
+        )
+        await db.execute(stmt, params)
 
-    async def delete_by_uuids(
-        self,
-        uuids: Sequence[str],
-        profile_id: int,
-        db: AsyncSession,
-    ) -> tuple[int, set[date]]:
-        """Unmap these UUIDs and delete the rows no UUID maps to any longer.
-
-        A row shared by several HealthKit samples stays until its last UUID is
-        deleted.  Rows that never had a UUID are never deleted.  Returns
-        ``(deleted_rows, night_dates_of_deleted_sleep_rows)``.
-        """
+    async def unmap_uuids(
+        self, uuids: Sequence[str], profile_id: int, db: AsyncSession
+    ) -> set[int]:
+        """Remove these UUIDs' mappings; return the row ids they pointed at."""
         if not uuids:
-            return 0, set()
-        unmapped = await db.execute(
+            return set()
+        result = await db.execute(
             delete(HealthSampleUuid)
             .where(
                 HealthSampleUuid.profile_id == profile_id,
@@ -139,7 +184,16 @@ class HealthSampleImporter:
             )
             .returning(HealthSampleUuid.health_sample_id)
         )
-        row_ids = set(unmapped.scalars())
+        return set(result.scalars())
+
+    async def delete_unmapped_rows(
+        self, row_ids: set[int], db: AsyncSession
+    ) -> tuple[int, set[date]]:
+        """Delete those of ``row_ids`` that no UUID maps to any longer.
+
+        Pass only rows that had a mapping, so zip rows that no UUID ever matched
+        are never deleted.  Returns ``(deleted, night_dates_of_deleted_sleep_rows)``.
+        """
         if not row_ids:
             return 0, set()
         still_mapped = (
@@ -303,27 +357,3 @@ def _pick_preferred_source(by_source: dict[str, list[HealthSample]]) -> str:
         list(by_source),
         key=lambda n: (-_total_sleep_secs(by_source[n]), n),
     )[0]
-
-
-def _check_sample_exists_clause(
-    profile_id: int,
-    s: RawHealthRecord,
-) -> list[Any]:
-    """Build where-clause elements for a dry-run existence check.
-
-    Uses COALESCE expressions mirroring the uq_health_sample_dedup expression
-    index so that NULL value_text / value_num records match correctly.
-    """
-    return [
-        HealthSample.profile_id == profile_id,
-        HealthSample.record_type == s.record_type,
-        HealthSample.source_name == s.source_name,
-        HealthSample.start_time == s.start_time,
-        HealthSample.end_time == s.end_time,
-        text("coalesce(health_samples.value_text, '') = coalesce(:vt, '')").bindparams(
-            vt=s.value_text
-        ),
-        text(
-            "coalesce(health_samples.value_num, -1.0) = coalesce(:vn, -1.0)"
-        ).bindparams(vn=s.value_num),
-    ]

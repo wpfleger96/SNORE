@@ -199,19 +199,26 @@ async def apply_healthkit_batch(
 ) -> HealthKitBatchResult:
     """Apply one HealthKit sync batch inside the caller's transaction.
 
-    Inserts new samples, maps every UUID to its row, deletes by UUID,
-    then recomputes the sleep summary of every night touched.  The caller's
-    single transaction makes the batch all-or-nothing, and a replayed batch
-    changes nothing.
+    The UUID identifies a sample.  Each sample's content is stored once (shared
+    with identical content from the zip import or other samples), its UUID is
+    pointed at that row, and a row is deleted once no UUID maps to it: after a
+    deletion, or when a resent UUID's content changed.  Every night touched is
+    recomputed.  The caller's single transaction makes the batch all or
+    nothing, and a replayed batch changes nothing.
     """
     importer = HealthSampleImporter()
+    uuids = [s.external_uuid for s in samples if s.external_uuid is not None]
+    previous = await importer.uuid_rows(uuids, profile_id, db)
+    first_new_id = await importer.first_new_sample_id(db)
     inserted, _, _ = await importer.insert_samples_batch(samples, profile_id, db)
-    # Every sample carries a UUID, so each inserted row gained one mapping;
-    # mappings beyond those attach to rows that already existed.
-    mapped = await importer.map_uuids(samples, profile_id, db)
-    deleted, deleted_nights = await importer.delete_by_uuids(
-        deleted_uuids, profile_id, db
-    )
+    await importer.map_uuids(samples, profile_id, db)
+    current = await importer.uuid_rows(uuids, profile_id, db)
+
+    moved = [u for u in uuids if previous.get(u) != current[u]]
+    released = {previous[u] for u in moved if u in previous}
+    released |= await importer.unmap_uuids(deleted_uuids, profile_id, db)
+    deleted, deleted_nights = await importer.delete_unmapped_rows(released, db)
+
     nights = deleted_nights | {
         s.night_date for s in samples if s.record_type == SLEEP_TYPE
     }
@@ -219,8 +226,8 @@ async def apply_healthkit_batch(
         await importer.recompute_nightly_summary(profile_id, night, db)
     return HealthKitBatchResult(
         inserted=inserted,
-        adopted=mapped - inserted,
-        skipped_duplicates=len(samples) - mapped,
+        adopted=sum(current[u] < first_new_id for u in moved),
+        skipped_duplicates=len(uuids) - len(moved),
         deleted=deleted,
         affected_nights=sorted(nights),
     )

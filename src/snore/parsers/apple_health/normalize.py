@@ -1,11 +1,13 @@
 """Apple Health types and value normalisation shared by every ingest channel.
 
 The ``export.zip`` reader (``type_handlers.py``) and the HealthKit sync endpoint
-(``POST /health/samples``) both store rows through these rules, so a sample
-arriving by either path lands with the same dedup key.
+(``POST /health/samples``) both apply ``quantity_value``, so a sample arriving
+by either path lands with the same dedup key.
 
-To add a future quantity metric: add one entry to ``QUANTITY_TYPES`` (HK
-identifier → expected unit, or ``None`` to accept whatever arrives).
+To add a quantity metric: add it to ``QUANTITY_TYPES`` (HK identifier → expected
+unit, or ``None`` to accept whatever arrives) for the zip import.  HealthKit sync
+also needs it in ``HealthKitQuantitySample.record_type`` (``api/schemas.py``) and
+``_HEALTHKIT_UNITS`` (``api/routers/health.py``).
 """
 
 from __future__ import annotations

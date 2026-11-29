@@ -12,6 +12,7 @@ from pydantic import (
     NaiveDatetime,
     Strict,
     StringConstraints,
+    WithJsonSchema,
     model_validator,
 )
 
@@ -571,25 +572,53 @@ HealthKitUuid = Annotated[
 """Canonical hyphenated UUID, stored upper-case as HealthKit formats it."""
 
 
+HEALTH_SYNC_EARLIEST = datetime(1970, 1, 1)
+HEALTH_SYNC_LATEST = datetime(2100, 1, 1)
+HEALTH_SYNC_MAX_DURATION = timedelta(days=2)
+
+
+def _local_wall_time(value: datetime) -> datetime:
+    if not HEALTH_SYNC_EARLIEST <= value < HEALTH_SYNC_LATEST:
+        raise ValueError("time must be from 1970 up to, not including, 2100")
+    # The export.zip import stores whole seconds; match it so the dedup key does.
+    return value.replace(microsecond=0)
+
+
+LocalWallTime = Annotated[
+    NaiveDatetime,
+    AfterValidator(_local_wall_time),
+    # Not ``format: date-time``: that format requires an offset, and these have none.
+    WithJsonSchema(
+        {
+            "type": "string",
+            "description": "Local wall-clock time with no offset, YYYY-MM-DDTHH:MM:SS",
+            "examples": ["2026-11-27T23:10:00"],
+        }
+    ),
+]
+
+
 class _HealthKitSampleBase(BaseModel):
     # Forbidding extras is what keeps value_num off sleep samples and
     # value_text off quantity samples.
     model_config = ConfigDict(extra="forbid")
 
     uuid: HealthKitUuid
-    # Provisional until the Step 0 device check: naive local wall-clock times
-    # plus the offset, the same shape the export.zip import stores.
-    start_time: NaiveDatetime
-    end_time: NaiveDatetime
+    # Provisional until the on-device check of HealthKit data: naive local
+    # wall-clock times plus the offset, the same shape the export.zip import stores.
+    start_time: LocalWallTime
+    end_time: LocalWallTime
     utc_offset_seconds: int = Field(ge=-18 * 3600, le=18 * 3600)
     source_name: str = Field(min_length=1, max_length=200)
     source_version: str | None = Field(default=None, max_length=50)
     device_info: str | None = Field(default=None, max_length=500)
 
     @model_validator(mode="after")
-    def _end_not_before_start(self) -> _HealthKitSampleBase:
+    def _duration_in_range(self) -> _HealthKitSampleBase:
         if self.end_time < self.start_time:
             raise ValueError("end_time must not be before start_time")
+        if self.end_time - self.start_time > HEALTH_SYNC_MAX_DURATION:
+            raise ValueError("a sample may span at most 2 days")
         return self
 
 
@@ -625,3 +654,9 @@ class HealthSamplesBatch(BaseModel):
     deleted_uuids: list[HealthKitUuid] = Field(
         default_factory=list, max_length=HEALTH_SYNC_MAX_ITEMS
     )
+
+    @model_validator(mode="after")
+    def _uuids_unique(self) -> HealthSamplesBatch:
+        if len({s.uuid for s in self.samples}) != len(self.samples):
+            raise ValueError("each sample uuid may appear only once per batch")
+        return self

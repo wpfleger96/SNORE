@@ -4384,7 +4384,7 @@ export interface components {
         HealthKitBatchResult: {
             /**
              * Adopted
-             * @description Samples matching an already-stored row, which gained their UUID
+             * @description Samples newly linked to a row stored before this batch, such as an export.zip row with the same content
              */
             adopted: number
             /**
@@ -4394,17 +4394,17 @@ export interface components {
             affected_nights: string[]
             /**
              * Deleted
-             * @description Rows removed by deleted_uuids
+             * @description Sample rows removed because no UUID maps to them any longer: deleted samples, or the old content of resent samples
              */
             deleted: number
             /**
              * Inserted
-             * @description Health samples inserted
+             * @description Sample rows created for content not stored yet
              */
             inserted: number
             /**
              * Skipped Duplicates
-             * @description Samples already stored
+             * @description Samples already stored under their UUID with this content
              */
             skipped_duplicates: number
         }
@@ -4414,7 +4414,8 @@ export interface components {
             device_info?: string | null
             /**
              * End Time
-             * Format: date-time
+             * @description Local wall-clock time with no offset, YYYY-MM-DDTHH:MM:SS
+             * @example 2026-11-27T23:10:00
              */
             end_time: string
             /**
@@ -4431,7 +4432,8 @@ export interface components {
             source_version?: string | null
             /**
              * Start Time
-             * Format: date-time
+             * @description Local wall-clock time with no offset, YYYY-MM-DDTHH:MM:SS
+             * @example 2026-11-27T23:10:00
              */
             start_time: string
             /** Utc Offset Seconds */
@@ -4447,7 +4449,8 @@ export interface components {
             device_info?: string | null
             /**
              * End Time
-             * Format: date-time
+             * @description Local wall-clock time with no offset, YYYY-MM-DDTHH:MM:SS
+             * @example 2026-11-27T23:10:00
              */
             end_time: string
             /**
@@ -4461,7 +4464,8 @@ export interface components {
             source_version?: string | null
             /**
              * Start Time
-             * Format: date-time
+             * @description Local wall-clock time with no offset, YYYY-MM-DDTHH:MM:SS
+             * @example 2026-11-27T23:10:00
              */
             start_time: string
             /** Utc Offset Seconds */

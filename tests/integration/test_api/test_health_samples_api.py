@@ -17,6 +17,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from snore.auth.actor import ActorContext, AuthMode, Role
+from snore.database.health_importers import HealthSampleImporter
 from snore.database.models import (
     HealthNightlySummary,
     HealthSample,
@@ -98,6 +99,23 @@ def _uuids(db_session: Session, profile_id: int) -> dict[str, int]:
     }
 
 
+def _summaries(db_session: Session, profile_id: int) -> list[HealthNightlySummary]:
+    db_session.expire_all()
+    return list(
+        db_session.scalars(
+            select(HealthNightlySummary)
+            .where(HealthNightlySummary.profile_id == profile_id)
+            .order_by(HealthNightlySummary.night_date)
+        )
+    )
+
+
+def _summary_fields(db_session: Session, profile_id: int) -> tuple[Any, ...]:
+    summary = _summary(db_session, profile_id)
+    assert summary is not None
+    return (summary.night_date, summary.total_sleep_seconds, summary.awake_seconds)
+
+
 def _summary(db_session: Session, profile_id: int) -> HealthNightlySummary | None:
     db_session.expire_all()
     return db_session.scalars(
@@ -150,6 +168,19 @@ class TestInsert:
         client.post(_URL, json={"profile_id": test_profile.id, "samples": [sample]})
 
         assert list(_uuids(db_session, test_profile.id)) == [sample["uuid"].upper()]
+
+    def test_fractional_seconds_are_truncated_to_match_zip_rows(
+        self, client, db_session, test_profile
+    ):
+        sample = _sleep(
+            start_time="2026-11-27T23:10:00.750", end_time="2026-11-28T00:02:30.250"
+        )
+
+        client.post(_URL, json={"profile_id": test_profile.id, "samples": [sample]})
+
+        (row,) = _rows(db_session, test_profile.id)
+        assert row.start_time == datetime(2026, 11, 27, 23, 10)
+        assert row.end_time == datetime(2026, 11, 28, 0, 2, 30)
 
 
 class TestAdoption:
@@ -226,7 +257,7 @@ class TestAdoption:
         )
 
         assert resp.json()["inserted"] == 1
-        assert resp.json()["adopted"] == 1
+        assert resp.json()["adopted"] == 0
         assert len(_rows(db_session, test_profile.id)) == 1
         assert len(_uuids(db_session, test_profile.id)) == 2
 
@@ -273,6 +304,99 @@ class TestAdoption:
         assert len(_rows(db_session, test_profile.id)) == 1
 
 
+class TestUuidIdentity:
+    def test_resent_uuid_with_changed_content_replaces_old_row(
+        self, client, db_session, test_profile
+    ):
+        sample = _sleep()
+        client.post(_URL, json={"profile_id": test_profile.id, "samples": [sample]})
+        moved = {
+            **sample,
+            "value_text": "AsleepDeep",
+            "start_time": "2026-11-28T23:10:00",
+            "end_time": "2026-11-29T00:02:30",
+        }
+
+        resp = client.post(
+            _URL, json={"profile_id": test_profile.id, "samples": [moved]}
+        )
+
+        assert resp.json()["inserted"] == 1
+        assert resp.json()["deleted"] == 1
+        assert resp.json()["affected_nights"] == ["2026-11-27", "2026-11-28"]
+        (row,) = _rows(db_session, test_profile.id)
+        assert (row.value_text, row.night_date) == ("AsleepDeep", date(2026, 11, 28))
+        assert _uuids(db_session, test_profile.id) == {sample["uuid"]: row.id}
+        summaries = _summaries(db_session, test_profile.id)
+        assert [s.night_date for s in summaries] == [date(2026, 11, 28)]
+
+    def test_resent_uuid_keeps_old_row_still_mapped_by_another_uuid(
+        self, client, db_session, test_profile
+    ):
+        a, b = _sleep(), _sleep()
+        client.post(_URL, json={"profile_id": test_profile.id, "samples": [a, b]})
+
+        resp = client.post(
+            _URL,
+            json={
+                "profile_id": test_profile.id,
+                "samples": [{**a, "value_text": "Awake"}],
+            },
+        )
+
+        assert resp.json()["deleted"] == 0
+        uuids = _uuids(db_session, test_profile.id)
+        rows = {r.id: r.value_text for r in _rows(db_session, test_profile.id)}
+        assert rows[uuids[a["uuid"]]] == "Awake"
+        assert rows[uuids[b["uuid"]]] == "AsleepCore"
+
+    def test_full_history_resync_with_changed_content_keeps_only_latest(
+        self, client, db_session, test_profile
+    ):
+        history = [
+            _sleep(
+                start_time=f"2026-11-{day}T23:10:00",
+                end_time=f"2026-11-{day + 1}T00:00:00",
+            )
+            for day in range(20, 27)
+        ] + [
+            _spo2(
+                0.95, start_time="2026-11-21T02:00:00", end_time="2026-11-21T02:00:00"
+            )
+        ]
+        client.post(_URL, json={"profile_id": test_profile.id, "samples": history})
+        # A new app version maps the same samples differently (here: another source name).
+        resynced = [{**s, "source_name": "Will's Apple Watch Ultra"} for s in history]
+
+        resp = client.post(
+            _URL, json={"profile_id": test_profile.id, "samples": resynced}
+        )
+
+        assert resp.status_code == 200
+        assert resp.json()["deleted"] == len(history)
+        rows = _rows(db_session, test_profile.id)
+        assert len(rows) == len(history)
+        assert {r.source_name for r in rows} == {"Will's Apple Watch Ultra"}
+        assert set(_uuids(db_session, test_profile.id)) == {s["uuid"] for s in history}
+        assert {
+            s.preferred_source for s in _summaries(db_session, test_profile.id)
+        } == {"Will's Apple Watch Ultra"}
+        assert len(_summaries(db_session, test_profile.id)) == 7
+
+    def test_same_uuid_twice_in_one_batch_returns_422(
+        self, client, db_session, test_profile
+    ):
+        sample = _sleep()
+        twin = {**sample, "value_text": "Awake"}
+
+        resp = client.post(
+            _URL, json={"profile_id": test_profile.id, "samples": [sample, twin]}
+        )
+
+        assert resp.status_code == 422
+        assert _rows(db_session, test_profile.id) == []
+
+
 class TestDeletion:
     def test_deletion_removes_row_and_recomputes_its_night(
         self, client, db_session, test_profile
@@ -291,6 +415,26 @@ class TestDeletion:
         assert resp.json()["affected_nights"] == ["2026-11-27"]
         assert _rows(db_session, test_profile.id) == []
         assert _summary(db_session, test_profile.id) is None
+
+    def test_deletion_recomputes_night_with_remaining_samples(
+        self, client, db_session, test_profile
+    ):
+        core = _sleep()
+        deep = _sleep(
+            stage="AsleepDeep",
+            start_time="2026-11-28T00:02:30",
+            end_time="2026-11-28T00:32:30",
+        )
+        client.post(_URL, json={"profile_id": test_profile.id, "samples": [core, deep]})
+
+        client.post(
+            _URL, json={"profile_id": test_profile.id, "deleted_uuids": [deep["uuid"]]}
+        )
+
+        summary = _summary(db_session, test_profile.id)
+        assert summary is not None
+        assert summary.deep_seconds == 0
+        assert summary.core_seconds == pytest.approx(52.5 * 60)
 
     def test_unknown_uuid_deletes_nothing(self, client, db_session, test_profile):
         client.post(_URL, json={"profile_id": test_profile.id, "samples": [_sleep()]})
@@ -322,12 +466,19 @@ class TestDeletion:
         }
         client.post(_URL, json=body)
         before = _uuids(db_session, test_profile.id)
+        rows_before = [(r.id, r.value_text) for r in _rows(db_session, test_profile.id)]
+        summary_before = _summary_fields(db_session, test_profile.id)
 
         resp = client.post(_URL, json=body)
 
         assert resp.json()["inserted"] == 0
         assert resp.json()["deleted"] == 0
+        assert resp.json()["skipped_duplicates"] == 1
         assert _uuids(db_session, test_profile.id) == before
+        assert [
+            (r.id, r.value_text) for r in _rows(db_session, test_profile.id)
+        ] == rows_before
+        assert _summary_fields(db_session, test_profile.id) == summary_before
 
 
 class TestDestination:
@@ -394,6 +545,11 @@ class TestValidation:
             _sleep(uuid="not-a-uuid"),
             _sleep(start_time="2026-11-27T23:10:00+00:00"),
             _sleep(start_time="2026-11-28T00:03:00"),
+            _sleep(start_time="0001-01-01T00:00:00"),
+            _sleep(end_time="9999-12-31T23:59:59"),
+            _sleep(start_time="1969-12-31T23:59:59"),
+            _sleep(end_time="2100-01-01T00:00:00"),
+            _sleep(end_time="2026-11-30T00:00:00"),
         ],
         ids=[
             "unknown-type",
@@ -406,6 +562,11 @@ class TestValidation:
             "bad-uuid",
             "aware-time",
             "end-before-start",
+            "year-1",
+            "year-9999",
+            "before-1970",
+            "from-2100",
+            "longer-than-2-days",
         ],
     )
     def test_invalid_sample_returns_422(self, client, db_session, test_profile, sample):
@@ -437,25 +598,36 @@ class TestValidation:
 
         assert resp.status_code == 422
 
-    def test_invalid_sample_rolls_back_whole_batch(
-        self, client, db_session, test_profile
+    def test_failure_mid_batch_rolls_back_inserts_and_deletes(
+        self, client, db_session, test_profile, monkeypatch
     ):
-        resp = client.post(
-            _URL,
-            json={
-                "profile_id": test_profile.id,
-                "samples": [_sleep(), _sleep(stage="x")],
-            },
-        )
+        kept = _sleep()
+        client.post(_URL, json={"profile_id": test_profile.id, "samples": [kept]})
 
-        assert resp.status_code == 422
-        assert _rows(db_session, test_profile.id) == []
+        async def _fail(*args: Any, **kwargs: Any) -> None:
+            raise RuntimeError("recompute failed")
+
+        # Fails after the insert, mapping and delete statements have all run.
+        monkeypatch.setattr(HealthSampleImporter, "recompute_nightly_summary", _fail)
+        with pytest.raises(RuntimeError, match="recompute failed"):
+            client.post(
+                _URL,
+                json={
+                    "profile_id": test_profile.id,
+                    "samples": [_sleep(stage="Awake")],
+                    "deleted_uuids": [kept["uuid"]],
+                },
+            )
+
+        (row,) = _rows(db_session, test_profile.id)
+        assert row.value_text == "AsleepCore"
+        assert list(_uuids(db_session, test_profile.id)) == [kept["uuid"]]
 
 
 class TestBodyLimit:
-    _OVER = 2 * 1024 * 1024 + 1
+    _OVER = 8 * 1024 * 1024 + 1
 
-    def test_body_over_2_mib_with_content_length_returns_413(
+    def test_body_over_8_mib_with_content_length_returns_413(
         self, client, test_profile
     ):
         resp = client.post(
@@ -467,13 +639,13 @@ class TestBodyLimit:
         assert resp.status_code == 413
 
     @pytest.mark.asyncio
-    async def test_chunked_body_over_2_mib_without_content_length_returns_413(
+    async def test_chunked_body_over_8_mib_without_content_length_returns_413(
         self, async_db_session, db_session, test_profile
     ):
         app = make_test_client(async_db_session, actor=_device_actor(test_profile)).app
 
         async def _chunks() -> AsyncIterator[bytes]:
-            for _ in range(3):
+            for _ in range(9):
                 yield b"x" * (1024 * 1024)
 
         async with httpx.AsyncClient(
@@ -486,22 +658,34 @@ class TestBodyLimit:
         assert "content-length" not in resp.request.headers
         assert resp.status_code == 413
 
-    def test_full_batch_of_2000_samples_is_accepted(
-        self, client, db_session, test_profile
+    def test_largest_batch_the_schema_accepts_fits_under_limit(
+        self, client, test_profile
     ):
+        wide = "\N{GRINNING FACE}"  # 4 bytes in UTF-8, the widest a character gets
         base = datetime(2026, 11, 27, 22, 0)
         samples = [
             _spo2(
-                start_time=(base + timedelta(seconds=30 * i)).isoformat(),
-                end_time=(base + timedelta(seconds=30 * i)).isoformat(),
-                device_info="x" * 300,
+                start_time=(base + timedelta(seconds=i)).isoformat(),
+                end_time=(base + timedelta(seconds=i)).isoformat(),
+                source_name=wide * 200,
+                source_version=wide * 50,
+                device_info=wide * 500,
             )
             for i in range(2000)
         ]
+        body = json.dumps(
+            {
+                "profile_id": test_profile.id,
+                "samples": samples,
+                "deleted_uuids": [str(uuid.uuid4()).upper() for _ in range(2000)],
+            },
+            ensure_ascii=False,
+        ).encode()
 
         resp = client.post(
-            _URL, json={"profile_id": test_profile.id, "samples": samples}
+            _URL, content=body, headers={"content-type": "application/json"}
         )
 
+        assert len(body) > 6 * 1024 * 1024
         assert resp.status_code == 200, resp.text[:200]
         assert resp.json()["inserted"] == 2000

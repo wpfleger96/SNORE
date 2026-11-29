@@ -1878,12 +1878,22 @@ class RecordsResponse(BaseModel):
 class HealthKitBatchResult(BaseModel):
     """Result of applying one HealthKit sync batch (``POST /health/samples``)."""
 
-    inserted: int = Field(description="Health samples inserted")
+    inserted: int = Field(description="Sample rows created for content not stored yet")
     adopted: int = Field(
-        description="Samples matching an already-stored row, which gained their UUID"
+        description=(
+            "Samples newly linked to a row stored before this batch, such as an"
+            " export.zip row with the same content"
+        )
     )
-    skipped_duplicates: int = Field(description="Samples already stored")
-    deleted: int = Field(description="Rows removed by deleted_uuids")
+    skipped_duplicates: int = Field(
+        description="Samples already stored under their UUID with this content"
+    )
+    deleted: int = Field(
+        description=(
+            "Sample rows removed because no UUID maps to them any longer: deleted"
+            " samples, or the old content of resent samples"
+        )
+    )
     affected_nights: list[date] = Field(
         description="Nights whose sleep summary was recomputed"
     )

@@ -2,11 +2,12 @@ from datetime import date
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from snore.api.deps import (
     DateRangeParams,
-    ImmediateDbDep,
     PaginationParams,
+    get_db_immediate,
     service_dep,
 )
 from snore.api.guards import RequireWritable
@@ -87,7 +88,7 @@ async def get_night_samples(
     return await service.get_night_samples(night_date, source_name=source_name)
 
 
-# HealthKit reports each type in one fixed unit (provisional until Step 0).
+# HealthKit reports each type in one fixed unit (provisional until the on-device check of HealthKit data).
 _HEALTHKIT_UNITS: dict[str, str] = {
     SPO2_TYPE: "%",
     RESPIRATORY_RATE_TYPE: "count/min",
@@ -136,7 +137,9 @@ def _to_record(sample: HealthKitSample) -> RawHealthRecord:
 async def post_samples(
     batch: HealthSamplesBatch,
     actor: Annotated[ActorContext, Depends(require_device_writer)],
-    db: ImmediateDbDep,
+    # Function scope commits before the response is sent: the app discards a
+    # batch once it gets a 2xx, so the 2xx must mean the batch is stored.
+    db: Annotated[AsyncSession, Depends(get_db_immediate, scope="function")],
 ) -> HealthKitBatchResult:
     """Apply one HealthKit sync batch from the app, all or nothing.
 

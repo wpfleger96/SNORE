@@ -57,7 +57,7 @@ async def auth_validation_error_handler(
     ``input`` field containing the rejected value verbatim.  On auth endpoints
     this exposes tokens and passwords in error bodies, contradicting the
     credential-hygiene invariant.  On ``POST /health/samples`` it would echo up
-    to 2 MiB of samples, and a rejected NaN cannot be serialized at all.  This
+    up to 8 MiB of samples, and a rejected NaN cannot be serialized at all.  This
     handler keeps only each error's ``type``, ``loc`` and ``msg`` and applies
     ``Cache-Control: no-store``.
 
