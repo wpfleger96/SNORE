@@ -76,7 +76,7 @@ def demo_client(temp_db, async_db_session, db_session):
         raise AssertionError("demo request acquired an immediate transaction")
 
     async def override_get_actor(
-        db: Annotated[AsyncSession, Depends(get_db)],
+        db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     ) -> ActorContext:
         # Provision a minimal user + profile so the context factory can build
         # a real ActorContext — some routes look up the actor's data via the DB.

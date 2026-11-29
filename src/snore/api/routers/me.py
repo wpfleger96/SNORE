@@ -41,7 +41,7 @@ import logging
 
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, StringConstraints
 from sqlalchemy import delete, exists, func, select
@@ -51,7 +51,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from snore.api import reset_jobs
 from snore.api.client_ip import get_client_ip
 from snore.api.constants import NO_STORE
-from snore.api.deps import get_db
+from snore.api.deps import DbDep
 from snore.api.guards import RequireAuth, RequireWritable
 from snore.api.routers.auth._common import reissue_session
 from snore.api.schemas import (
@@ -140,7 +140,7 @@ async def _get_user_or_401(db: AsyncSession, user_id: int) -> models.User:
 @router.get("", response_model=MeResponse)
 async def get_me(
     actor: RequireAuth,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: DbDep,
 ) -> JSONResponse:
     """Return the authenticated user's account information."""
     user = await _get_user_or_401(db, actor.user_id)
@@ -190,7 +190,7 @@ async def get_me(
 async def update_display_name(
     actor: RequireWritable,
     body: DisplayNameRequest,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: DbDep,
 ) -> JSONResponse:
     """Update the authenticated user's display name."""
     user = await _get_user_or_401(db, actor.user_id)
@@ -212,7 +212,7 @@ async def change_password(
     request: Request,
     actor: RequireWritable,
     body: PasswordChangeRequest,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: DbDep,
 ) -> JSONResponse:
     """Change the authenticated user's password; bumps session_version and re-issues cookie."""
     from snore.api.config import get_config  # noqa: PLC0415
@@ -276,7 +276,7 @@ async def change_password(
 @router.delete("/identities/google", response_model=MessageResponse)
 async def unlink_google(
     actor: RequireWritable,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: DbDep,
 ) -> JSONResponse:
     """Delete the user's Google identity and invalidate all sessions.
 
@@ -339,7 +339,7 @@ async def unlink_google(
 @router.get("/preferences", response_model=UserPreferences)
 async def get_preferences(
     actor: RequireAuth,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: DbDep,
 ) -> JSONResponse:
     """Return the authenticated user's preferences, filling gaps with defaults."""
     user = await _get_user_or_401(db, actor.user_id)
@@ -355,7 +355,7 @@ async def get_preferences(
 async def update_preferences(
     actor: RequireWritable,
     body: UserPreferencesUpdate,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: DbDep,
 ) -> JSONResponse:
     """Merge supplied preferences into stored preferences; return the merged result."""
     user = await _get_user_or_401(db, actor.user_id)

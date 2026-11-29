@@ -8,14 +8,13 @@ holds it shared — do not add a DELETE route here, ever).
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from snore.api.deps import get_db
+from snore.api.deps import DbDep
 from snore.api.guards import RequireAuth, RequireWritable
 from snore.database import models
 from snore.services.profile_service import (
@@ -25,8 +24,6 @@ from snore.services.profile_service import (
 )
 
 router = APIRouter()
-
-DbDep = Annotated[AsyncSession, Depends(get_db)]
 
 
 class ProfileResponse(BaseModel):

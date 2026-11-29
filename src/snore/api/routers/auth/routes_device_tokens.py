@@ -32,7 +32,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from snore.api.config import get_config
 from snore.api.constants import NO_STORE
-from snore.api.deps import BoundedPathId, ImmediateDbDep, get_db
+from snore.api.deps import BoundedPathId, DbDep, ImmediateDbDep
 from snore.api.guards import RequireAuth, RequireWritable
 from snore.api.routers.auth._common import (
     TOKEN_MAX_LEN,
@@ -176,7 +176,7 @@ async def create_device_token(
 @router.get("", response_model=list[DeviceTokenInfo])
 async def list_device_tokens(
     actor: RequireAuth,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: DbDep,
 ) -> JSONResponse:
     """List the user's live device tokens, newest first.
 
@@ -284,7 +284,7 @@ async def exchange_login_code(
     body: ExchangeRequest,
     # Function scope commits before the response is sent, so the app never
     # holds a token whose row failed to commit.
-    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
+    db: DbDep,
 ) -> JSONResponse:
     """Exchange a mobile Google sign-in code and its PKCE verifier for a device token.
 
@@ -336,7 +336,7 @@ async def exchange_login_code(
 @router.post("/connect-ticket", response_model=ConnectTicketResponse)
 async def create_connect_ticket(
     actor: RequireWritable,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: DbDep,
 ) -> JSONResponse:
     """Issue a 60-second single-use ticket for ``GET /auth/google/connect``.
 

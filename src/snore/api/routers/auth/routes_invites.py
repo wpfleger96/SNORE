@@ -15,7 +15,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, StringConstraints
 from sqlalchemy import select, update
@@ -24,7 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from snore.api.client_ip import get_client_ip
 from snore.api.config import get_config
 from snore.api.constants import NO_STORE
-from snore.api.deps import get_db
+from snore.api.deps import DbDep
 from snore.api.routers.auth._common import (
     PASSWORD_MAX_CHARS,
     TOKEN_MAX_LEN,
@@ -70,7 +70,7 @@ class InviteInfoResponse(BaseModel):
 async def lookup_invite(
     request: Request,
     body: InviteLookupRequest,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: DbDep,
 ) -> JSONResponse:
     """Return invite metadata (email, valid) for a token submitted in the request body.
 
@@ -121,7 +121,7 @@ async def lookup_invite(
 async def redeem_invite_route(
     request: Request,
     body: InviteRedeemRequest,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: DbDep,
 ) -> JSONResponse:
     """Redeem an invite with a password — create user + profile atomically.
 

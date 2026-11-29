@@ -20,6 +20,15 @@ Test coverage
 - ``test_lifespan_runs_migrations_before_serving`` — the app starts through
   lifespan against a fresh DB; the first GET returns 200 (schema exists), not
   a 500 from missing tables.
+
+- ``test_write_route_commits_before_response_body_is_sent`` — records commits
+  and ASGI body sends; no commit may follow the first body sent.
+
+- ``test_every_route_uses_function_scoped_db_sessions`` — walks every served
+  route (include-level and app-level dependencies merged) and fails on any
+  request-scoped ``get_db`` / ``get_db_immediate``;
+  ``test_route_guard_catches_include_level_db_dependency`` proves the walk
+  sees an ``include_router(dependencies=...)`` use.
 """
 
 from __future__ import annotations
@@ -28,6 +37,8 @@ import os
 
 import pytest
 
+from fastapi import FastAPI
+from fastapi.dependencies.models import Dependant
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
 
@@ -247,3 +258,95 @@ class TestDependencyRollbackOnError:
             f"App returned {response.status_code} — lifespan may not have "
             "completed migrations before serving: {response.text}"
         )
+
+
+def _request_scoped_db_uses(app: FastAPI) -> tuple[int, list[str]]:
+    """Walk every route as FastAPI serves it, with include-level and app-level
+    dependencies merged in, and list each ``get_db`` / ``get_db_immediate`` use
+    that is not function scoped.  Returns ``(routes_checked, offenders)``."""
+    from snore.api.deps import get_db, get_db_immediate  # noqa: PLC0415
+
+    offenders: list[str] = []
+
+    def _walk(label: str, dependant: Dependant) -> None:
+        for dep in dependant.dependencies:
+            if dep.call in (get_db, get_db_immediate) and dep.scope != "function":
+                offenders.append(f"{label} -> {dep.call.__name__}")
+            _walk(label, dep)
+
+    routes = list(app.routes)
+    checked = 0
+    while routes:
+        r = routes.pop()
+        if hasattr(r, "effective_candidates"):  # FastAPI's included-router wrapper
+            routes.extend(r.effective_candidates())
+        elif getattr(r, "dependant", None) is not None:
+            checked += 1
+            _walk(f"{sorted(r.methods)} {r.path}", r.dependant)
+    return checked, offenders
+
+
+@pytest.mark.integration
+class TestCommitBeforeResponse:
+    """A 2xx must mean the write is committed: clients act on it at once."""
+
+    async def test_write_route_commits_before_response_body_is_sent(self, real_app):
+        from sqlalchemy import event  # noqa: PLC0415
+        from sqlalchemy.orm import Session  # noqa: PLC0415
+
+        _, app = real_app
+        events: list[str] = []
+
+        def _on_commit(session: Session) -> None:
+            events.append("commit")
+
+        async def _recording_app(scope, receive, send):
+            async def _send(message):
+                if message["type"] == "http.response.body":
+                    events.append("body-sent")
+                await send(message)
+
+            await app(scope, receive, _send)
+
+        event.listen(Session, "after_commit", _on_commit)
+        try:
+            async with AsyncClient(
+                transport=ASGITransport(app=_recording_app), base_url="http://test"
+            ) as client:
+                resp = await client.patch(
+                    "/api/v1/auth/me/preferences", json={"landing_page": "stats"}
+                )
+        finally:
+            event.remove(Session, "after_commit", _on_commit)
+        assert resp.status_code == 200
+        # The middleware's actor lookup commits too; the route's own commit is
+        # the one that would trail the body.  Every commit must precede it.
+        first_body = events.index("body-sent")
+        assert "commit" in events
+        assert "commit" not in events[first_body:], events
+
+    def test_every_route_uses_function_scoped_db_sessions(self, real_app):
+        """FastAPI runs a request-scoped yield dependency's cleanup after the
+        response is sent, so ``get_db``'s commit would land after the client
+        already has its 2xx.  Every use must be ``scope="function"``."""
+        _, app = real_app
+        checked, offenders = _request_scoped_db_uses(app)
+        assert checked > 100  # guards against the walk silently missing routers
+        assert offenders == []
+
+    def test_route_guard_catches_include_level_db_dependency(self):
+        """``include_router(dependencies=...)`` never shows on the router's own
+        routes; the guard must still see it."""
+        from fastapi import APIRouter, Depends  # noqa: PLC0415
+
+        from snore.api.deps import get_db  # noqa: PLC0415
+
+        router = APIRouter()
+
+        @router.get("/planted")
+        def _planted() -> None: ...
+
+        app = FastAPI()
+        app.include_router(router, prefix="/p", dependencies=[Depends(get_db)])
+
+        assert _request_scoped_db_uses(app) == (1, ["['GET'] /p/planted -> get_db"])

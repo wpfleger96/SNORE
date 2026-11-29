@@ -2,14 +2,13 @@ from datetime import datetime, time
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from snore.analysis.types import AnalysisResult
 from snore.api import analysis_jobs
 from snore.api.deps import (
     DateRangeParams,
+    DbDep,
     PaginationParams,
-    get_db,
     service_dep,
     service_dep_immediate,
 )
@@ -188,7 +187,7 @@ async def run_batch_analysis(
 @router.get("/analysis/jobs", response_model=AnalysisJobsListResponse)
 async def list_analysis_jobs(
     actor: RequireAuth,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: DbDep,
 ) -> AnalysisJobsListResponse:
     from snore.api.jobs import merge_job_lists, terminal_records_query  # noqa: PLC0415
     from snore.api.schemas import AnalysisJobStatus  # noqa: PLC0415

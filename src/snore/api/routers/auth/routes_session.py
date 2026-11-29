@@ -23,16 +23,15 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, StringConstraints
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from snore.api.client_ip import get_client_ip
 from snore.api.config import get_config
 from snore.api.constants import NO_STORE
-from snore.api.deps import get_db
+from snore.api.deps import DbDep
 from snore.api.guards import RequireAuth
 from snore.api.routers.auth._common import (
     EMAIL_MAX_LEN,
@@ -113,7 +112,7 @@ class AuthStatusResponse(BaseModel):
 async def login(
     request: Request,
     body: LoginRequest,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: DbDep,
 ) -> JSONResponse:
     """Authenticate with email + password; set session cookie on success."""
     cfg = get_config()
@@ -213,7 +212,7 @@ async def login(
 async def login_totp(
     request: Request,
     body: TotpChallengeRequest,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: DbDep,
 ) -> JSONResponse:
     """Complete a TOTP second-factor challenge issued by POST /login.
 
@@ -284,7 +283,7 @@ async def login_totp(
 @router.post("/logout", response_model=MessageResponse)
 async def logout(
     request: Request,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: DbDep,
 ) -> JSONResponse:
     """Clear the session cookie.
 
@@ -304,7 +303,7 @@ async def logout(
 @router.post("/demo-login", response_model=MessageResponse)
 async def demo_login(
     request: Request,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: DbDep,
 ) -> JSONResponse:
     """Sign in as the demo account (read-only, no password required).
 
@@ -360,7 +359,7 @@ async def demo_login(
 @router.get("/status", response_model=AuthStatusResponse)
 async def auth_status(
     request: Request,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: DbDep,
 ) -> JSONResponse:
     """Return authentication state and profile list for the current session."""
     from snore.services.demo_service import DemoService  # noqa: PLC0415
@@ -443,7 +442,7 @@ async def set_active_profile(
     request: Request,
     body: ActiveProfileRequest,
     actor: RequireAuth,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: DbDep,
 ) -> JSONResponse:
     """Switch the active profile; re-validates ownership."""
     cfg = get_config()

@@ -62,7 +62,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from snore.api.client_ip import get_client_ip
 from snore.api.config import AppConfig, get_config
 from snore.api.constants import NO_STORE
-from snore.api.deps import get_actor, get_db, get_raw_session
+from snore.api.deps import DbDep, get_actor, get_raw_session
 from snore.api.guards import require_writable
 from snore.api.routers.auth._common import (
     TOKEN_MAX_LEN,
@@ -273,7 +273,7 @@ def _set_pre_auth_cookie(
 @router.get("/google/login")
 async def google_login(
     request: Request,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: DbDep,
     client: Literal["mobile"] | None = Query(default=None),
     app_challenge: str | None = Query(default=None, pattern=_APP_CHALLENGE_PATTERN),
 ) -> Response:
@@ -300,7 +300,7 @@ async def google_login(
 @router.get("/google/connect")
 async def google_connect(
     request: Request,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: DbDep,
     ticket: str | None = Query(default=None, max_length=TOKEN_MAX_LEN),
 ) -> Response:
     """Link a Google identity to the authenticated user's account.
@@ -598,7 +598,7 @@ async def google_callback(
 async def google_invite_initiate(
     request: Request,
     body: GoogleInviteInitRequest,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: DbDep,
 ) -> JSONResponse:
     """Initiate a Google OAuth signup flow for an invite token.
 

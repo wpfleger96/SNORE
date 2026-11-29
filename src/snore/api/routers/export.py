@@ -9,12 +9,11 @@ from contextlib import contextmanager
 from datetime import date
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import FileResponse
-from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.types import Receive, Scope, Send
 
-from snore.api.deps import ActorDep, get_db
+from snore.api.deps import ActorDep, DbDep
 from snore.constants import DEFAULT_RAW_BACKUP_DIR
 from snore.services.backup_service import InvalidSerialError
 from snore.services.export_service import ExportService
@@ -60,7 +59,7 @@ def _export_tmpdir() -> Iterator[Path]:
 @router.get("/csv")
 async def export_csv(
     actor: ActorDep,
-    db: AsyncSession = Depends(get_db),
+    db: DbDep,
     from_date: date | None = Query(default=None),
     to_date: date | None = Query(default=None),
     device: str | None = Query(default=None),
@@ -94,7 +93,7 @@ async def export_csv(
 @router.get("/json")
 async def export_json(
     actor: ActorDep,
-    db: AsyncSession = Depends(get_db),
+    db: DbDep,
     from_date: date | None = Query(default=None),
     to_date: date | None = Query(default=None),
     device: str | None = Query(default=None),

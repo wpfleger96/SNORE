@@ -2,12 +2,11 @@ from datetime import date
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from snore.api.deps import (
     DateRangeParams,
+    ImmediateDbDep,
     PaginationParams,
-    get_db_immediate,
     service_dep,
 )
 from snore.api.guards import RequireWritable
@@ -140,7 +139,7 @@ async def post_samples(
     actor: Annotated[ActorContext, Depends(require_device_writer)],
     # Function scope commits before the response is sent: the app discards a
     # batch once it gets a 2xx, so the 2xx must mean the batch is stored.
-    db: Annotated[AsyncSession, Depends(get_db_immediate, scope="function")],
+    db: ImmediateDbDep,
 ) -> HealthKitBatchResult:
     """Apply one HealthKit sync batch from the app, all or nothing.
 
