@@ -285,6 +285,44 @@ class OauthAttempt(Base):
         )
 
 
+class DeviceToken(Base):
+    """Long-lived credential for one signed-in app install.
+
+    The native app (bearer), its web view (device-bound cookie) and its
+    background sync all resolve through this row, so revoking it signs out
+    all three.  Only the SHA-256 of the raw token is stored.
+    """
+
+    __tablename__ = "device_tokens"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    name: Mapped[str] = mapped_column(String(100))
+    # The profile being viewed, shared by native screens and the web view.
+    # Deleting the profile clears it; the actor then falls back to the default.
+    active_profile_id: Mapped[int | None] = mapped_column(
+        ForeignKey("profiles.id", ondelete="SET NULL")
+    )
+    # The profile Health sync writes to; changes only via the explicit setting.
+    # Deleting it turns sync off rather than signing the device out.
+    sync_profile_id: Mapped[int | None] = mapped_column(
+        ForeignKey("profiles.id", ondelete="SET NULL")
+    )
+    # Must equal users.session_version for the token to resolve.
+    session_version: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utc_now)
+    last_used_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    revoked_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+
+    __table_args__ = (Index("ix_device_tokens_user_id", "user_id"),)
+
+    def __repr__(self) -> str:
+        return (
+            f"<DeviceToken(id={self.id}, user_id={self.user_id}, name={self.name!r})>"
+        )
+
+
 # ---------------------------------------------------------------------------
 # Profile (dataset container, owned by a User)
 # ---------------------------------------------------------------------------

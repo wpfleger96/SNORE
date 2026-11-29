@@ -36,6 +36,8 @@ class ActorContext:
                     Validated: profile.user_id == user_id at construction.
         role:       User's role — determines can_write capability.
         mode:       Auth mode the server is running in.
+        device_token_id / sync_profile_id / via_bearer:
+                    Device-token provenance, set by the auth middleware.
     """
 
     user_id: int
@@ -45,6 +47,13 @@ class ActorContext:
     # True when the user must complete TOTP enrollment before accessing the API.
     # Set by middleware; downstream middleware enforces access control based on this flag.
     enrollment_required: bool = False
+    # Set when the request authenticated through a device token, either as a
+    # bearer token or as a device-bound session cookie.
+    device_token_id: int | None = None
+    # The device token's Health sync destination (None: sync off, or no device).
+    sync_profile_id: int | None = None
+    # True only for ``Authorization: Bearer`` requests (no cookie jar).
+    via_bearer: bool = False
 
     @property
     def can_write(self) -> bool:

@@ -40,8 +40,10 @@ from snore.api.routers.auth._common import (
     SessionTicket,
     apply_session_cookie,
     opportunistic_purge_oauth_attempts,
+    reissue_session,
 )
 from snore.api.schemas import MessageResponse
+from snore.auth import device_tokens
 from snore.auth.actor import ActorContext
 from snore.auth.emails import normalize_email
 from snore.auth.factory import ActorContextFactory
@@ -280,9 +282,19 @@ async def login_totp(
 
 
 @router.post("/logout", response_model=MessageResponse)
-async def logout(request: Request) -> JSONResponse:
-    """Clear the session cookie."""
+async def logout(
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> JSONResponse:
+    """Clear the session cookie.
+
+    From a device (the app's web view or a bearer request) this is a full app
+    sign-out: the device token is revoked, so its next native request gets 401.
+    """
     cfg = get_config()
+    actor: ActorContext | None = getattr(request.state, "actor", None)
+    if actor is not None and actor.device_token_id is not None:
+        await device_tokens.revoke(db, actor.device_token_id)
     response = JSONResponse(content={"message": "Logged out"}, headers=NO_STORE)
     if cfg.is_multiuser:
         clear_session_cookie(response, secure=cfg.secure_cookie)
@@ -461,9 +473,12 @@ async def set_active_profile(
         content={"message": "Active profile updated"},
         headers=NO_STORE,
     )
-    apply_session_cookie(
+    await reissue_session(
         response,
         cfg,
-        SessionTicket(actor.user_id, body.profile_id, user.session_version),
+        db,
+        actor,
+        profile_id=body.profile_id,
+        session_version=user.session_version,
     )
     return response

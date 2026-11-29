@@ -10,7 +10,16 @@ vi.mock('vue-router')
 vi.mock('@/components/DeleteConfirmDialog.vue', () => ({
     default: defineComponent({
         name: 'DeleteConfirmDialog',
-        props: ['visible', 'title', 'message', 'loading', 'deleting', 'confirmPhrase'],
+        props: [
+            'visible',
+            'title',
+            'message',
+            'loading',
+            'deleting',
+            'confirmPhrase',
+            'confirmLabel',
+            'trashIcon',
+        ],
         emits: ['update:visible', 'confirm'],
         template: `<button v-if="visible" class="stub-confirm" @click="$emit('confirm')">Confirm</button>`,
     }),
@@ -32,6 +41,7 @@ import {
 vi.mock('@/api/me')
 vi.mock('@/api/totp')
 vi.mock('@/api/db')
+vi.mock('@/api/deviceTokens')
 
 import AccountView from '@/views/AccountView.vue'
 import DeleteConfirmDialog from '@/components/DeleteConfirmDialog.vue'
@@ -41,6 +51,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { getMe, changePassword, getPreferences, unlinkGoogle, deleteMyData } from '@/api/me'
 import { getTotpStatus, disableTotp, regenerateRecoveryCodes } from '@/api/totp'
 import { getResetJobStatus } from '@/api/db'
+import { listDeviceTokens, revokeDeviceToken } from '@/api/deviceTokens'
 import { POLL_INTERVAL_MS } from '@/composables/useResetJob'
 
 enableAutoUnmount(afterEach)
@@ -959,5 +970,137 @@ describe('AccountView — two-factor authentication card', () => {
         const alerts = wrapper.findAll('[role="alert"]')
         const fallbackAlert = alerts.find((a) => a.text().includes('Copy failed'))
         expect(fallbackAlert).toBeTruthy()
+    })
+})
+
+describe('AccountView — devices card', () => {
+    const PHONE = {
+        id: 3,
+        name: "Will's iPhone",
+        created_at: '2026-11-20T14:02:00Z',
+        last_used_at: '2026-11-28T07:15:00Z',
+        current: false,
+    }
+    const IPAD = {
+        id: 1,
+        name: 'iPad',
+        created_at: '2026-10-02T09:30:00Z',
+        last_used_at: null,
+        current: true,
+    }
+
+    let mockPush: ReturnType<typeof vi.fn>
+    let mockClearAuth: ReturnType<typeof vi.fn>
+
+    function setAuth(role = 'member', authMode = 'multiuser') {
+        vi.mocked(useAuth).mockReturnValue(
+            baseMakeAuthMock({
+                role: ref(role) as never,
+                authMode: ref(authMode) as never,
+                isAuthenticated: ref(true) as never,
+                clearAuth: mockClearAuth as never,
+            }) as never,
+        )
+    }
+
+    beforeEach(() => {
+        vi.resetAllMocks()
+        mockPush = vi.fn()
+        mockClearAuth = vi.fn()
+        vi.mocked(useRouter).mockReturnValue({ push: mockPush, replace: vi.fn() } as never)
+        vi.mocked(useRoute).mockReturnValue({ query: {} } as never)
+        setAuth()
+        vi.mocked(useDateFormat).mockReturnValue(baseDateFormatMock() as never)
+        vi.mocked(getMe).mockResolvedValue(ME_WITH_PASSWORD)
+        vi.mocked(getPreferences).mockResolvedValue(PREFS as never)
+        vi.mocked(getTotpStatus).mockResolvedValue(TOTP_STATUS_DISABLED)
+        vi.mocked(listDeviceTokens).mockResolvedValue([PHONE, IPAD])
+    })
+
+    async function mountAndLoad() {
+        const wrapper = mount(AccountView)
+        await flushPromises()
+        return wrapper
+    }
+
+    function revokeDialog(wrapper: Awaited<ReturnType<typeof mountAndLoad>>) {
+        return wrapper
+            .findAllComponents(DeleteConfirmDialog)
+            .find((d) => d.props('title') === 'Revoke device')!
+    }
+
+    it('test_lists_devices_with_current_marker_and_never_used', async () => {
+        const wrapper = await mountAndLoad()
+        const rows = wrapper.findAll('.device-row')
+        expect(rows).toHaveLength(2)
+        expect(rows[0].text()).toContain("Will's iPhone")
+        expect(rows[0].text()).not.toContain('(this device)')
+        expect(rows[1].text()).toContain('(this device)')
+        expect(rows[1].text()).toContain('Last used never')
+    })
+
+    it('test_empty_list_shows_no_devices', async () => {
+        vi.mocked(listDeviceTokens).mockResolvedValue([])
+        const wrapper = await mountAndLoad()
+        expect(wrapper.text()).toContain('No devices signed in.')
+    })
+
+    it('test_hidden_for_demo_and_local_mode', async () => {
+        setAuth('demo')
+        expect((await mountAndLoad()).text()).not.toContain('Devices')
+        setAuth('member', 'local')
+        expect((await mountAndLoad()).text()).not.toContain('Phones signed in')
+        expect(listDeviceTokens).not.toHaveBeenCalled()
+    })
+
+    it('test_revoke_other_device_reloads_list_and_keeps_session', async () => {
+        vi.mocked(revokeDeviceToken).mockResolvedValueOnce({ message: 'Device revoked' })
+        const wrapper = await mountAndLoad()
+        await wrapper.findAll('.device-row')[0].find('button').trigger('click')
+        const dialog = revokeDialog(wrapper)
+        expect(dialog.props('visible')).toBe(true)
+        expect(dialog.props('message')).toContain("Will's iPhone")
+
+        vi.mocked(listDeviceTokens).mockResolvedValue([IPAD])
+        await dialog.vm.$emit('confirm')
+        await flushPromises()
+
+        expect(revokeDeviceToken).toHaveBeenCalledWith(3)
+        expect(wrapper.findAll('.device-row')).toHaveLength(1)
+        expect(mockClearAuth).not.toHaveBeenCalled()
+        // The closed dialog keeps the target's name: no flicker to a generic label.
+        expect(revokeDialog(wrapper).props('visible')).toBe(false)
+        expect(revokeDialog(wrapper).props('message')).toContain("Will's iPhone")
+    })
+
+    it('test_revoke_dialog_says_revoke_without_trash_icon', async () => {
+        const wrapper = await mountAndLoad()
+        await wrapper.findAll('.device-row')[0].find('button').trigger('click')
+        const dialog = revokeDialog(wrapper)
+        expect(dialog.props('confirmLabel')).toBe('Revoke')
+        expect(dialog.props('trashIcon')).toBe(false)
+    })
+
+    it('test_revoke_current_device_signs_out', async () => {
+        vi.mocked(revokeDeviceToken).mockResolvedValueOnce({ message: 'Device revoked' })
+        const wrapper = await mountAndLoad()
+        await wrapper.findAll('.device-row')[1].find('button').trigger('click')
+        await revokeDialog(wrapper).vm.$emit('confirm')
+        await flushPromises()
+
+        expect(revokeDeviceToken).toHaveBeenCalledWith(1)
+        expect(mockClearAuth).toHaveBeenCalledOnce()
+        expect(mockPush).toHaveBeenCalledWith('/')
+    })
+
+    it('test_revoke_failure_shows_inline_error', async () => {
+        vi.mocked(revokeDeviceToken).mockRejectedValueOnce(new Error('Device not found'))
+        const wrapper = await mountAndLoad()
+        await wrapper.findAll('.device-row')[0].find('button').trigger('click')
+        await revokeDialog(wrapper).vm.$emit('confirm')
+        await flushPromises()
+
+        expect(wrapper.text()).toContain('Device not found')
+        expect(mockClearAuth).not.toHaveBeenCalled()
     })
 })

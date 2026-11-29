@@ -342,6 +342,61 @@
                 </template>
             </div>
 
+            <!-- Devices card — signed-in mobile app installs -->
+            <div v-if="authMode === 'multiuser' && !isDemo" class="section-card">
+                <h2>Devices</h2>
+                <p class="field-hint">
+                    Phones signed in to the SNORE app. Revoking a device signs it out and stops its
+                    Health sync.
+                </p>
+
+                <div v-if="devicesLoading" class="loading-state">
+                    <Loader2 class="h-4 w-4 animate-spin" />
+                    <span>Loading devices…</span>
+                </div>
+                <div v-else-if="devicesError" class="error-state">
+                    <span>{{ devicesError }}</span>
+                </div>
+                <p v-else-if="!devices?.length" class="field-hint">No devices signed in.</p>
+                <ul v-else class="device-list">
+                    <li v-for="device in devices" :key="device.id" class="device-row">
+                        <div class="device-info">
+                            <span class="device-name">
+                                {{ device.name }}
+                                <span v-if="device.current" class="field-hint">(this device)</span>
+                            </span>
+                            <span class="field-hint">
+                                Added {{ formatDate(device.created_at) }} · Last used
+                                {{
+                                    device.last_used_at ? formatDate(device.last_used_at) : 'never'
+                                }}
+                            </span>
+                        </div>
+                        <Button
+                            variant="destructive"
+                            size="sm"
+                            :disabled="revokingId !== null"
+                            @click="openRevoke(device)"
+                        >
+                            Revoke
+                        </Button>
+                    </li>
+                </ul>
+                <p v-if="revokeError" role="alert" class="form-error">{{ revokeError }}</p>
+
+                <DeleteConfirmDialog
+                    :visible="revokeDialogOpen"
+                    title="Revoke device"
+                    confirm-label="Revoke"
+                    :trash-icon="false"
+                    :message="`Sign out ${revokeTarget?.name ?? 'this device'}? The app on it will need to sign in again, and its Health sync stops until it does.`"
+                    :loading="false"
+                    :deleting="revokingId !== null"
+                    @update:visible="revokeDialogOpen = $event"
+                    @confirm="confirmRevokeDevice"
+                />
+            </div>
+
             <!-- Preferences card -->
             <div class="section-card">
                 <h2>Preferences</h2>
@@ -510,17 +565,19 @@ import {
 } from '@/api/me'
 import { getTotpStatus, disableTotp, regenerateRecoveryCodes } from '@/api/totp'
 import { listProfiles, setProfileTimezone } from '@/api/profiles'
+import { listDeviceTokens, revokeDeviceToken } from '@/api/deviceTokens'
 import type { components } from '@/types/generated'
 
 type TotpStatusResponse = components['schemas']['TotpStatusResponse']
+type DeviceTokenInfo = components['schemas']['DeviceTokenInfo']
 
 type UserPreferences = components['schemas']['UserPreferences']
 
 const router = useRouter()
 const route = useRoute()
-const { role, refreshStatus, clearAuth, activeProfileId, profiles } = useAuth()
+const { role, authMode, refreshStatus, clearAuth, activeProfileId, profiles } = useAuth()
 const isDemo = computed(() => role.value === 'demo')
-const { setDateFormat } = useDateFormat()
+const { setDateFormat, formatDate } = useDateFormat()
 
 // ── Account ──────────────────────────────────────────────────────────────────
 
@@ -619,6 +676,57 @@ async function confirmUnlinkGoogle() {
         unlinkDialogOpen.value = false
     } finally {
         unlinking.value = false
+    }
+}
+
+// ── Devices ───────────────────────────────────────────────────────────────────
+
+const devices = ref<DeviceTokenInfo[] | null>(null)
+const devicesLoading = ref(false)
+const devicesError = ref<string | null>(null)
+// The target outlives the dialog's close animation so its text doesn't flicker.
+const revokeTarget = ref<DeviceTokenInfo | null>(null)
+const revokeDialogOpen = ref(false)
+const revokingId = ref<number | null>(null)
+const revokeError = ref<string | null>(null)
+
+async function loadDevices() {
+    if (authMode.value !== 'multiuser' || isDemo.value) return
+    devicesLoading.value = true
+    devicesError.value = null
+    try {
+        devices.value = await listDeviceTokens()
+    } catch (e: unknown) {
+        devicesError.value = e instanceof Error ? e.message : 'Failed to load devices'
+    } finally {
+        devicesLoading.value = false
+    }
+}
+
+function openRevoke(device: DeviceTokenInfo) {
+    revokeTarget.value = device
+    revokeDialogOpen.value = true
+}
+
+async function confirmRevokeDevice() {
+    const target = revokeTarget.value
+    if (target === null) return
+    revokeError.value = null
+    revokingId.value = target.id
+    try {
+        await revokeDeviceToken(target.id)
+        if (target.current) {
+            // This page is the device's own web view: revoking it signed the app out.
+            clearAuth()
+            router.push('/')
+            return
+        }
+        await loadDevices()
+    } catch (e: unknown) {
+        revokeError.value = e instanceof Error ? e.message : 'Failed to revoke device'
+    } finally {
+        revokingId.value = null
+        revokeDialogOpen.value = false
     }
 }
 
@@ -859,6 +967,7 @@ function applyDetectedTimezone() {
 onMounted(() => {
     loadProfileTimezone()
     void loadTotpStatus()
+    void loadDevices()
     if ('google_connected' in route.query) {
         connectSuccess.value = 'Google account linked'
         void router.replace({ path: '/account' })
@@ -893,6 +1002,32 @@ async function handleDeleteData(): Promise<void> {
 </script>
 
 <style scoped>
+.device-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.device-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+}
+
+.device-info {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.device-name {
+    font-weight: 500;
+}
+
 .account-view {
     max-width: 560px;
     margin: 0 auto;

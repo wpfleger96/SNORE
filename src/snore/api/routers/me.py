@@ -21,10 +21,12 @@ Security controls
   repeated wrong ``current_password`` attempts are throttled per
   (canonical_email, client_ip).
 - Password change bumps ``session_version`` and re-issues the caller's
-  session cookie so the change takes effect immediately without logout.
+  session (keeping a device caller's binding) so the change takes effect
+  immediately without logout.
 - Google unlink deletes auth_identities rows, bumps ``session_version``,
   and clears the session cookie so the user must re-authenticate with their
-  password.  Blocked with 409 when no password is set (lockout prevention).
+  password.  The bump also signs out every mobile app device token, the
+  calling device included.  Blocked with 409 when no password is set (lockout prevention).
 - Preference updates reject unknown fields (extra="forbid") to prevent
   silent key accumulation in the stored JSON blob.
 - All mutating endpoints require ``RequireWritable``, which blocks demo
@@ -51,6 +53,7 @@ from snore.api.client_ip import get_client_ip
 from snore.api.constants import NO_STORE
 from snore.api.deps import get_db
 from snore.api.guards import RequireAuth, RequireWritable
+from snore.api.routers.auth._common import reissue_session
 from snore.api.schemas import (
     DISPLAY_NAME_MAX_LEN,
     MessageResponse,
@@ -62,7 +65,7 @@ from snore.auth.passwords import (
     validate_password_bytes,
     verify_password_async,
 )
-from snore.auth.session_cookie import clear_session_cookie, set_session_cookie
+from snore.auth.session_cookie import clear_session_cookie
 from snore.database import models
 
 logger = logging.getLogger(__name__)
@@ -259,15 +262,14 @@ async def change_password(
         content={"message": "Password updated"},
         headers=NO_STORE,
     )
-    if cfg.is_multiuser:
-        set_session_cookie(
-            response,
-            secret=cfg.session_secret,
-            user_id=actor.user_id,
-            active_profile_id=actor.profile_id,
-            session_version=user.session_version,
-            secure=cfg.secure_cookie,
-        )
+    await reissue_session(
+        response,
+        cfg,
+        db,
+        actor,
+        profile_id=actor.profile_id,
+        session_version=user.session_version,
+    )
     return response
 
 
@@ -280,8 +282,9 @@ async def unlink_google(
 
     Blocked with 409 when the account has no password — removing Google would
     eliminate the user's only sign-in method.  On success, bumps
-    ``session_version`` (invalidates all cookies) and clears the caller's
-    session cookie so they must re-authenticate with their password.
+    ``session_version`` (invalidates all cookies and every device token,
+    including the calling app's) and clears the caller's session cookie so
+    they must re-authenticate with their password.
     """
     from snore.api.config import get_config  # noqa: PLC0415
 

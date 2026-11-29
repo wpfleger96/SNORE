@@ -2,7 +2,8 @@
 
 ``AuthMiddleware``
     Resolves ``request.state.actor`` on every request.  Local mode auto-
-    provisions; multiuser mode validates the signed session cookie.
+    provisions; multiuser mode validates the signed session cookie, or a
+    device token sent as ``Authorization: Bearer`` when no cookie is present.
 
 ``AuthPathMiddleware``
     In multiuser mode, all unsafe-method (POST/PUT/PATCH/DELETE) requests must
@@ -11,7 +12,9 @@
     Comparison is on canonical ``(scheme, host, effective_port)`` tuples —
     ``startswith`` matching is explicitly NOT used.  A ``"null"`` origin is
     always rejected.  When ``public_origin`` is ``None`` in multiuser mode the
-    check fails closed (403) rather than open.
+    check fails closed (403) rather than open.  Requests authenticated by a
+    valid device bearer token (and no session cookie) are exempt: browsers
+    never send that header on their own.
 
     Also:
     - Applies a 16 KiB body ceiling to all ``/api/v1/auth/`` requests via a
@@ -23,7 +26,8 @@
 
 ``RateLimitMiddleware``
     Per-IP sliding-window rate limiter (30 req/60 s) on ``/api/v1/auth/``
-    in multiuser mode.  Uses the canonical trusted-client-IP helper.
+    in multiuser mode, except the app's bearer-authenticated web-session
+    refresh.  Uses the canonical trusted-client-IP helper.
 
 ``TotpEnforcementMiddleware``
     When ``SNORE_REQUIRE_TOTP`` is on and the resolved actor has
@@ -58,6 +62,11 @@ _UNSAFE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 
 # Conservative body ceiling for all /api/v1/auth/ endpoints.
 _AUTH_BODY_LIMIT = 16 * 1024  # 16 KiB
+
+# The app refreshes its web view's cookie here on every launch and foreground.
+# Requests that authenticated with a valid bearer token skip the per-IP auth
+# limiter, which would only throttle legitimate app use behind a shared IP.
+_WEB_SESSION_PATH = "/api/v1/auth/device-tokens/web-session"
 
 # ---------------------------------------------------------------------------
 # AuthMiddleware
@@ -115,44 +124,77 @@ async def _resolve_local_actor() -> ActorContext | None:
 
 
 async def _resolve_multiuser_actor(request: Request) -> ActorContext | None:
+    """Resolve the actor from the session cookie, or else a device bearer token.
+
+    1. A cookie without ``d``: validated as an ordinary browser session.
+    2. A cookie with ``d`` (the app's web view): validated as in 1, then device
+       token ``d`` must also be live; the token's profile wins over the cookie's.
+    3. No cookie, ``Authorization: Bearer``: the device token must be live.
+    """
+    import dataclasses  # noqa: PLC0415
+
     from snore.api.config import get_config  # noqa: PLC0415
+    from snore.auth import device_tokens  # noqa: PLC0415
     from snore.auth.actor import AuthMode  # noqa: PLC0415
     from snore.auth.factory import ActorContextFactory  # noqa: PLC0415
     from snore.auth.session_cookie import (  # noqa: PLC0415
         decode_session,
+        get_bearer_token,
         get_session_token,
     )
+    from snore.database import models  # noqa: PLC0415
     from snore.database.session import session_scope  # noqa: PLC0415
 
     cfg = get_config()
-    token = get_session_token(request)
-    if not token:
+    cookie = get_session_token(request)
+    bearer = "" if cookie else get_bearer_token(request)
+    if not cookie and not bearer:
         return None
-
-    decoded = decode_session(cfg.session_secret, token)
-    if decoded is None:
-        return None
-
-    user_id, active_profile_id, cookie_version = decoded
 
     try:
         async with session_scope() as db:
-            from snore.database import models  # noqa: PLC0415
+            device: models.DeviceToken | None = None
+            if cookie:
+                claims = decode_session(cfg.session_secret, cookie)
+                if claims is None:
+                    return None
+                user_id = claims.user_id
+                version = claims.session_version
+                profile_id: int | None = claims.active_profile_id
+                if claims.device_token_id is not None:
+                    device = await db.get(models.DeviceToken, claims.device_token_id)
+                    if device is None:
+                        return None
+            else:
+                device = await device_tokens.find_by_raw_token(db, bearer)
+                if device is None:
+                    return None
+                user_id = device.user_id
+                version = device.session_version
 
             user = await db.get(models.User, user_id)
             if user is None or user.disabled_at is not None:
                 return None
-            if user.session_version != cookie_version:
+            if user.session_version != version:
                 return None
-
-            from snore.auth.factory import ActorContextFactory  # noqa: PLC0415
+            if device is not None:
+                if not device_tokens.is_live(device, user):
+                    return None
+                profile_id = device.active_profile_id
 
             factory = ActorContextFactory(db)
             actor = await factory.make(
                 user_id=user_id,
-                active_profile_id=active_profile_id,
+                active_profile_id=profile_id,
                 mode=AuthMode.MULTIUSER,
             )
+            if device is not None:
+                actor = dataclasses.replace(
+                    actor,
+                    device_token_id=device.id,
+                    sync_profile_id=device.sync_profile_id,
+                    via_bearer=not cookie,
+                )
             # Local accounts (password_hash set) that have never completed TOTP
             # enrollment require it when enforcement is on.  Google-only accounts
             # (password_hash is None) and demo users are exempt.
@@ -162,13 +204,25 @@ async def _resolve_multiuser_actor(request: Request) -> ActorContext | None:
                 and user.totp_enabled_at is None
                 and user.role != "demo"
             ):
-                import dataclasses  # noqa: PLC0415
-
                 actor = dataclasses.replace(actor, enrollment_required=True)
-            return actor
     except Exception as exc:
         logger.warning("Multiuser actor resolution failed: %s", exc)
         return None
+    return actor
+
+
+def _is_bearer_actor(request: Request) -> bool:
+    """True when ``AuthMiddleware`` authenticated this request by a valid bearer token.
+
+    Only a token that resolved counts: an arbitrary ``Authorization`` header
+    must not lift the CSRF check or the auth rate limit.  ``via_bearer`` is
+    never set when a session cookie is present.  Relies on ``AuthMiddleware``
+    running outside this module's middlewares (see the order in ``app.py``);
+    otherwise no actor is set yet and every bearer request is treated as a
+    cookie request.
+    """
+    actor: ActorContext | None = getattr(request.state, "actor", None)
+    return actor is not None and actor.via_bearer
 
 
 # ---------------------------------------------------------------------------
@@ -281,11 +335,31 @@ class AuthPathMiddleware(BaseHTTPMiddleware):
 
             request._receive = _replay_receive  # noqa: SLF001
 
-        if cfg.auth_mode is AuthMode.MULTIUSER and request.method in _UNSAFE_METHODS:
+        # Requests authenticated by a valid bearer token skip the origin check:
+        # browsers never attach an Authorization header by themselves, so they
+        # cannot be forged cross-site.  A cookie request is always checked.
+        # A cookieless bearer that didn't resolve (revoked, logged out, made
+        # up) gets 401, so the app learns it is signed out.
+        if (
+            cfg.auth_mode is AuthMode.MULTIUSER
+            and request.method in _UNSAFE_METHODS
+            and not _is_bearer_actor(request)
+        ):
+            from starlette.responses import JSONResponse  # noqa: PLC0415
+
+            from snore.auth.session_cookie import (  # noqa: PLC0415
+                get_bearer_token,
+                get_session_token,
+            )
+
+            if get_bearer_token(request) and not get_session_token(request):
+                return JSONResponse(
+                    {"detail": "Authentication required"},
+                    status_code=401,
+                    headers={"Cache-Control": "no-store"},
+                )
             error = self._check_origin(request, cfg)
             if error is not None:
-                from starlette.responses import JSONResponse  # noqa: PLC0415
-
                 return JSONResponse(
                     {"detail": error},
                     status_code=403,
@@ -367,8 +441,12 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         if cfg.is_mcp_enabled and _is_mcp_path(request.url.path):
             return await call_next(request)
 
-        if cfg.auth_mode is AuthMode.MULTIUSER and request.url.path.startswith(
-            _AUTH_PATH_PREFIX
+        if (
+            cfg.auth_mode is AuthMode.MULTIUSER
+            and request.url.path.startswith(_AUTH_PATH_PREFIX)
+            and not (
+                request.url.path == _WEB_SESSION_PATH and _is_bearer_actor(request)
+            )
         ):
             from snore.api.client_ip import get_client_ip  # noqa: PLC0415
 

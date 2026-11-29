@@ -817,7 +817,10 @@ def create_app() -> FastAPI:
     # fires before the body pre-read, rejecting rate-limited requests cheaply.
     #
     # Request-processing order (outermost → innermost):
-    #   AuthMiddleware          — resolves request.state.actor from session cookie
+    #   AuthMiddleware          — resolves request.state.actor from the session
+    #                              cookie or bearer token; must run first, because
+    #                              the CSRF and rate-limit bearer exemptions read
+    #                              actor.via_bearer
     #   TotpEnforcementMiddleware — gates API access for users pending enrollment;
     #                              must run after AuthMiddleware (needs actor) and
     #                              before RateLimitMiddleware (not an auth endpoint)

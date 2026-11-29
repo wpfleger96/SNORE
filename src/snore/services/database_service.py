@@ -43,6 +43,7 @@ _DATA_RESET_SKIP = frozenset(
         "profiles",
         "oauth_attempts",
         "totp_recovery_codes",
+        "device_tokens",
     }
 )
 
