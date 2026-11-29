@@ -1,6 +1,6 @@
 # SNORE Roadmap
 
-Complete project overview showing implemented features and future development plans.
+Complete project overview showing implemented features and future development plans. The mobile app has its own roadmap in [mobile-roadmap.md](mobile-roadmap.md).
 
 ---
 

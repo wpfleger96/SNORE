@@ -187,6 +187,7 @@ ui/                     # Vue 3 + TypeScript + Tailwind v4 + shadcn-vue frontend
 docs/
 ├── apnea_detection_reference.md  # Algorithm guide with Vancouver-style citations
 ├── manufacturers/resmed.md        # ResMed-specific documentation
+├── mobile-roadmap.md              # Mobile app roadmap
 ├── roadmap.md                     # Project roadmap
 └── references/                    # Research papers, clinical guidelines (9 PDFs)
     ├── README.md                  # Index with full citations
