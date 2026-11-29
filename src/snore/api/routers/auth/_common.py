@@ -1,5 +1,5 @@
 """Shared pieces of the auth router package: response headers, request-model
-field caps, session-cookie issuance, and oauth_attempts housekeeping."""
+field caps, session-cookie issuance and reissue, and oauth_attempts housekeeping."""
 
 from __future__ import annotations
 
@@ -8,10 +8,11 @@ from typing import NamedTuple
 
 from fastapi import Response
 from fastapi.responses import RedirectResponse
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from snore.api.config import AppConfig
+from snore.auth.actor import ActorContext
 from snore.auth.session_cookie import set_session_cookie
 from snore.database import models
 
@@ -22,6 +23,10 @@ class SessionTicket(NamedTuple):
     user_id: int
     profile_id: int
     session_version: int
+    # Set when reissuing for a device caller: the cookie stays bound to it.
+    device_token_id: int | None = None
+    # A bearer caller has no cookie jar, so it gets no cookie.
+    via_bearer: bool = False
 
 
 def apply_session_cookie(
@@ -32,7 +37,7 @@ def apply_session_cookie(
     Local mode has no session cookie: the auth middleware auto-resolves the
     local actor and ignores cookies entirely.
     """
-    if not cfg.is_multiuser:
+    if not cfg.is_multiuser or ticket.via_bearer:
         return
     set_session_cookie(
         response,
@@ -41,6 +46,42 @@ def apply_session_cookie(
         active_profile_id=ticket.profile_id,
         session_version=ticket.session_version,
         secure=cfg.secure_cookie,
+        device_token_id=ticket.device_token_id,
+    )
+
+
+async def reissue_session(
+    response: Response,
+    cfg: AppConfig,
+    db: AsyncSession,
+    actor: ActorContext,
+    *,
+    profile_id: int,
+    session_version: int,
+) -> None:
+    """Re-issue the caller's session after a profile switch or version bump.
+
+    A device caller (bearer or device-bound cookie) keeps its binding: the
+    device token row takes the new profile and session version, so that
+    device stays signed in natively, in its web view and for background sync,
+    while every other device and browser is signed out by the bump.
+    """
+    if actor.device_token_id is not None:
+        await db.execute(
+            update(models.DeviceToken)
+            .where(models.DeviceToken.id == actor.device_token_id)
+            .values(active_profile_id=profile_id, session_version=session_version)
+        )
+    apply_session_cookie(
+        response,
+        cfg,
+        SessionTicket(
+            actor.user_id,
+            profile_id,
+            session_version,
+            actor.device_token_id,
+            actor.via_bearer,
+        ),
     )
 
 

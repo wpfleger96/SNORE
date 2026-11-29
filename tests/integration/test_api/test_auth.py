@@ -1129,7 +1129,7 @@ class TestActiveProfileSwitch:
             f"New cookie must be decodeable with the configured secret; "
             f"raw_token={raw_token!r}"
         )
-        _, active_profile_id, new_session_version = decoded
+        _, active_profile_id, new_session_version, _ = decoded
         assert active_profile_id == profile2_id, (
             f"Expected active_profile_id={profile2_id}, got {active_profile_id}"
         )

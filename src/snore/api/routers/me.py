@@ -51,6 +51,7 @@ from snore.api.client_ip import get_client_ip
 from snore.api.constants import NO_STORE
 from snore.api.deps import get_db
 from snore.api.guards import RequireAuth, RequireWritable
+from snore.api.routers.auth._common import reissue_session
 from snore.api.schemas import (
     DISPLAY_NAME_MAX_LEN,
     MessageResponse,
@@ -62,7 +63,7 @@ from snore.auth.passwords import (
     validate_password_bytes,
     verify_password_async,
 )
-from snore.auth.session_cookie import clear_session_cookie, set_session_cookie
+from snore.auth.session_cookie import clear_session_cookie
 from snore.database import models
 
 logger = logging.getLogger(__name__)
@@ -259,15 +260,14 @@ async def change_password(
         content={"message": "Password updated"},
         headers=NO_STORE,
     )
-    if cfg.is_multiuser:
-        set_session_cookie(
-            response,
-            secret=cfg.session_secret,
-            user_id=actor.user_id,
-            active_profile_id=actor.profile_id,
-            session_version=user.session_version,
-            secure=cfg.secure_cookie,
-        )
+    await reissue_session(
+        response,
+        cfg,
+        db,
+        actor,
+        profile_id=actor.profile_id,
+        session_version=user.session_version,
+    )
     return response
 
 

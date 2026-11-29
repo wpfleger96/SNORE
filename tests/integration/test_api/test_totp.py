@@ -1723,7 +1723,7 @@ class TestTotpSessionVersion:
         raw_token = sc["snore_session"].value
         decoded = decode_session(cfg.session_secret, raw_token)
         assert decoded is not None, "New cookie must be decodeable"
-        _, _, confirmed_version = decoded
+        confirmed_version = decoded.session_version
         assert confirmed_version == 1, (
             f"Expected session_version=1 in cookie after confirm, got {confirmed_version}"
         )

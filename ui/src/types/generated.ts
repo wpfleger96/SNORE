@@ -408,6 +408,90 @@ export interface paths {
         patch?: never
         trace?: never
     }
+    '/api/v1/auth/device-tokens': {
+        parameters: {
+            query?: never
+            header?: never
+            path?: never
+            cookie?: never
+        }
+        /**
+         * List Device Tokens
+         * @description List the user's unrevoked device tokens, newest first.
+         */
+        get: operations['list_device_tokens_api_v1_auth_device_tokens_get']
+        put?: never
+        /**
+         * Create Device Token
+         * @description Mint a device token from a normal sign-in; the raw token is returned once.
+         */
+        post: operations['create_device_token_api_v1_auth_device_tokens_post']
+        delete?: never
+        options?: never
+        head?: never
+        patch?: never
+        trace?: never
+    }
+    '/api/v1/auth/device-tokens/current/sync-profile': {
+        parameters: {
+            query?: never
+            header?: never
+            path?: never
+            cookie?: never
+        }
+        get?: never
+        /**
+         * Set Sync Profile
+         * @description Set (or clear) the profile this device's Health sync writes to.
+         */
+        put: operations['set_sync_profile_api_v1_auth_device_tokens_current_sync_profile_put']
+        post?: never
+        delete?: never
+        options?: never
+        head?: never
+        patch?: never
+        trace?: never
+    }
+    '/api/v1/auth/device-tokens/web-session': {
+        parameters: {
+            query?: never
+            header?: never
+            path?: never
+            cookie?: never
+        }
+        get?: never
+        put?: never
+        /**
+         * Create Web Session
+         * @description Issue a session cookie bound to the calling device, for its web view.
+         */
+        post: operations['create_web_session_api_v1_auth_device_tokens_web_session_post']
+        delete?: never
+        options?: never
+        head?: never
+        patch?: never
+        trace?: never
+    }
+    '/api/v1/auth/device-tokens/{token_id}': {
+        parameters: {
+            query?: never
+            header?: never
+            path?: never
+            cookie?: never
+        }
+        get?: never
+        put?: never
+        post?: never
+        /**
+         * Revoke Device Token
+         * @description Revoke one of the user's device tokens (native app, web view and sync).
+         */
+        delete: operations['revoke_device_token_api_v1_auth_device_tokens__token_id__delete']
+        options?: never
+        head?: never
+        patch?: never
+        trace?: never
+    }
     '/api/v1/auth/google/callback': {
         parameters: {
             query?: never
@@ -638,6 +722,9 @@ export interface paths {
         /**
          * Logout
          * @description Clear the session cookie.
+         *
+         *     From a device (the app's web view or a bearer request) this is a full app
+         *     sign-out: the device token is revoked, so its next native request gets 401.
          */
         post: operations['logout_api_v1_auth_logout_post']
         delete?: never
@@ -2878,6 +2965,20 @@ export interface components {
              */
             spearman_r?: number | null
         }
+        /** CreateDeviceTokenRequest */
+        CreateDeviceTokenRequest: {
+            /** Name */
+            name: string
+            /** Sync Profile Id */
+            sync_profile_id?: number | null
+        }
+        /** CreateDeviceTokenResponse */
+        CreateDeviceTokenResponse: {
+            /** Id */
+            id: number
+            /** Token */
+            token: string
+        }
         /** CreateInviteRequest */
         CreateInviteRequest: {
             /** Email */
@@ -3629,6 +3730,22 @@ export interface components {
             product_code?: string | null
             /** Serial Number */
             serial_number: string
+        }
+        /** DeviceTokenInfo */
+        DeviceTokenInfo: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string
+            /** Current */
+            current: boolean
+            /** Id */
+            id: number
+            /** Last Used At */
+            last_used_at: string | null
+            /** Name */
+            name: string
         }
         /**
          * DeviceUsageSummary
@@ -6819,6 +6936,11 @@ export interface components {
             /** Session Id */
             session_id: number
         }
+        /** SyncProfileRequest */
+        SyncProfileRequest: {
+            /** Profile Id */
+            profile_id: number | null
+        }
         /**
          * TherapySummary
          * @description Aggregated therapy statistics summary.
@@ -7977,6 +8099,143 @@ export interface operations {
                 }
                 content: {
                     'application/json': components['schemas']['MessageResponse']
+                }
+            }
+        }
+    }
+    list_device_tokens_api_v1_auth_device_tokens_get: {
+        parameters: {
+            query?: never
+            header?: never
+            path?: never
+            cookie?: never
+        }
+        requestBody?: never
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown
+                }
+                content: {
+                    'application/json': components['schemas']['DeviceTokenInfo'][]
+                }
+            }
+        }
+    }
+    create_device_token_api_v1_auth_device_tokens_post: {
+        parameters: {
+            query?: never
+            header?: never
+            path?: never
+            cookie?: never
+        }
+        requestBody: {
+            content: {
+                'application/json': components['schemas']['CreateDeviceTokenRequest']
+            }
+        }
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown
+                }
+                content: {
+                    'application/json': components['schemas']['CreateDeviceTokenResponse']
+                }
+            }
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown
+                }
+                content: {
+                    'application/json': components['schemas']['HTTPValidationError']
+                }
+            }
+        }
+    }
+    set_sync_profile_api_v1_auth_device_tokens_current_sync_profile_put: {
+        parameters: {
+            query?: never
+            header?: never
+            path?: never
+            cookie?: never
+        }
+        requestBody: {
+            content: {
+                'application/json': components['schemas']['SyncProfileRequest']
+            }
+        }
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown
+                }
+                content: {
+                    'application/json': components['schemas']['MessageResponse']
+                }
+            }
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown
+                }
+                content: {
+                    'application/json': components['schemas']['HTTPValidationError']
+                }
+            }
+        }
+    }
+    create_web_session_api_v1_auth_device_tokens_web_session_post: {
+        parameters: {
+            query?: never
+            header?: never
+            path?: never
+            cookie?: never
+        }
+        requestBody?: never
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown
+                }
+                content: {
+                    'application/json': components['schemas']['MessageResponse']
+                }
+            }
+        }
+    }
+    revoke_device_token_api_v1_auth_device_tokens__token_id__delete: {
+        parameters: {
+            query?: never
+            header?: never
+            path: {
+                token_id: number
+            }
+            cookie?: never
+        }
+        requestBody?: never
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown
+                }
+                content: {
+                    'application/json': components['schemas']['MessageResponse']
+                }
+            }
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown
+                }
+                content: {
+                    'application/json': components['schemas']['HTTPValidationError']
                 }
             }
         }

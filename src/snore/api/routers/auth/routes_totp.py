@@ -32,8 +32,7 @@ from snore.api.deps import get_db
 from snore.api.guards import RequireAuth, RequireWritable
 from snore.api.routers.auth._common import (
     PASSWORD_MAX_CHARS,
-    SessionTicket,
-    apply_session_cookie,
+    reissue_session,
 )
 from snore.api.schemas import MessageResponse
 from snore.auth.lockout import get_lockout_store
@@ -276,10 +275,13 @@ async def totp_confirm(
         content=RecoveryCodesResponse(recovery_codes=raw_codes).model_dump(),
         headers=NO_STORE,
     )
-    apply_session_cookie(
+    await reissue_session(
         response,
         cfg,
-        SessionTicket(actor.user_id, actor.profile_id, user.session_version),
+        db,
+        actor,
+        profile_id=actor.profile_id,
+        session_version=user.session_version,
     )
     return response
 
