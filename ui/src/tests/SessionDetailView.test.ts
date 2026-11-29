@@ -17,9 +17,10 @@ vi.mock('@/api/days', () => ({
 vi.mock('@/api/health', () => ({ getHealthNight: vi.fn() }))
 
 const loadWindow = vi.hoisted(() => vi.fn())
+const waveform = vi.hoisted(() => ({ data: null as unknown }))
 vi.mock('@/composables/useWaveformWindow', () => ({
     useWaveformWindow: () => ({
-        data: ref(null),
+        data: ref(waveform.data),
         loading: ref(false),
         error: ref(null),
         loadWindow,
@@ -41,7 +42,14 @@ vi.mock('@/composables/useAvailableDates', () => ({
     adjacentDates: () => ({ prev: null, next: null }),
 }))
 
-vi.mock('@/components/WaveformChart.vue', () => ({ default: { template: '<div />' } }))
+vi.mock('@/components/WaveformChart.vue', () => ({
+    default: {
+        name: 'WaveformChart',
+        props: ['window'],
+        emits: ['zoom', 'reset'],
+        template: '<div />',
+    },
+}))
 vi.mock('@/components/WaveformToolbar.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('@/components/MultiWaveformView.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('@/components/EventLanesChart.vue', () => ({
@@ -545,17 +553,34 @@ describe('SessionDetailView lanes zoom', () => {
         expect(lanesChart(wrapper).props('window')).toEqual({ start: 100, end: 160 })
     })
 
-    it('test_double_click_on_the_lanes_resets_the_zoom', async () => {
+    it('test_chart_whose_samples_stop_early_shares_the_lanes_whole_session_range', async () => {
         vi.mocked(getNightTimeline).mockResolvedValue(TIMELINE as never)
-        const wrapper = await mountSession(null, { device_id: 4 })
-        lanesChart(wrapper).vm.$emit('zoom', 100, 160)
-        await flushPromises()
+        // Samples end well before the 8-hour session does.
+        waveform.data = {
+            timestamps: [0, 100],
+            values: [1, 2],
+            unit: 'L/min',
+            resolution: 'native',
+        }
+        try {
+            const wrapper = await mountSession(null, { device_id: 4 })
+            const chart = () => wrapper.findComponent({ name: 'WaveformChart' })
+            const whole = { start: 0, end: 8 * 3600 }
 
-        lanesChart(wrapper).vm.$emit('reset')
-        await flushPromises()
+            expect(chart().props('window')).toEqual(whole)
+            expect(lanesChart(wrapper).props('window')).toEqual(whole)
 
-        expect(lanesChart(wrapper).props('window')).toBeNull()
-        expect(loadWindow).toHaveBeenLastCalledWith()
+            chart().vm.$emit('zoom', 100, 160)
+            await flushPromises()
+            chart().vm.$emit('reset')
+            await flushPromises()
+
+            expect(chart().props('window')).toEqual(whole)
+            expect(lanesChart(wrapper).props('window')).toEqual(whole)
+            expect(loadWindow).toHaveBeenLastCalledWith()
+        } finally {
+            waveform.data = null
+        }
     })
 
     it('test_lanes_arriving_after_a_zoom_join_it', async () => {
@@ -575,6 +600,6 @@ describe('SessionDetailView lanes zoom', () => {
         await flushPromises()
 
         expect(lanesChart(wrapper).exists()).toBe(true)
-        expect(lanesChart(wrapper).props('window')).not.toBeNull()
+        expect(lanesChart(wrapper).props('window')).not.toEqual({ start: 0, end: 8 * 3600 })
     })
 })

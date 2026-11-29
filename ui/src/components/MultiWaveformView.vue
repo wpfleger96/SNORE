@@ -53,7 +53,6 @@
             </div>
             <WaveformChart
                 v-else-if="chart.data"
-                :ref="(el) => setChartRef(idx, el)"
                 :timestamps="chart.data.timestamps"
                 :values="chart.data.values"
                 :unit="chart.data.unit"
@@ -63,6 +62,7 @@
                 :bands="chart.type === 'leak' ? largeLeakBands : undefined"
                 :sync-key="syncKey"
                 :start-epoch="startEpoch"
+                :window="shownWindow ?? { start: 0, end: durationSec }"
                 :refetching="chart.loading"
                 @zoom="onZoom"
                 @reset="emit('reset')"
@@ -78,7 +78,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onBeforeUnmount, nextTick } from 'vue'
+import { ref, shallowRef, computed, onMounted, onBeforeUnmount } from 'vue'
 import uPlot from 'uplot'
 import { X, Loader2, AlertTriangle } from '@lucide/vue'
 import {
@@ -126,17 +126,12 @@ interface ChartState {
 let nextId = 0
 const syncKey = uPlot.sync(`waveform-sync-${crypto.randomUUID()}`)
 const charts = ref<ChartState[]>([])
-const chartRefs = ref<(InstanceType<typeof WaveformChart> | null)[]>([])
 const chartAborts = new Map<number, AbortController>()
 const chartPrefetch = new Map<number, AbortController>()
 
 const typeOptions = computed(() =>
     props.availableTypes.map((t) => ({ value: t, label: WAVEFORM_LABELS[t] ?? t })),
 )
-
-function setChartRef(idx: number, el: unknown): void {
-    chartRefs.value[idx] = el as InstanceType<typeof WaveformChart> | null
-}
 
 // Warm the adjacent zoom windows for this chart in the background so the next step is a cache hit.
 // Fire-and-forget: never touches chart.data/loading/error. Supersedes any prior prefetch.
@@ -216,7 +211,6 @@ function removeChart(idx: number): void {
         chartPrefetch.delete(chart.id)
     }
     charts.value.splice(idx, 1)
-    chartRefs.value.splice(idx, 1)
 }
 
 function updateChartType(idx: number, newType: string): void {
@@ -229,16 +223,13 @@ function updateChartType(idx: number, newType: string): void {
     void loadChart(chart)
 }
 
-// The window the charts were last moved to. Every synced chart emits the same window after one drag;
-// only the first may reload, or each chart would reload once per chart.
-let shownWindow: ZoomWindow | null = null
+// The window every chart shows; null is the whole session. Every synced chart emits the same window
+// after one drag; only the first may reload, or each chart would reload once per chart.
+const shownWindow = shallowRef<ZoomWindow | null>(null)
 
 function onZoom(startSec: number, endSec: number): void {
-    if (sameWindow(shownWindow, { start: startSec, end: endSec })) return
-    shownWindow = { start: startSec, end: endSec }
-    // Data swaps no longer rescale; propagate the viewport to every chart explicitly. The origin
-    // chart already sits at this window, so its setScaleX is a no-op (idempotence guard).
-    chartRefs.value.forEach((r) => r?.setScaleX(startSec, endSec))
+    if (sameWindow(shownWindow.value, { start: startSec, end: endSec })) return
+    shownWindow.value = { start: startSec, end: endSec }
     for (const chart of charts.value) {
         void loadChart(chart, startSec, endSec)
     }
@@ -257,20 +248,14 @@ onBeforeUnmount(() => {
 
 defineExpose({
     addChart,
-    async resetZoom() {
-        shownWindow = null
+    resetZoom() {
+        shownWindow.value = null
         for (const chart of charts.value) {
             void loadChart(chart)
         }
-        // resetZoom rescales to the data extent — valid only after the overview slice flushes to
-        // props; loadChart resolves the overview synchronously but the prop update is async.
-        await nextTick()
-        chartRefs.value.forEach((r) => r?.resetZoom())
     },
     zoomTo(startSec: number, endSec: number) {
-        shownWindow = { start: startSec, end: endSec }
-        // Move every chart's viewport explicitly (data swaps no longer rescale).
-        chartRefs.value.forEach((r) => r?.setScaleX(startSec, endSec))
+        shownWindow.value = { start: startSec, end: endSec }
         for (const chart of charts.value) {
             void loadChart(chart, startSec, endSec)
         }

@@ -41,6 +41,7 @@ vi.mock('@/components/WaveformChart.vue', () => ({
             'refetching',
             'events',
             'bands',
+            'window',
         ],
         emits: ['zoom', 'reset'],
         // Viewport methods the parent drives via chartRefs (no-ops for the stub).
@@ -290,6 +291,22 @@ describe('MultiWaveformView', () => {
 
         expect(mockGetWaveformData).toHaveBeenCalledTimes(2)
         expect(wrapper.emitted('zoom')).toEqual([[10, 20]])
+    })
+
+    it('test_charts_show_the_whole_session_until_zoomed_and_after_reset', async () => {
+        mockGetWaveformData.mockResolvedValue(makeResponse())
+        const wrapper = mount(MultiWaveformView, { props: makeProps() })
+        await flushPromises()
+        const chart = () => wrapper.findComponent({ name: 'WaveformChart' })
+        expect(chart().props('window')).toEqual({ start: 0, end: 3600 })
+
+        chart().vm.$emit('zoom', 100, 200)
+        await flushPromises()
+        expect(chart().props('window')).toEqual({ start: 100, end: 200 })
+
+        ;(wrapper.vm as unknown as { resetZoom: () => void }).resetZoom()
+        await flushPromises()
+        expect(chart().props('window')).toEqual({ start: 0, end: 3600 })
     })
 
     it('test_double_click_asks_the_page_to_reset', async () => {

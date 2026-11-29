@@ -116,7 +116,7 @@
                 :lanes="lanes"
                 :start-epoch="startEpoch"
                 :duration-sec="fullDuration"
-                :window="currentZoomRange"
+                :window="viewWindow"
                 @zoom="applyZoom"
                 @reset="handleResetZoom"
             />
@@ -140,7 +140,6 @@
                 </div>
                 <WaveformChart
                     v-else-if="waveformData"
-                    ref="singleChartRef"
                     :timestamps="waveformData.timestamps"
                     :values="waveformData.values"
                     :unit="waveformData.unit"
@@ -149,6 +148,7 @@
                     :events="selectedType === 'flow' ? events : undefined"
                     :bands="selectedType === 'leak' ? largeLeakBands : undefined"
                     :start-epoch="startEpoch"
+                    :window="viewWindow"
                     :refetching="waveformLoading"
                     @zoom="handleZoom"
                     @reset="handleResetZoom"
@@ -1260,6 +1260,9 @@ const startEpoch = computed(() => {
 })
 
 const fullDuration = computed(() => (session.value ? session.value.duration_hours * 3600 : 0))
+// Unzoomed, every chart and the lanes show the whole session, not each channel's sample extent,
+// so the same moment sits at the same x everywhere.
+const viewWindow = computed(() => currentZoomRange.value ?? { start: 0, end: fullDuration.value })
 
 // One registry per mounted view; shared by the single-mode composable and every multi-mode
 // chart, persists across type switches and mode toggles, cleared only on session change.
@@ -1278,7 +1281,6 @@ const {
     fullDuration,
 )
 
-const singleChartRef = ref<InstanceType<typeof WaveformChart>>()
 // The device's lane list comes from the night timeline, so every type the device has ever scored
 // keeps a row; this session's events fill them. A timeline failure just hides the lanes.
 const timeline = shallowRef<NightTimeline | null>(null)
@@ -1343,7 +1345,6 @@ if (jumpToTime != null) {
                 const start = Math.max(0, jumpToTime - padding)
                 const end = Math.min(fullDuration.value, jumpToTime + padding)
                 currentZoomRange.value = { start, end }
-                singleChartRef.value?.setScaleX(start, end)
                 // Load dense data for the jumped window (and warm its neighbors); the overview alone
                 // would render the jump sparsely until the user next interacts.
                 loadWindow(start, end)
@@ -1359,16 +1360,12 @@ function handleZoom(startSec: number, endSec: number): void {
     }
 }
 
-async function handleResetZoom(): Promise<void> {
+function handleResetZoom(): void {
     currentZoomRange.value = null
     if (multiMode.value) {
         multiViewRef.value?.resetZoom()
     } else {
         loadWindow()
-        // resetZoom scales to the data extent, correct only after the full-night data has landed;
-        // loadWindow resolves the never-evicted overview synchronously but props flush async.
-        await nextTick()
-        singleChartRef.value?.resetZoom()
     }
 }
 
@@ -1378,9 +1375,6 @@ function applyZoom(startSec: number, endSec: number): void {
         multiViewRef.value?.zoomTo(startSec, endSec)
     } else {
         loadWindow(startSec, endSec)
-        // Data swaps no longer rescale (WaveformChart pins the viewport), so a button zoom must
-        // move the viewport explicitly and immediately.
-        singleChartRef.value?.setScaleX(startSec, endSec)
     }
 }
 
