@@ -40,6 +40,7 @@ def _device_actor(profile: Profile, **overrides: Any) -> ActorContext:
         "mode": AuthMode.MULTIUSER,
         "device_token_id": 1,
         "sync_profile_id": profile.id,
+        "via_bearer": True,
     }
     fields.update(overrides)
     return ActorContext(**fields)
@@ -526,6 +527,20 @@ class TestDestination:
 
         assert resp.status_code == 409
 
+    def test_sync_profile_being_deleted_returns_409(
+        self, client, db_session, test_profile
+    ):
+        test_profile.deleting_at = datetime.now(UTC)
+        db_session.commit()
+
+        resp = client.post(
+            _URL, json={"profile_id": test_profile.id, "samples": [_sleep()]}
+        )
+
+        assert resp.status_code == 409
+        assert resp.json()["detail"] == "sync_destination_changed"
+        assert _rows(db_session, test_profile.id) == []
+
 
 class TestAuth:
     def test_cookie_session_without_device_token_returns_401(
@@ -539,8 +554,12 @@ class TestAuth:
 
         assert resp.status_code == 401
 
-    def test_device_bound_web_cookie_returns_401(self, client, test_profile):
-        client.cookies.set("snore_session", "device-bound")
+    def test_device_bound_web_cookie_returns_401(
+        self, async_db_session, db_session, test_profile
+    ):
+        client = make_test_client(
+            async_db_session, actor=_device_actor(test_profile, via_bearer=False)
+        )
 
         resp = client.post(_URL, json={"profile_id": test_profile.id, "samples": []})
 

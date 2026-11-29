@@ -1,4 +1,4 @@
-"""Migration 025 adds the health_sample_uuids mapping table."""
+"""Migration 027 adds the health_sample_uuids mapping table."""
 
 import sqlite3
 
@@ -13,7 +13,7 @@ from snore.database.session import (
     init_database,
 )
 
-_PREVIOUS = "023_analysis_results_covering_index"
+_PREVIOUS = "026_mobile_auth"
 
 
 def _tables(db_path: str) -> set[str]:
@@ -35,7 +35,7 @@ async def _db_at_head(tmp_path: Path) -> tuple[str, Config]:
     return db_path, cfg
 
 
-async def test_upgrade_from_023_creates_mapping_table(tmp_path):
+async def test_upgrade_from_026_creates_mapping_table(tmp_path):
     db_path, cfg = await _db_at_head(tmp_path)
     alembic_command.downgrade(cfg, _PREVIOUS)
     assert "health_sample_uuids" not in _tables(db_path)

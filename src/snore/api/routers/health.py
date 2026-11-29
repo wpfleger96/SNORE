@@ -1,7 +1,7 @@
 from datetime import date
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from snore.api.deps import (
@@ -23,7 +23,7 @@ from snore.api.schemas import (
     PaginatedResponse,
 )
 from snore.auth.actor import ActorContext
-from snore.auth.session_cookie import COOKIE_NAME
+from snore.database.models import Profile
 from snore.parsers.apple_health.models import RawHealthRecord
 from snore.parsers.apple_health.normalize import (
     BREATHING_DISTURBANCES_TYPE,
@@ -97,13 +97,13 @@ _HEALTHKIT_UNITS: dict[str, str] = {
 }
 
 
-def require_device_writer(actor: RequireWritable, request: Request) -> ActorContext:
+def require_device_writer(actor: RequireWritable) -> ActorContext:
     """Require a writable actor authenticated by a device bearer token alone.
 
     A browser session, including a device-bound web-view cookie, gets 401:
     only the app's background sync writes samples.
     """
-    if actor.device_token_id is None or COOKIE_NAME in request.cookies:
+    if not actor.via_bearer or actor.device_token_id is None:
         raise HTTPException(status_code=401, detail="Device token required")
     return actor
 
@@ -146,9 +146,13 @@ async def post_samples(
 
     ``profile_id`` must equal the device's sync profile; otherwise 409
     ``sync_destination_changed``, so a batch queued before the sync profile
-    changed never lands in the new one.  Replaying a committed batch is a no-op.
+    changed never lands in the new one.  A sync profile that is being deleted
+    gets the same 409.  Replaying a committed batch is a no-op.
     """
     if actor.sync_profile_id is None or batch.profile_id != actor.sync_profile_id:
+        raise HTTPException(status_code=409, detail="sync_destination_changed")
+    profile = await db.get(Profile, batch.profile_id)
+    if profile is None or profile.deleting_at is not None:
         raise HTTPException(status_code=409, detail="sync_destination_changed")
     return await apply_healthkit_batch(
         db,

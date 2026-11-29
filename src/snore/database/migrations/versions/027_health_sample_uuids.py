@@ -5,8 +5,8 @@ identical content deduplicate into one ``health_samples`` row (as can a
 HealthKit sample and an ``export.zip`` row).  Each UUID gets its own mapping
 row, so a sample row is deleted only once every UUID mapped to it is gone.
 
-Revision ID: 025_health_sample_uuids
-Revises: 023_analysis_results_covering_index
+Revision ID: 027_health_sample_uuids
+Revises: 026_mobile_auth
 """
 
 from collections.abc import Sequence
@@ -16,8 +16,8 @@ import sqlalchemy as sa
 from alembic import op
 from sqlalchemy import inspect as sa_inspect
 
-revision: str = "025_health_sample_uuids"
-down_revision: str | Sequence[str] | None = "023_analysis_results_covering_index"
+revision: str = "027_health_sample_uuids"
+down_revision: str | Sequence[str] | None = "026_mobile_auth"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
