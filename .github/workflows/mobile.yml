@@ -1,0 +1,109 @@
+name: Mobile
+
+on:
+  push:
+    branches:
+      - main
+    paths: &mobile_paths
+      - mobile/**
+      # The generated API client must track the server's OpenAPI schema.
+      - src/snore/**
+      - scripts/export_openapi.py
+      - local.just
+      - .github/workflows/mobile.yml
+  pull_request:
+    branches:
+      - main
+    paths: *mobile_paths
+
+concurrency:
+  group: mobile-${{ github.event_name == 'push' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'push' }}
+
+permissions:
+  contents: read
+
+env:
+  FLUTTER_VERSION: "3.44.6"
+
+jobs:
+  dart:
+    name: Dart (format, analyze, test, API client)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version-file: .python-version
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.3.3
+        with:
+          version: "latest"
+          enable-cache: true
+
+      - name: Install just
+        uses: extractions/setup-just@v4
+
+      - name: Install dependencies
+        run: |
+          uv sync --locked
+          just mobile-install
+
+      - name: Check
+        run: just mobile-check
+
+      - name: Test
+        run: just mobile-test
+
+      - name: Check the generated API client is current
+        run: |
+          just mobile-api
+          if [[ -n "$(git status --porcelain -- mobile/packages/snore_api)" ]]; then
+            git status --short -- mobile/packages/snore_api
+            echo "mobile/packages/snore_api is stale: run 'just mobile-api' and commit the result"
+            exit 1
+          fi
+
+  ios:
+    name: iOS (unsigned release build, Runner tests)
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Install just
+        uses: extractions/setup-just@v4
+
+      - name: Install dependencies
+        run: just mobile-install
+
+      - name: Build unsigned iOS release
+        run: just mobile-build-ios --no-codesign --no-pub
+
+      - name: Run Runner tests on a simulator
+        working-directory: mobile
+        run: |
+          flutter build ios --simulator --debug --no-pub --config-only
+          device=$(xcrun simctl create "Runner tests" "iPhone 16")
+          trap 'xcrun simctl delete "$device"' EXIT
+          xcodebuild -workspace ios/Runner.xcworkspace -scheme Runner \
+            -configuration Debug -destination "platform=iOS Simulator,id=$device" \
+            CODE_SIGNING_ALLOWED=NO -only-testing:RunnerTests test

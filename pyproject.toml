@@ -86,6 +86,8 @@ lines-between-types = 1
 
 [tool.mypy]
 mypy_path = "src"
+# Flutter generates Python helpers (e.g. flutter_lldb_helper.py) under mobile/.
+exclude = ["^mobile/"]
 namespace_packages = true
 explicit_package_bases = true
 strict = true

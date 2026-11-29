@@ -1,0 +1,12 @@
+// App identity and signing, shared by every build configuration.
+//
+// To build under your own Apple team or bundle ID, create the gitignored
+// `AppOverrides.xcconfig` beside this file, for example:
+//
+//   BUNDLE_IDENTIFIER = com.example.snore
+//   SNORE_DEVELOPMENT_TEAM = ABCDE12345
+BUNDLE_IDENTIFIER = io.pfleger.snore
+APP_DISPLAY_NAME = SNORE
+SNORE_DEVELOPMENT_TEAM =
+
+#include? "AppOverrides.xcconfig"

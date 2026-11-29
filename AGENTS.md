@@ -175,6 +175,10 @@ src/snore/
 └── waveform/           # Waveform visualization
     ├── inspector.py    # Data loading and inspection
     └── renderer.py     # ASCII/plotext terminal rendering
+mobile/                 # Flutter iOS app (see mobile/README.md)
+├── lib/features/       # One folder per feature; imports only lib/shared/
+├── lib/shared/         # Code shared across features
+└── packages/snore_api/ # Generated Dart API client (`just mobile-api`; never hand-edit)
 ui/                     # Vue 3 + TypeScript + Tailwind v4 + shadcn-vue frontend
 ├── src/
 │   ├── api/            # API client (createApiEndpoint wrappers, 8 modules)
