@@ -35,7 +35,7 @@
                     @click="handleConfirm"
                 >
                     <Loader2 v-if="deleting" class="mr-2 h-4 w-4 animate-spin" />
-                    <Trash2 v-else class="mr-2 h-4 w-4" />
+                    <Trash2 v-else-if="trashIcon" class="mr-2 h-4 w-4" />
                     {{ confirmLabel }}
                 </Button>
             </AlertDialogFooter>
@@ -69,10 +69,12 @@ const props = withDefaults(
         confirmPhrase?: string
         /** Label for the confirm button. Defaults to "Delete". */
         confirmLabel?: string
+        /** Show the trash icon on the confirm button. Off for non-delete actions. */
+        trashIcon?: boolean
         /** Extra classes for the dialog panel, e.g. to bound and scroll a long dialog. */
         contentClass?: HTMLAttributes['class']
     }>(),
-    { confirmLabel: 'Delete' },
+    { confirmLabel: 'Delete', trashIcon: true },
 )
 
 const emit = defineEmits<{

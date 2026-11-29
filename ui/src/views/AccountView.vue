@@ -376,7 +376,7 @@
                             variant="destructive"
                             size="sm"
                             :disabled="revokingId !== null"
-                            @click="revokeTarget = device"
+                            @click="openRevoke(device)"
                         >
                             Revoke
                         </Button>
@@ -385,12 +385,14 @@
                 <p v-if="revokeError" role="alert" class="form-error">{{ revokeError }}</p>
 
                 <DeleteConfirmDialog
-                    :visible="revokeTarget !== null"
+                    :visible="revokeDialogOpen"
                     title="Revoke device"
+                    confirm-label="Revoke"
+                    :trash-icon="false"
                     :message="`Sign out ${revokeTarget?.name ?? 'this device'}? The app on it will need to sign in again, and its Health sync stops until it does.`"
                     :loading="false"
                     :deleting="revokingId !== null"
-                    @update:visible="!$event && (revokeTarget = null)"
+                    @update:visible="revokeDialogOpen = $event"
                     @confirm="confirmRevokeDevice"
                 />
             </div>
@@ -682,7 +684,9 @@ async function confirmUnlinkGoogle() {
 const devices = ref<DeviceTokenInfo[] | null>(null)
 const devicesLoading = ref(false)
 const devicesError = ref<string | null>(null)
+// The target outlives the dialog's close animation so its text doesn't flicker.
 const revokeTarget = ref<DeviceTokenInfo | null>(null)
+const revokeDialogOpen = ref(false)
 const revokingId = ref<number | null>(null)
 const revokeError = ref<string | null>(null)
 
@@ -697,6 +701,11 @@ async function loadDevices() {
     } finally {
         devicesLoading.value = false
     }
+}
+
+function openRevoke(device: DeviceTokenInfo) {
+    revokeTarget.value = device
+    revokeDialogOpen.value = true
 }
 
 async function confirmRevokeDevice() {
@@ -717,7 +726,7 @@ async function confirmRevokeDevice() {
         revokeError.value = e instanceof Error ? e.message : 'Failed to revoke device'
     } finally {
         revokingId.value = null
-        revokeTarget.value = null
+        revokeDialogOpen.value = false
     }
 }
 

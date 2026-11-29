@@ -28,7 +28,8 @@ All auth/invite responses carry ``Cache-Control: no-store`` to prevent
 credential caching by proxies or browsers.  CSRF: all unsafe methods check
 the Origin or Referer header against the configured public base URL
 (AuthPathMiddleware); SameSite=Lax is the belt, the check is the suspenders.
-Bearer-only device-token requests are exempt, since browsers cannot forge them.
+Requests authenticated by a valid device bearer token are exempt, since browsers
+cannot forge them.
 """
 
 from fastapi import APIRouter

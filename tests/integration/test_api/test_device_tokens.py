@@ -9,6 +9,8 @@ no credential leaks between calls.
 from __future__ import annotations
 
 import http.cookies
+import json
+import re
 import uuid
 
 from collections.abc import AsyncIterator
@@ -20,7 +22,7 @@ import httpx
 import pyotp
 import pytest
 
-from sqlalchemy import update
+from sqlalchemy import delete, update
 
 from snore.api.app import create_app
 from snore.api.config import load_config, set_config
@@ -182,6 +184,9 @@ class TestResolution:
         resp = await api.call("GET", "/status", bearer=token)
         assert resp.json()["user"]["id"] == user_id
         assert resp.json()["active_profile_id"] == profile_id
+        # Ordinary requests never write; only the web-session refresh does.
+        assert (await _device(token_id)).last_used_at is None
+        await api.web_session(token)
         assert (await _device(token_id)).last_used_at is not None
 
     async def test_unknown_bearer_is_unauthenticated(self, api: Api) -> None:
@@ -226,6 +231,32 @@ class TestResolution:
         assert (await api.call("GET", "/me", cookie=forged)).status_code == 401
 
 
+class TestCookieFormat:
+    async def test_set_cookie_value_is_a_strict_rfc6265_cookie_octet_string(
+        self, api: Api
+    ) -> None:
+        # RFC 6265 cookie-octet: no quotes, commas, semicolons, backslashes or
+        # whitespace — what Dart's strict Cookie parser requires.
+        cookie_octets = re.compile(r"^[\x21\x23-\x2B\x2D-\x3A\x3C-\x5B\x5D-\x7E]+$")
+        email, _, _ = await _seed_user()
+        _, token = await api.mint(await api.login(email))
+        resp = await api.call("POST", "/device-tokens/web-session", bearer=token)
+        name, _, rest = resp.headers["set-cookie"].partition("=")
+        value = rest.split(";", 1)[0]
+        assert name == "snore_session"
+        assert cookie_octets.match(value), value
+        claims = decode_session(api.secret, value)
+        assert claims is not None and claims.device_token_id is not None
+
+    async def test_legacy_json_cookie_still_signs_in(self, api: Api) -> None:
+        from snore.auth.session_cookie import _make_signer  # noqa: PLC0415
+
+        _, user_id, (profile_id,) = await _seed_user()
+        payload = json.dumps({"u": user_id, "p": profile_id, "v": 0})
+        legacy = _make_signer(api.secret).sign(payload).decode()
+        assert (await api.call("GET", "/me", cookie=legacy)).status_code == 200
+
+
 class TestProfileAndLogout:
     async def test_profile_switch_is_shared_between_web_view_and_bearer(
         self, api: Api
@@ -262,6 +293,34 @@ class TestProfileAndLogout:
         )
         await api.call("POST", "/active-profile", bearer=token, json={"profile_id": p1})
         assert (await _device(token_id)).sync_profile_id == p0
+
+    async def test_deleting_a_profile_keeps_the_device_signed_in(
+        self, api: Api
+    ) -> None:
+        from snore.database.session import session_scope  # noqa: PLC0415
+
+        email, _, (p0, p1) = await _seed_user(extra_profiles=1)
+        token_id, token = await api.mint(await api.login(email))
+        await api.call("POST", "/active-profile", bearer=token, json={"profile_id": p1})
+        await api.call(
+            "PUT",
+            "/device-tokens/current/sync-profile",
+            bearer=token,
+            json={"profile_id": p1},
+        )
+        async with session_scope() as db:
+            await db.execute(delete(models.Profile).where(models.Profile.id == p1))
+
+        device = await _device(token_id)
+        assert (device.active_profile_id, device.sync_profile_id) == (None, None)
+        assert await api.active_profile(bearer=token) == p0
+
+    async def test_bearer_logout_revokes_device(self, api: Api) -> None:
+        email, _, _ = await _seed_user()
+        token_id, token = await api.mint(await api.login(email))
+        assert (await api.call("POST", "/logout", bearer=token)).status_code == 200
+        assert (await _device(token_id)).revoked_at is not None
+        assert (await api.call("GET", "/me", bearer=token)).status_code == 401
 
     async def test_web_view_logout_revokes_device(self, api: Api) -> None:
         email, _, _ = await _seed_user()
@@ -318,6 +377,22 @@ class TestCsrfAndRateLimit:
         )
         assert resp.status_code == 403
 
+    async def test_made_up_bearer_gets_no_csrf_or_rate_limit_exemption(
+        self, api: Api
+    ) -> None:
+        resp = await api.call(
+            "POST", "/device-tokens/web-session", bearer="made-up", origin=False
+        )
+        assert resp.status_code == 403
+        assert resp.json()["detail"] == "Origin not allowed"
+        statuses = [
+            (
+                await api.call("POST", "/device-tokens/web-session", bearer="made-up")
+            ).status_code
+            for _ in range(35)
+        ]
+        assert 429 in statuses
+
     async def test_web_session_refresh_is_not_rate_limited(self, api: Api) -> None:
         email, _, _ = await _seed_user()
         _, token = await api.mint(await api.login(email))
@@ -327,6 +402,40 @@ class TestCsrfAndRateLimit:
 
 
 class TestEndpoints:
+    async def test_mint_clears_the_login_cookie(self, api: Api) -> None:
+        email, _, _ = await _seed_user()
+        resp = await api.call(
+            "POST", "/device-tokens", cookie=await api.login(email), json={"name": "x"}
+        )
+        assert resp.status_code == 201
+        set_cookie = resp.headers["set-cookie"]
+        assert set_cookie.startswith('snore_session=""') or "Max-Age=0" in set_cookie
+
+    async def test_oversized_device_id_is_422(self, api: Api) -> None:
+        email, _, _ = await _seed_user()
+        resp = await api.call(
+            "DELETE", f"/device-tokens/{2**63}", cookie=await api.login(email)
+        )
+        assert resp.status_code == 422
+
+    async def test_list_hides_tokens_killed_by_a_password_change(
+        self, api: Api
+    ) -> None:
+        email, _, _ = await _seed_user()
+        browser = await api.login(email)
+        _, other_token = await api.mint(browser, "Other phone")
+        id_keep, token = await api.mint(browser, "This phone")
+        resp = await api.call(
+            "POST",
+            "/me/password",
+            bearer=token,
+            json={"current_password": PASSWORD, "new_password": "brand-new-password"},
+        )
+        assert resp.status_code == 200
+        rows = (await api.call("GET", "/device-tokens", bearer=token)).json()
+        assert [r["id"] for r in rows] == [id_keep]
+        assert (await api.call("GET", "/me", bearer=other_token)).status_code == 401
+
     async def test_mint_requires_cookie_session(self, api: Api) -> None:
         email, _, _ = await _seed_user()
         _, token = await api.mint(await api.login(email))
@@ -435,6 +544,29 @@ class TestSessionReissue:
         )
         assert resp.status_code == 200, resp.text
         assert api.set_cookie(resp) is None
+        assert (await api.call("GET", "/me", bearer=token)).status_code == 200
+        assert (await api.call("GET", "/me", cookie=browser)).status_code == 401
+
+    async def test_totp_confirm_in_web_view_keeps_the_device_bound(
+        self, api: Api
+    ) -> None:
+        email, _, _ = await _seed_user()
+        browser = await api.login(email)
+        _, token = await api.mint(browser)
+        web_cookie = await api.web_session(token)
+        setup = await api.call("POST", "/me/totp/setup", cookie=web_cookie)
+        confirm = await api.call(
+            "POST",
+            "/me/totp/confirm",
+            cookie=web_cookie,
+            json={"code": pyotp.TOTP(setup.json()["secret"]).now()},
+        )
+        assert confirm.status_code == 200, confirm.text
+        renewed = api.set_cookie(confirm)
+        claims = decode_session(api.secret, renewed or "")
+        assert claims is not None and claims.device_token_id is not None
+
+        assert (await api.call("GET", "/me", cookie=renewed)).status_code == 200
         assert (await api.call("GET", "/me", bearer=token)).status_code == 200
         assert (await api.call("GET", "/me", cookie=browser)).status_code == 401
 

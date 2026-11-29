@@ -417,7 +417,10 @@ export interface paths {
         }
         /**
          * List Device Tokens
-         * @description List the user's unrevoked device tokens, newest first.
+         * @description List the user's live device tokens, newest first.
+         *
+         *     A token left behind by a password change elsewhere (stale
+         *     ``session_version``) can no longer sign in, so it is not listed.
          */
         get: operations['list_device_tokens_api_v1_auth_device_tokens_get']
         put?: never
@@ -464,6 +467,9 @@ export interface paths {
         /**
          * Create Web Session
          * @description Issue a session cookie bound to the calling device, for its web view.
+         *
+         *     The app calls this on every launch and return to the foreground, so it is
+         *     also where the device's ``last_used_at`` is recorded.
          */
         post: operations['create_web_session_api_v1_auth_device_tokens_web_session_post']
         delete?: never
@@ -830,8 +836,9 @@ export interface paths {
          *
          *     Blocked with 409 when the account has no password — removing Google would
          *     eliminate the user's only sign-in method.  On success, bumps
-         *     ``session_version`` (invalidates all cookies) and clears the caller's
-         *     session cookie so they must re-authenticate with their password.
+         *     ``session_version`` (invalidates all cookies and every device token,
+         *     including the calling app's) and clears the caller's session cookie so
+         *     they must re-authenticate with their password.
          */
         delete: operations['unlink_google_api_v1_auth_me_identities_google_delete']
         options?: never

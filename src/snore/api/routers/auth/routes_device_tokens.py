@@ -17,7 +17,7 @@ background sync together.  Multiuser only; every route is 403 in local mode.
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -28,12 +28,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from snore.api.config import get_config
 from snore.api.constants import NO_STORE
-from snore.api.deps import get_db
+from snore.api.deps import BoundedPathId, ImmediateDbDep, get_db
 from snore.api.guards import RequireAuth, RequireWritable
 from snore.api.routers.auth._common import SessionTicket, apply_session_cookie
 from snore.api.schemas import MessageResponse
 from snore.auth import device_tokens
 from snore.auth.actor import ActorContext
+from snore.auth.session_cookie import clear_session_cookie
 from snore.database import models
 
 
@@ -118,11 +119,14 @@ async def create_device_token(
     )
     db.add(device)
     await db.flush()
-    return JSONResponse(
+    response = JSONResponse(
         content=CreateDeviceTokenResponse(id=device.id, token=raw).model_dump(),
         status_code=201,
         headers=NO_STORE,
     )
+    # The app switches to the bearer token; drop the login cookie it used here.
+    clear_session_cookie(response, secure=get_config().secure_cookie)
+    return response
 
 
 @router.get("", response_model=list[DeviceTokenInfo])
@@ -130,14 +134,20 @@ async def list_device_tokens(
     actor: RequireAuth,
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> JSONResponse:
-    """List the user's unrevoked device tokens, newest first."""
+    """List the user's live device tokens, newest first.
+
+    A token left behind by a password change elsewhere (stale
+    ``session_version``) can no longer sign in, so it is not listed.
+    """
     rows = (
         (
             await db.execute(
                 select(models.DeviceToken)
+                .join(models.User, models.User.id == models.DeviceToken.user_id)
                 .where(
                     models.DeviceToken.user_id == actor.user_id,
                     models.DeviceToken.revoked_at.is_(None),
+                    models.DeviceToken.session_version == models.User.session_version,
                 )
                 .order_by(
                     models.DeviceToken.created_at.desc(), models.DeviceToken.id.desc()
@@ -164,9 +174,9 @@ async def list_device_tokens(
 
 @router.delete("/{token_id}", response_model=MessageResponse)
 async def revoke_device_token(
-    token_id: int,
+    token_id: BoundedPathId,
     actor: RequireAuth,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: ImmediateDbDep,
 ) -> JSONResponse:
     """Revoke one of the user's device tokens (native app, web view and sync)."""
     device = await db.get(models.DeviceToken, token_id)
@@ -184,7 +194,7 @@ async def revoke_device_token(
 async def set_sync_profile(
     body: SyncProfileRequest,
     actor: RequireWritable,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: ImmediateDbDep,
 ) -> JSONResponse:
     """Set (or clear) the profile this device's Health sync writes to."""
     device_id = _require_bearer(actor)
@@ -202,13 +212,19 @@ async def set_sync_profile(
 @router.post("/web-session", response_model=MessageResponse)
 async def create_web_session(
     actor: RequireAuth,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: ImmediateDbDep,
 ) -> JSONResponse:
-    """Issue a session cookie bound to the calling device, for its web view."""
+    """Issue a session cookie bound to the calling device, for its web view.
+
+    The app calls this on every launch and return to the foreground, so it is
+    also where the device's ``last_used_at`` is recorded.
+    """
     device_id = _require_bearer(actor)
     user = await db.get(models.User, actor.user_id)
-    if user is None:
+    device = await db.get(models.DeviceToken, device_id)
+    if user is None or device is None:
         raise HTTPException(status_code=401, detail="Authentication required")
+    device.last_used_at = datetime.now(UTC)
     response = JSONResponse(content={"message": "Web session issued"}, headers=NO_STORE)
     apply_session_cookie(
         response,

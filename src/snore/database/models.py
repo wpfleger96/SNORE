@@ -300,12 +300,14 @@ class DeviceToken(Base):
     token_hash: Mapped[str] = mapped_column(String(64), unique=True)
     name: Mapped[str] = mapped_column(String(100))
     # The profile being viewed, shared by native screens and the web view.
-    active_profile_id: Mapped[int] = mapped_column(
-        ForeignKey("profiles.id", ondelete="CASCADE")
+    # Deleting the profile clears it; the actor then falls back to the default.
+    active_profile_id: Mapped[int | None] = mapped_column(
+        ForeignKey("profiles.id", ondelete="SET NULL")
     )
     # The profile Health sync writes to; changes only via the explicit setting.
+    # Deleting it turns sync off rather than signing the device out.
     sync_profile_id: Mapped[int | None] = mapped_column(
-        ForeignKey("profiles.id", ondelete="CASCADE")
+        ForeignKey("profiles.id", ondelete="SET NULL")
     )
     # Must equal users.session_version for the token to resolve.
     session_version: Mapped[int] = mapped_column(Integer)

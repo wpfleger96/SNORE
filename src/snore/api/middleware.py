@@ -12,9 +12,9 @@
     Comparison is on canonical ``(scheme, host, effective_port)`` tuples —
     ``startswith`` matching is explicitly NOT used.  A ``"null"`` origin is
     always rejected.  When ``public_origin`` is ``None`` in multiuser mode the
-    check fails closed (403) rather than open.  Bearer-only requests (device
-    token, no session cookie) are exempt: browsers never send that header
-    on their own.
+    check fails closed (403) rather than open.  Requests authenticated by a
+    valid device bearer token (and no session cookie) are exempt: browsers
+    never send that header on their own.
 
     Also:
     - Applies a 16 KiB body ceiling to all ``/api/v1/auth/`` requests via a
@@ -54,7 +54,6 @@ from starlette.responses import Response
 
 from snore.api.mcp_embed import is_mcp_path as _is_mcp_path
 from snore.auth.actor import ActorContext
-from snore.auth.session_cookie import is_bearer_only
 
 logger = logging.getLogger(__name__)
 
@@ -65,8 +64,8 @@ _UNSAFE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 _AUTH_BODY_LIMIT = 16 * 1024  # 16 KiB
 
 # The app refreshes its web view's cookie here on every launch and foreground.
-# A 256-bit bearer token cannot be brute-forced, so the per-IP auth limiter
-# would only throttle legitimate app use behind a shared IP.
+# Requests that authenticated with a valid bearer token skip the per-IP auth
+# limiter, which would only throttle legitimate app use behind a shared IP.
 _WEB_SESSION_PATH = "/api/v1/auth/device-tokens/web-session"
 
 # ---------------------------------------------------------------------------
@@ -134,8 +133,6 @@ async def _resolve_multiuser_actor(request: Request) -> ActorContext | None:
     """
     import dataclasses  # noqa: PLC0415
 
-    from datetime import UTC, datetime  # noqa: PLC0415
-
     from snore.api.config import get_config  # noqa: PLC0415
     from snore.auth import device_tokens  # noqa: PLC0415
     from snore.auth.actor import AuthMode  # noqa: PLC0415
@@ -154,8 +151,6 @@ async def _resolve_multiuser_actor(request: Request) -> ActorContext | None:
     if not cookie and not bearer:
         return None
 
-    now = datetime.now(UTC)
-    touch_device_id: int | None = None
     try:
         async with session_scope() as db:
             device: models.DeviceToken | None = None
@@ -165,7 +160,7 @@ async def _resolve_multiuser_actor(request: Request) -> ActorContext | None:
                     return None
                 user_id = claims.user_id
                 version = claims.session_version
-                profile_id = claims.active_profile_id
+                profile_id: int | None = claims.active_profile_id
                 if claims.device_token_id is not None:
                     device = await db.get(models.DeviceToken, claims.device_token_id)
                     if device is None:
@@ -186,8 +181,6 @@ async def _resolve_multiuser_actor(request: Request) -> ActorContext | None:
                 if not device_tokens.is_live(device, user):
                     return None
                 profile_id = device.active_profile_id
-                if device_tokens.needs_touch(device, now):
-                    touch_device_id = device.id
 
             factory = ActorContextFactory(db)
             actor = await factory.make(
@@ -215,16 +208,18 @@ async def _resolve_multiuser_actor(request: Request) -> ActorContext | None:
     except Exception as exc:
         logger.warning("Multiuser actor resolution failed: %s", exc)
         return None
-
-    if touch_device_id is not None:
-        # Best-effort and outside the resolution scope: a busy database must
-        # not turn a valid credential into a 401.
-        try:
-            async with session_scope(immediate=True) as db:
-                await device_tokens.touch(db, touch_device_id, now)
-        except Exception as exc:
-            logger.warning("Device token last_used_at update failed: %s", exc)
     return actor
+
+
+def _is_bearer_actor(request: Request) -> bool:
+    """True when ``AuthMiddleware`` authenticated this request by a valid bearer token.
+
+    Only a token that resolved counts: an arbitrary ``Authorization`` header
+    must not lift the CSRF check or the auth rate limit.  ``via_bearer`` is
+    never set when a session cookie is present.
+    """
+    actor: ActorContext | None = getattr(request.state, "actor", None)
+    return actor is not None and actor.via_bearer
 
 
 # ---------------------------------------------------------------------------
@@ -337,13 +332,13 @@ class AuthPathMiddleware(BaseHTTPMiddleware):
 
             request._receive = _replay_receive  # noqa: SLF001
 
-        # Bearer-only requests skip the origin check: browsers never attach an
-        # Authorization header by themselves, so they cannot be forged
-        # cross-site.  Any request carrying the session cookie is still checked.
+        # Requests authenticated by a valid bearer token skip the origin check:
+        # browsers never attach an Authorization header by themselves, so they
+        # cannot be forged cross-site.  A cookie request is always checked.
         if (
             cfg.auth_mode is AuthMode.MULTIUSER
             and request.method in _UNSAFE_METHODS
-            and not is_bearer_only(request)
+            and not _is_bearer_actor(request)
         ):
             error = self._check_origin(request, cfg)
             if error is not None:
@@ -433,7 +428,9 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         if (
             cfg.auth_mode is AuthMode.MULTIUSER
             and request.url.path.startswith(_AUTH_PATH_PREFIX)
-            and not (request.url.path == _WEB_SESSION_PATH and is_bearer_only(request))
+            and not (
+                request.url.path == _WEB_SESSION_PATH and _is_bearer_actor(request)
+            )
         ):
             from snore.api.client_ip import get_client_ip  # noqa: PLC0415
 

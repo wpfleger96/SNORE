@@ -11,15 +11,12 @@ from __future__ import annotations
 import hashlib
 import secrets
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from snore.database import models
-
-# last_used_at is a coarse activity hint; bound the write rate.
-_TOUCH_INTERVAL = timedelta(minutes=1)
 
 
 def hash_device_token(raw: str) -> str:
@@ -49,18 +46,6 @@ def is_live(device: models.DeviceToken, user: models.User) -> bool:
         and device.revoked_at is None
         and user.disabled_at is None
         and device.session_version == user.session_version
-    )
-
-
-def needs_touch(device: models.DeviceToken, now: datetime) -> bool:
-    return device.last_used_at is None or now - device.last_used_at >= _TOUCH_INTERVAL
-
-
-async def touch(db: AsyncSession, device_id: int, now: datetime) -> None:
-    await db.execute(
-        update(models.DeviceToken)
-        .where(models.DeviceToken.id == device_id)
-        .values(last_used_at=now)
     )
 
 

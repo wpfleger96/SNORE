@@ -21,10 +21,12 @@ Security controls
   repeated wrong ``current_password`` attempts are throttled per
   (canonical_email, client_ip).
 - Password change bumps ``session_version`` and re-issues the caller's
-  session cookie so the change takes effect immediately without logout.
+  session (keeping a device caller's binding) so the change takes effect
+  immediately without logout.
 - Google unlink deletes auth_identities rows, bumps ``session_version``,
   and clears the session cookie so the user must re-authenticate with their
-  password.  Blocked with 409 when no password is set (lockout prevention).
+  password.  The bump also signs out every mobile app device token, the
+  calling device included.  Blocked with 409 when no password is set (lockout prevention).
 - Preference updates reject unknown fields (extra="forbid") to prevent
   silent key accumulation in the stored JSON blob.
 - All mutating endpoints require ``RequireWritable``, which blocks demo
@@ -280,8 +282,9 @@ async def unlink_google(
 
     Blocked with 409 when the account has no password — removing Google would
     eliminate the user's only sign-in method.  On success, bumps
-    ``session_version`` (invalidates all cookies) and clears the caller's
-    session cookie so they must re-authenticate with their password.
+    ``session_version`` (invalidates all cookies and every device token,
+    including the calling app's) and clears the caller's session cookie so
+    they must re-authenticate with their password.
     """
     from snore.api.config import get_config  # noqa: PLC0415
 

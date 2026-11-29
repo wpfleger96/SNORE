@@ -1,8 +1,9 @@
 """Signed session cookie serialisation.
 
-The cookie holds only ``{user_id, active_profile_id, session_version}``, plus
-``device_token_id`` for a device-bound cookie issued to the app's web view —
-no role, email, PII, or OAuth tokens.  ItsDangerous TimestampSigner is used
+The cookie holds only ``user_id:active_profile_id:session_version``, plus
+``:device_token_id`` for a device-bound cookie issued to the app's web view —
+no role, email, PII, or OAuth tokens.  Cookies issued before this format
+carried a JSON payload; those still decode.  ItsDangerous TimestampSigner is used
 for HMAC signing; it is NOT encryption (signed ≠ encrypted).
 
 Cookie attributes:
@@ -53,15 +54,16 @@ def encode_session(
     session_version: int,
     device_token_id: int | None = None,
 ) -> str:
-    """Produce a signed, opaque session token."""
-    data: dict[str, int] = {
-        "u": user_id,
-        "p": active_profile_id,
-        "v": session_version,
-    }
+    """Produce a signed, opaque session token.
+
+    The payload is ``u:p:v`` or ``u:p:v:d``: only digits and colons, so the
+    signed value is a bare RFC 6265 cookie-octet string that strict cookie
+    parsers (e.g. Dart's) accept without quoting or escapes.
+    """
+    fields = [user_id, active_profile_id, session_version]
     if device_token_id is not None:
-        data["d"] = device_token_id
-    payload = json.dumps(data, separators=(",", ":"))
+        fields.append(device_token_id)
+    payload = ":".join(str(f) for f in fields)
     return _make_signer(secret).sign(payload).decode()
 
 
@@ -69,6 +71,9 @@ def decode_session(
     secret: str, token: str, max_age: int = COOKIE_MAX_AGE_SECONDS
 ) -> SessionClaims | None:
     """Decode and validate a session token.
+
+    Accepts the current ``u:p:v[:d]`` payload and the legacy JSON payload, so
+    cookies issued before the format change stay valid until they expire.
 
     Returns:
         The claims on success; ``None`` if the token is absent, malformed,
@@ -78,14 +83,14 @@ def decode_session(
         return None
     try:
         raw = _make_signer(secret).unsign(token.encode(), max_age=max_age).decode()
-        data = json.loads(raw)
-        device = data.get("d")
-        return SessionClaims(
-            int(data["u"]),
-            int(data["p"]),
-            int(data["v"]),
-            None if device is None else int(device),
-        )
+        if raw.startswith("{"):
+            data = json.loads(raw)
+            return SessionClaims(int(data["u"]), int(data["p"]), int(data["v"]))
+        fields = [int(f) for f in raw.split(":")]
+        if len(fields) not in (3, 4):
+            return None
+        u, p, v, *d = fields
+        return SessionClaims(u, p, v, d[0] if d else None)
     except (SignatureExpired, BadSignature):
         return None
     except (KeyError, ValueError, TypeError, AttributeError):
@@ -147,13 +152,3 @@ def get_bearer_token(request: Request) -> str:
     if scheme.lower() != "bearer":
         return ""
     return credentials.strip()
-
-
-def is_bearer_only(request: Request) -> bool:
-    """True when the request authenticates by bearer token and carries no session cookie.
-
-    Browsers never attach an ``Authorization`` header on their own, so such a
-    request cannot be a cross-site forgery.  A request that also carries the
-    cookie is treated as a cookie request everywhere.
-    """
-    return bool(get_bearer_token(request)) and not get_session_token(request)

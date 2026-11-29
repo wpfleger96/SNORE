@@ -2,7 +2,8 @@
 
 The native app authenticates with ``Authorization: Bearer <token>``; its web
 view gets a session cookie bound to the same row.  Only the token's SHA-256
-is stored.  ``session_version`` must match ``users.session_version`` for the
+is stored.  Deleting a profile clears the token's profile links instead of
+deleting the token.  ``session_version`` must match ``users.session_version`` for the
 token to resolve, so a password change elsewhere still signs the device out.
 
 Revision ID: 024_device_tokens
@@ -34,7 +35,7 @@ def upgrade() -> None:
         sa.Column("user_id", sa.Integer(), nullable=False),
         sa.Column("token_hash", sa.String(64), nullable=False),
         sa.Column("name", sa.String(100), nullable=False),
-        sa.Column("active_profile_id", sa.Integer(), nullable=False),
+        sa.Column("active_profile_id", sa.Integer(), nullable=True),
         sa.Column("sync_profile_id", sa.Integer(), nullable=True),
         sa.Column("session_version", sa.Integer(), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
@@ -52,13 +53,13 @@ def upgrade() -> None:
             ["active_profile_id"],
             ["profiles.id"],
             name="fk_device_tokens_active_profile_id_profiles",
-            ondelete="CASCADE",
+            ondelete="SET NULL",
         ),
         sa.ForeignKeyConstraint(
             ["sync_profile_id"],
             ["profiles.id"],
             name="fk_device_tokens_sync_profile_id_profiles",
-            ondelete="CASCADE",
+            ondelete="SET NULL",
         ),
     )
     op.create_index(_INDEX, _TABLE, ["user_id"])
