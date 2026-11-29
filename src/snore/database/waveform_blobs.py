@@ -165,10 +165,10 @@ def _decode_rows[T](
     Runs on a worker thread, so ``rows`` holds plain values, never ORM objects.
     """
     for session_id, channel, blob, sample_count, sample_rate in rows:
-        if not blob or not sample_count:
-            continue
         try:
-            timestamps, samples = deserialize_waveform_blob(blob, sample_count)
+            timestamps, samples = deserialize_waveform_blob(
+                blob or b"", sample_count or 0
+            )
             values[channel][session_id] = reduce(
                 channel, timestamps, samples, sample_rate or 0.0
             )
@@ -204,10 +204,10 @@ async def decode_channel_series[T](
 
     ``values`` is channel -> session_id -> ``reduce(channel, timestamps,
     samples, sample_rate)``, the raw samples including sentinels.  ``corrupt``
-    is channel -> ids of sessions whose blob could not be decoded or whose
-    reducer raised ``ValueError``, each logged once as a warning.  Every
-    requested channel is a key of both, and a session without a usable row for
-    a channel is absent from its ``values`` map.
+    is channel -> ids of sessions whose blob could not be decoded (including an
+    empty or missing blob) or whose reducer raised ``ValueError``, each logged
+    once as a warning.  Every requested channel is a key of both, and a session
+    without a row for a channel is absent from both.
 
     Blobs are fetched in batches and decoded off the event loop.  There is no
     ownership check here: callers pass ids already scoped to the profile.

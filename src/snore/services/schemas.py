@@ -21,6 +21,15 @@ from snore.metrics import (
 from snore.provenance import IndexSource, experimental_field
 
 __all__ = [
+    "EventLane",
+    "LaneCompleteness",
+    "LaneMarker",
+    "NightChannel",
+    "NightOverlap",
+    "NightSegment",
+    "NightSession",
+    "NightSpan",
+    "NightTimeline",
     "HEADLINE_INDEX_DESCRIPTION",
     "INDEX_SOURCE_DESCRIPTION",
     "TIME_IN_APNEA_DESCRIPTION",
@@ -906,6 +915,7 @@ class SessionDetail(BaseModel):
     """Detailed view of a single session with all metadata."""
 
     id: int
+    device_id: int = Field(description="The device that recorded the session")
     device_session_id: str
     device_manufacturer: str | None
     device_model: str | None
@@ -1905,3 +1915,142 @@ class DeleteDataResult(BaseModel):
             " size_before_mb when the VACUUM could not run."
         ),
     )
+
+
+# ---------------------------------------------------------------------------
+# Night timeline (the Day page's stacked charts and event lanes)
+# ---------------------------------------------------------------------------
+
+_NIGHT_OFFSET = "Seconds from night_start"
+
+
+class NightSession(BaseModel):
+    """An enabled session placed on the night's axis."""
+
+    session_id: int
+    offset_seconds: float = Field(description=_NIGHT_OFFSET)
+    duration_seconds: float
+
+
+class NightSpan(BaseModel):
+    """A session's stretch on the night's axis (a mask-on span)."""
+
+    session_id: int
+    offset_seconds: float = Field(description=_NIGHT_OFFSET)
+    duration_seconds: float
+
+
+class NightOverlap(BaseModel):
+    """One stretch where two or more enabled sessions record at once."""
+
+    session_ids: list[int] = Field(description="Sessions recording, ascending")
+    offset_seconds: float = Field(description=_NIGHT_OFFSET)
+    duration_seconds: float
+
+
+class LaneMarker(BaseModel):
+    """One event on a lane."""
+
+    session_id: int
+    event_type: str = Field(
+        description="The stored event code; CAA stays CAA in the CA lane"
+    )
+    kind: Literal["flag", "span"] = Field(description="The lane's kind")
+    offset_seconds: float = Field(
+        description=(
+            "Flag: where the tick is drawn, the event's end (start plus its recorded "
+            "duration, or its start when none was recorded). Span: the span's start. "
+            + _NIGHT_OFFSET
+        )
+    )
+    duration_seconds: float | None = Field(
+        description="Flag: the recorded event length; span: the span's length"
+    )
+    source: Literal["device", "derived"] = Field(
+        description="derived: a Large Leak span from the 24 L/min leak redline"
+    )
+
+
+class EventLane(BaseModel):
+    lane: str = Field(description="Lane key, e.g. CA or LL")
+    label: str
+    kind: Literal["flag", "span"]
+    markers: list[LaneMarker] = Field(description="Ascending by offset")
+
+
+class LaneCompleteness(BaseModel):
+    derived_large_leak_truncated: bool = Field(
+        description="True when derived Large Leak spans were left out of the lane"
+    )
+    derived_large_leak_unavailable: bool = Field(
+        description=(
+            "True when any enabled session's leak data could not be decoded; derived "
+            "Large Leak spans are then left out for the whole night, and the lane holds "
+            "only device-recorded Large Leak events"
+        )
+    )
+
+
+class NightTimeline(BaseModel):
+    """One night's sessions and event lanes on a single axis."""
+
+    date: date
+    device_id: int | None = Field(description="The device the night resolved to")
+    other_device_ids: list[int] = Field(
+        description="Other devices with a night on this date, ascending"
+    )
+    night_start: datetime | None = Field(
+        description=(
+            "Device wall-clock start of the earliest enabled session; null when the "
+            "night has none"
+        )
+    )
+    duration_seconds: float = Field(
+        description="night_start to the end of the last enabled session"
+    )
+    sessions: list[NightSession]
+    excluded_session_count: int = Field(description="Disabled sessions on the date")
+    overlaps: list[NightOverlap]
+    mask_on_spans: list[NightSpan] | None = Field(
+        description="Null when any session's mask segments are unknown"
+    )
+    lanes: list[EventLane] = Field(
+        description=(
+            "Every lane the device has ever produced an event for, in OSCAR's Daily "
+            "order, empty on a night without one"
+        )
+    )
+    completeness: LaneCompleteness
+    channels: list[str] = Field(
+        description="Channels at least one enabled session recorded, in chart order"
+    )
+
+
+class NightSegment(BaseModel):
+    session_id: int
+    timestamps: list[float] = Field(description=_NIGHT_OFFSET + ", ascending")
+    values: list[float | None] = Field(
+        description="Samples; null marks a recording gap inside the session"
+    )
+
+
+class NightChannel(BaseModel):
+    """One channel across a night's enabled sessions."""
+
+    device_id: int
+    unit: str
+    sample_rate: float
+    categorical: bool = Field(description="Codes: draw as steps with integer ticks")
+    segments: list[NightSegment] = Field(
+        description="One per enabled session that recorded the channel, by start"
+    )
+    total_samples: int = Field(description="Samples inside the window")
+    returned_samples: int
+    thinning: Literal["none", "lttb", "run_starts", "unavailable"] = Field(
+        description=(
+            "none: every sample; lttb: thinned; run_starts: each code change kept "
+            "(exact as steps); unavailable: too many code changes for max_points, no "
+            "samples returned"
+        )
+    )
+    too_dense: bool = Field(description="thinning is unavailable")

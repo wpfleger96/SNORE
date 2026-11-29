@@ -89,18 +89,18 @@ def lttb_downsample(
         point_a_x = timestamps[a]
         point_a_y = values[a]
 
-        max_area = -1.0
-        max_area_point = range_start
-
-        for j in range(range_start, range_end):
-            area = abs(
-                (point_a_x - avg_x) * (values[j] - point_a_y)
-                - (point_a_x - timestamps[j]) * (avg_y - point_a_y)
-            )
-
-            if area > max_area:
-                max_area = area
-                max_area_point = j
+        # Vectorised so the bucket scan runs in numpy, not the interpreter, and
+        # a worker thread doing it barely holds the GIL.
+        areas = np.abs(
+            (point_a_x - avg_x) * (values[range_start:range_end] - point_a_y)
+            - (point_a_x - timestamps[range_start:range_end]) * (avg_y - point_a_y)
+        )
+        # A missing sample scores -1, the old loop's floor, so it never beats a
+        # real one; an all-missing bucket keeps its first point, as before.
+        areas = np.where(np.isnan(areas), -1.0, areas)
+        max_area_point = (
+            range_start + int(np.argmax(areas)) if len(areas) else range_start
+        )
 
         sampled_indices[i] = max_area_point
         a = max_area_point

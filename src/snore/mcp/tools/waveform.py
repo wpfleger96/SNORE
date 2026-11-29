@@ -306,7 +306,7 @@ def register(mcp: FastMCP) -> None:
 
     render_window.__doc__ = (
         "PNG chart of one therapy-night window, one panel per channel. Window cap "
-        "is 900 s; a wider window is an error. Channels are named as in "
+        "is 900 s; a wider window is an error (use ``render_night``). Channels are named as in "
         "``get_waveform``; missing channels are noted in the image title. A "
         "``device_id`` with no enabled session on the date and no ``session_id`` "
         'returns a "No waveform data" PNG; without ``device_id`` such a date is '

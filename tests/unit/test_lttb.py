@@ -148,3 +148,18 @@ class TestLTTBDownsampling:
         assert len(v_down) == 2000
         assert t_down[0] == timestamps[0]
         assert t_down[-1] == timestamps[-1]
+
+
+@pytest.mark.parametrize(
+    ("values", "expected"),
+    [
+        ([0, 0, 0, 1, np.nan, 0], [0, 3, 5, 5]),  # a real peak beats a missing one
+        ([0, 1, np.nan, np.nan, 2, 0], [0, 4, 5, 5]),
+        ([0, np.nan, np.nan, np.nan, np.nan, 0], [0, 3, 5, 5]),  # all missing
+        ([0, 1, 0, np.nan, np.nan, np.nan, 1, 0], [0, 6, 7, 7]),
+    ],
+)
+def test_missing_samples_pick_as_the_scalar_loop_did(values, expected):
+    timestamps = np.arange(len(values), dtype=float)
+    t_down, _ = lttb_downsample(timestamps, np.array(values, dtype=float), 4)
+    assert t_down.astype(int).tolist() == expected

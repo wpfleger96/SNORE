@@ -952,6 +952,8 @@ class TestDefaultToolsReadNoBreaths:
             "compare_epochs": {"epochs": [_epoch("A", d, d).model_dump()]},
             "get_waveform": waveform_window,
             "render_window": waveform_window,
+            "get_night_timeline": {"date": d.isoformat()},
+            "render_night": {"date": d.isoformat()},
         }
         _, sess = await _make_day_session(async_db_session, device, d, ahi=4.2)
         await _make_apple_night(async_db_session, async_test_profile.id, d, 25200.0)

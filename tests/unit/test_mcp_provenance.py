@@ -73,6 +73,8 @@ EXPERIMENTAL_TOOLS = [
 ]
 # Tool closures return dict[str, Any]; test_default_tool_model_matches_impl_return
 # links this map to the impls.
+from snore.services.schemas import NightTimeline  # noqa: E402
+
 DEFAULT_TOOLS: dict[str, type[BaseModel] | None] = {
     "get_data_overview": DataOverviewResponse,
     "get_settings_timeline": SettingsTimelineResponse,
@@ -87,6 +89,8 @@ DEFAULT_TOOLS: dict[str, type[BaseModel] | None] = {
     "compare_epochs": CompareEpochsResponse,
     "get_waveform": WaveformWindowResponse,
     "render_window": None,  # PNG of device samples
+    "get_night_timeline": NightTimeline,
+    "render_night": None,  # PNG of device samples and lanes
 }
 # Nightly respiratory values and the source field that says where each comes from.
 NIGHTLY_RESPIRATORY_SOURCES = {
@@ -435,7 +439,10 @@ _IMPL_NAMES = {
 class TestResponseExperimentalFlag:
     @pytest.mark.parametrize(
         "tool_name",
-        [*(t for t in DEFAULT_TOOLS if t != "render_window"), *EXPERIMENTAL_TOOLS],
+        [
+            *(t for t in DEFAULT_TOOLS if t not in {"render_window", "render_night"}),
+            *EXPERIMENTAL_TOOLS,
+        ],
     )
     async def test_registered_tool_flags_exactly_experimental_responses(
         self, tool_name: str
