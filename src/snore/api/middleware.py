@@ -68,6 +68,8 @@ HEALTH_SAMPLES_PATH = "/api/v1/health/samples"
 _AUTH_BODY_LIMIT = 16 * 1024  # conservative cap for every auth endpoint
 # The largest batch the schema accepts: 2,000 samples with every string at its
 # length limit in 4-byte UTF-8, plus 2,000 deleted UUIDs, is about 6.6 MiB.
+# That assumes strings are sent as raw UTF-8, as Swift's JSONEncoder does;
+# \uXXXX-escaped strings are larger and could exceed the cap.
 _HEALTH_SAMPLES_BODY_LIMIT = 8 * 1024 * 1024
 
 # Body ceilings by path prefix, enforced while the body streams in.

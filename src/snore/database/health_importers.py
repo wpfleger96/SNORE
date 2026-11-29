@@ -86,14 +86,16 @@ class HealthSampleImporter:
         # expression index (COALESCE sentinels). A column-list conflict target would
         # not match it; the catch-all form maps to INSERT OR IGNORE in SQLite and
         # ON CONFLICT DO NOTHING in PostgreSQL, both of which work without a target.
-        stmt = insert(HealthSample).on_conflict_do_nothing().values(rows)
-        result = await db.execute(stmt)
+        # An executemany on the Core table: the statement compiles once per row
+        # shape, where a multi-VALUES statement recompiled all ~28,000 bind
+        # parameters on every batch.  (The ORM class would take the bulk path.)
+        result = await db.execute(
+            insert(cast("Table", HealthSample.__table__)).on_conflict_do_nothing(),
+            rows,
+        )
 
-        # rowcount from a single multi-VALUES INSERT OR IGNORE reflects
-        # SQLite's changes() count = rows actually inserted (not ignored).
-        # Per tests (see test_health_importers.py), this is reliable under aiosqlite
-        # for multi-row inserts because SQLAlchemy emits one cursor.execute() call
-        # (not executemany), so sqlite3_changes() is accurate.
+        # sqlite3's executemany rowcount sums changes() over the rows, so it
+        # counts rows actually inserted, not ignored (see test_health_importers.py).
         rowcount: int = getattr(result, "rowcount", -1)
         inserted = rowcount if rowcount >= 0 else 0
         skipped = len(samples) - inserted

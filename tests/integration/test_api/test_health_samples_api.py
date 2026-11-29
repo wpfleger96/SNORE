@@ -330,6 +330,31 @@ class TestUuidIdentity:
         summaries = _summaries(db_session, test_profile.id)
         assert [s.night_date for s in summaries] == [date(2026, 11, 28)]
 
+    def test_resent_uuid_moving_onto_pre_existing_row_counts_as_adopted(
+        self, client, db_session, test_profile
+    ):
+        a = _sleep()
+        b = _sleep(stage="Awake")
+        client.post(_URL, json={"profile_id": test_profile.id, "samples": [a, b]})
+
+        resp = client.post(
+            _URL,
+            json={
+                "profile_id": test_profile.id,
+                "samples": [{**a, "value_text": "Awake"}],
+            },
+        )
+
+        assert resp.json()["inserted"] == 0
+        assert resp.json()["adopted"] == 1
+        assert resp.json()["skipped_duplicates"] == 0
+        assert resp.json()["deleted"] == 1
+        (row,) = _rows(db_session, test_profile.id)
+        assert _uuids(db_session, test_profile.id) == {
+            a["uuid"]: row.id,
+            b["uuid"]: row.id,
+        }
+
     def test_resent_uuid_keeps_old_row_still_mapped_by_another_uuid(
         self, client, db_session, test_profile
     ):
@@ -545,10 +570,11 @@ class TestValidation:
             _sleep(uuid="not-a-uuid"),
             _sleep(start_time="2026-11-27T23:10:00+00:00"),
             _sleep(start_time="2026-11-28T00:03:00"),
-            _sleep(start_time="0001-01-01T00:00:00"),
-            _sleep(end_time="9999-12-31T23:59:59"),
-            _sleep(start_time="1969-12-31T23:59:59"),
-            _sleep(end_time="2100-01-01T00:00:00"),
+            # Zero-length samples, so only the bounds check can reject them.
+            _sleep(start_time="0001-01-01T00:00:00", end_time="0001-01-01T00:00:00"),
+            _sleep(start_time="9999-12-31T23:59:59", end_time="9999-12-31T23:59:59"),
+            _sleep(start_time="1969-12-31T23:59:59", end_time="1969-12-31T23:59:59"),
+            _sleep(start_time="2100-01-01T00:00:00", end_time="2100-01-01T00:00:00"),
             _sleep(end_time="2026-11-30T00:00:00"),
         ],
         ids=[

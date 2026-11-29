@@ -88,7 +88,8 @@ async def get_night_samples(
     return await service.get_night_samples(night_date, source_name=source_name)
 
 
-# HealthKit reports each type in one fixed unit (provisional until the on-device check of HealthKit data).
+# HealthKit reports each type in one fixed unit (provisional until the
+# on-device check of HealthKit data).
 _HEALTHKIT_UNITS: dict[str, str] = {
     SPO2_TYPE: "%",
     RESPIRATORY_RATE_TYPE: "count/min",

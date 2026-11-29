@@ -4380,6 +4380,9 @@ export interface components {
         /**
          * HealthKitBatchResult
          * @description Result of applying one HealthKit sync batch (``POST /health/samples``).
+         *
+         *     ``inserted`` and ``deleted`` count rows; ``adopted`` and
+         *     ``skipped_duplicates`` count samples.
          */
         HealthKitBatchResult: {
             /**
@@ -4414,7 +4417,7 @@ export interface components {
             device_info?: string | null
             /**
              * End Time
-             * @description Local wall-clock time with no offset, YYYY-MM-DDTHH:MM:SS
+             * @description Local wall-clock time with no offset, YYYY-MM-DDTHH:MM:SS. From 1970-01-01 up to, not including, 2100-01-01. Fractional seconds are truncated. A sample spans at most 2 days.
              * @example 2026-11-27T23:10:00
              */
             end_time: string
@@ -4432,7 +4435,7 @@ export interface components {
             source_version?: string | null
             /**
              * Start Time
-             * @description Local wall-clock time with no offset, YYYY-MM-DDTHH:MM:SS
+             * @description Local wall-clock time with no offset, YYYY-MM-DDTHH:MM:SS. From 1970-01-01 up to, not including, 2100-01-01. Fractional seconds are truncated. A sample spans at most 2 days.
              * @example 2026-11-27T23:10:00
              */
             start_time: string
@@ -4449,7 +4452,7 @@ export interface components {
             device_info?: string | null
             /**
              * End Time
-             * @description Local wall-clock time with no offset, YYYY-MM-DDTHH:MM:SS
+             * @description Local wall-clock time with no offset, YYYY-MM-DDTHH:MM:SS. From 1970-01-01 up to, not including, 2100-01-01. Fractional seconds are truncated. A sample spans at most 2 days.
              * @example 2026-11-27T23:10:00
              */
             end_time: string
@@ -4464,7 +4467,7 @@ export interface components {
             source_version?: string | null
             /**
              * Start Time
-             * @description Local wall-clock time with no offset, YYYY-MM-DDTHH:MM:SS
+             * @description Local wall-clock time with no offset, YYYY-MM-DDTHH:MM:SS. From 1970-01-01 up to, not including, 2100-01-01. Fractional seconds are truncated. A sample spans at most 2 days.
              * @example 2026-11-27T23:10:00
              */
             start_time: string

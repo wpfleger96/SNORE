@@ -579,7 +579,10 @@ HEALTH_SYNC_MAX_DURATION = timedelta(days=2)
 
 def _local_wall_time(value: datetime) -> datetime:
     if not HEALTH_SYNC_EARLIEST <= value < HEALTH_SYNC_LATEST:
-        raise ValueError("time must be from 1970 up to, not including, 2100")
+        raise ValueError(
+            f"time must be from {HEALTH_SYNC_EARLIEST:%Y-%m-%d} up to, not including,"
+            f" {HEALTH_SYNC_LATEST:%Y-%m-%d}"
+        )
     # The export.zip import stores whole seconds; match it so the dedup key does.
     return value.replace(microsecond=0)
 
@@ -591,7 +594,12 @@ LocalWallTime = Annotated[
     WithJsonSchema(
         {
             "type": "string",
-            "description": "Local wall-clock time with no offset, YYYY-MM-DDTHH:MM:SS",
+            "description": (
+                "Local wall-clock time with no offset, YYYY-MM-DDTHH:MM:SS."
+                f" From {HEALTH_SYNC_EARLIEST:%Y-%m-%d} up to, not including,"
+                f" {HEALTH_SYNC_LATEST:%Y-%m-%d}. Fractional seconds are truncated."
+                f" A sample spans at most {HEALTH_SYNC_MAX_DURATION.days} days."
+            ),
             "examples": ["2026-11-27T23:10:00"],
         }
     ),
@@ -618,7 +626,9 @@ class _HealthKitSampleBase(BaseModel):
         if self.end_time < self.start_time:
             raise ValueError("end_time must not be before start_time")
         if self.end_time - self.start_time > HEALTH_SYNC_MAX_DURATION:
-            raise ValueError("a sample may span at most 2 days")
+            raise ValueError(
+                f"a sample may span at most {HEALTH_SYNC_MAX_DURATION.days} days"
+            )
         return self
 
 

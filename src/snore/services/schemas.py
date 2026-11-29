@@ -1876,7 +1876,11 @@ class RecordsResponse(BaseModel):
 
 
 class HealthKitBatchResult(BaseModel):
-    """Result of applying one HealthKit sync batch (``POST /health/samples``)."""
+    """Result of applying one HealthKit sync batch (``POST /health/samples``).
+
+    ``inserted`` and ``deleted`` count rows; ``adopted`` and
+    ``skipped_duplicates`` count samples.
+    """
 
     inserted: int = Field(description="Sample rows created for content not stored yet")
     adopted: int = Field(
