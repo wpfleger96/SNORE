@@ -22,6 +22,11 @@ export interface ZoomControl {
 // double-click on any chart must drop all of them, or one firing late would undo the reset.
 const controls = new Set<{ abandonDrag: () => void }>()
 
+/** Drop every chart's pending drag zoom. Every reset path calls this before resetting. */
+export function abandonPendingZooms(): void {
+    controls.forEach((c) => c.abandonDrag())
+}
+
 export function createZoomControl(opts: {
     startEpoch: () => number
     onZoom: (startSec: number, endSec: number) => void
@@ -71,7 +76,7 @@ export function createZoomControl(opts: {
         },
         bind: {
             dblclick: () => () => {
-                controls.forEach((c) => c.abandonDrag())
+                abandonPendingZooms()
                 opts.onReset()
                 return null
             },

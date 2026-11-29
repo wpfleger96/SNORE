@@ -62,7 +62,7 @@
                 :bands="chart.type === 'leak' ? largeLeakBands : undefined"
                 :sync-key="syncKey"
                 :start-epoch="startEpoch"
-                :window="shownWindow ?? { start: 0, end: durationSec }"
+                :window="window"
                 :refetching="chart.loading"
                 @zoom="onZoom"
                 @reset="emit('reset')"
@@ -78,7 +78,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, shallowRef, computed, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import uPlot from 'uplot'
 import { X, Loader2, AlertTriangle } from '@lucide/vue'
 import {
@@ -108,6 +108,8 @@ const props = defineProps<{
     startEpoch: number
     cacheRegistry: WaveformCacheRegistry
     durationSec: number
+    // The page-owned x range every chart shows and loads (the whole session when unzoomed).
+    window: ZoomWindow
 }>()
 
 const emit = defineEmits<{
@@ -149,13 +151,12 @@ function kickChartPrefetch(chart: ChartState, startSec: number, endSec: number):
     })
 }
 
-async function loadChart(chart: ChartState, startSec?: number, endSec?: number): Promise<void> {
+async function loadChart(chart: ChartState): Promise<void> {
     // A newer request (even a cache hit) supersedes any in-flight fetch and pending prefetch.
     chartAborts.get(chart.id)?.abort()
     chartPrefetch.get(chart.id)?.abort()
     chartPrefetch.delete(chart.id)
-    const start = startSec ?? 0
-    const end = endSec ?? props.durationSec
+    const { start, end } = props.window
     const cache = props.cacheRegistry.getCache(chart.type)
 
     const resolved = cache.resolve(start, end, props.durationSec)
@@ -223,18 +224,16 @@ function updateChartType(idx: number, newType: string): void {
     void loadChart(chart)
 }
 
-// The window every chart shows; null is the whole session. Every synced chart emits the same window
-// after one drag; only the first may reload, or each chart would reload once per chart.
-const shownWindow = shallowRef<ZoomWindow | null>(null)
-
+// Every synced chart emits the same window after one drag; only a new window goes to the page,
+// whose updated `window` then reloads every chart once.
 function onZoom(startSec: number, endSec: number): void {
-    if (sameWindow(shownWindow.value, { start: startSec, end: endSec })) return
-    shownWindow.value = { start: startSec, end: endSec }
-    for (const chart of charts.value) {
-        void loadChart(chart, startSec, endSec)
-    }
-    emit('zoom', startSec, endSec)
+    if (!sameWindow(props.window, { start: startSec, end: endSec })) emit('zoom', startSec, endSec)
 }
+
+watch(
+    () => props.window,
+    () => charts.value.forEach((chart) => void loadChart(chart)),
+)
 
 onMounted(() => {
     const types = props.initialTypes ?? [props.availableTypes[0] ?? 'flow']
@@ -248,18 +247,6 @@ onBeforeUnmount(() => {
 
 defineExpose({
     addChart,
-    resetZoom() {
-        shownWindow.value = null
-        for (const chart of charts.value) {
-            void loadChart(chart)
-        }
-    },
-    zoomTo(startSec: number, endSec: number) {
-        shownWindow.value = { start: startSec, end: endSec }
-        for (const chart of charts.value) {
-            void loadChart(chart, startSec, endSec)
-        }
-    },
     get chartCount() {
         return charts.value.length
     },

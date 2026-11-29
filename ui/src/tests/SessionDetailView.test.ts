@@ -50,8 +50,21 @@ vi.mock('@/components/WaveformChart.vue', () => ({
         template: '<div />',
     },
 }))
-vi.mock('@/components/WaveformToolbar.vue', () => ({ default: { template: '<div />' } }))
-vi.mock('@/components/MultiWaveformView.vue', () => ({ default: { template: '<div />' } }))
+vi.mock('@/components/WaveformToolbar.vue', () => ({
+    default: {
+        name: 'WaveformToolbar',
+        emits: ['update:multiWaveform', 'reset-zoom', 'zoom-in', 'zoom-out', 'add-chart'],
+        template: '<div />',
+    },
+}))
+vi.mock('@/components/MultiWaveformView.vue', () => ({
+    default: {
+        name: 'MultiWaveformView',
+        props: ['window'],
+        emits: ['zoom', 'reset'],
+        template: '<div />',
+    },
+}))
 vi.mock('@/components/EventLanesChart.vue', () => ({
     default: {
         name: 'EventLanesChart',
@@ -83,6 +96,7 @@ vi.mock('@/components/InfoHint.vue', () => ({
 import { getSession } from '@/api/sessions'
 import { getSessionEvents } from '@/api/events'
 import { getNightTimeline } from '@/api/days'
+import { createZoomControl } from '@/utils/uplotZoom'
 import type { EventLane } from '@/types'
 import SessionDetailView from '@/views/SessionDetailView.vue'
 
@@ -580,6 +594,49 @@ describe('SessionDetailView lanes zoom', () => {
             expect(loadWindow).toHaveBeenLastCalledWith()
         } finally {
             waveform.data = null
+        }
+    })
+
+    it('test_entering_multi_mode_keeps_the_charts_on_the_lanes_window', async () => {
+        vi.mocked(getNightTimeline).mockResolvedValue(TIMELINE as never)
+        const wrapper = await mountSession(null, { device_id: 4 })
+        lanesChart(wrapper).vm.$emit('zoom', 100, 160)
+        await flushPromises()
+
+        wrapper.findComponent({ name: 'WaveformToolbar' }).vm.$emit('update:multiWaveform', true)
+        await flushPromises()
+
+        const multi = wrapper.findComponent({ name: 'MultiWaveformView' })
+        expect(multi.props('window')).toEqual({ start: 100, end: 160 })
+        expect(lanesChart(wrapper).props('window')).toEqual({ start: 100, end: 160 })
+    })
+
+    it('test_reset_button_right_after_a_drag_drops_the_pending_zoom', async () => {
+        vi.useFakeTimers()
+        const dropped = vi.fn()
+        // A chart with a drag still waiting out its debounce.
+        const control = createZoomControl({
+            startEpoch: () => 0,
+            onZoom: dropped,
+            onReset: () => {},
+        })
+        const fakeChart = { scales: { x: { min: 0, max: 100 } }, setScale: vi.fn() }
+        control.onSetScale(fakeChart as never, 'x') // the build, swallowed
+        fakeChart.scales.x = { min: 30, max: 50 }
+        control.onSetScale(fakeChart as never, 'x') // the drag
+        try {
+            vi.mocked(getNightTimeline).mockResolvedValue(TIMELINE as never)
+            const wrapper = await mountSession(null, { device_id: 4 })
+
+            wrapper.findComponent({ name: 'WaveformToolbar' }).vm.$emit('reset-zoom')
+            vi.advanceTimersByTime(500)
+
+            expect(dropped).not.toHaveBeenCalled()
+            expect(fakeChart.setScale).toHaveBeenLastCalledWith('x', { min: 0, max: 100 })
+            expect(lanesChart(wrapper).props('window')).toEqual({ start: 0, end: 8 * 3600 })
+        } finally {
+            control.dispose()
+            vi.useRealTimers()
         }
     })
 

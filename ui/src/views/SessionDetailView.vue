@@ -172,6 +172,7 @@
                 :start-epoch="startEpoch"
                 :cache-registry="cacheRegistry"
                 :duration-sec="fullDuration"
+                :window="viewWindow"
                 @zoom="handleZoom"
                 @reset="handleResetZoom"
             />
@@ -1078,6 +1079,7 @@
 
 <script setup lang="ts">
 import { ref, shallowRef, computed, watch, nextTick, toRef } from 'vue'
+import { abandonPendingZooms } from '@/utils/uplotZoom'
 import { isAxiosError } from 'axios'
 import { useRoute, useRouter } from 'vue-router'
 import type { DateValue } from 'reka-ui'
@@ -1361,21 +1363,14 @@ function handleZoom(startSec: number, endSec: number): void {
 }
 
 function handleResetZoom(): void {
+    abandonPendingZooms()
     currentZoomRange.value = null
-    if (multiMode.value) {
-        multiViewRef.value?.resetZoom()
-    } else {
-        loadWindow()
-    }
+    if (!multiMode.value) loadWindow()
 }
 
 function applyZoom(startSec: number, endSec: number): void {
     currentZoomRange.value = { start: startSec, end: endSec }
-    if (multiMode.value) {
-        multiViewRef.value?.zoomTo(startSec, endSec)
-    } else {
-        loadWindow(startSec, endSec)
-    }
+    if (!multiMode.value) loadWindow(startSec, endSec)
 }
 
 function handleZoomIn(): void {

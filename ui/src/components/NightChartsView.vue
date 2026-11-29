@@ -79,6 +79,7 @@ import {
     SelectValue,
 } from '@/components/ui/select'
 import EventLanesChart from './EventLanesChart.vue'
+import { abandonPendingZooms } from '@/utils/uplotZoom'
 import { DERIVED_LARGE_LEAK_UNAVAILABLE, largeLeakLaneBands } from '@/constants/eventLanes'
 import NightChart from './NightChart.vue'
 import { WAVEFORM_LABELS, type NightTimeline } from '@/types'
@@ -124,6 +125,7 @@ function onZoom(start: number, end: number): void {
 }
 
 function resetZoom(): void {
+    abandonPendingZooms()
     view.value = null
 }
 
