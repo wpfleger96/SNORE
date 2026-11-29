@@ -34,4 +34,4 @@ SNORE_DEVELOPMENT_TEAM = ABCDE12345
 
 It can also set `BUNDLE_IDENTIFIER` to build under your own ID.
 
-**Android.** Release builds sign with a keystore kept outside the repository, named by `SNORE_ANDROID_KEYSTORE_PATH`, `SNORE_ANDROID_KEYSTORE_PASSWORD`, `SNORE_ANDROID_KEY_ALIAS` and `SNORE_ANDROID_KEY_PASSWORD`. With none set, release builds use the debug key; with only some set, the build fails.
+**Android.** Release builds sign with a keystore kept outside the repository, named by `SNORE_ANDROID_KEYSTORE_PATH`, `SNORE_ANDROID_KEYSTORE_PASSWORD`, `SNORE_ANDROID_KEY_ALIAS` and `SNORE_ANDROID_KEY_PASSWORD`. `just mobile-build-android` requires all four. A plain `flutter build` or `flutter run --release` with none set uses the debug key; with only some set, the build fails.

@@ -9,6 +9,10 @@ on:
       # The generated API client must track the server's OpenAPI schema.
       - src/snore/**
       - scripts/export_openapi.py
+      # Dependency bumps (FastAPI, Pydantic) can change the schema too.
+      - pyproject.toml
+      - uv.lock
+      - .python-version
       - local.just
       - .github/workflows/mobile.yml
   pull_request:

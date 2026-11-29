@@ -90,6 +90,12 @@ mobile-build-ios *args:
 
 # Build the Android app bundle for release (signing: see android/app/build.gradle.kts)
 mobile-build-android:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    : "${SNORE_ANDROID_KEYSTORE_PATH:?must be set for a release build}"
+    : "${SNORE_ANDROID_KEYSTORE_PASSWORD:?must be set for a release build}"
+    : "${SNORE_ANDROID_KEY_ALIAS:?must be set for a release build}"
+    : "${SNORE_ANDROID_KEY_PASSWORD:?must be set for a release build}"
     cd {{mobile_dir}} && flutter build appbundle --release
 
 # Regenerate the Dart API client in mobile/packages/snore_api from the OpenAPI spec
