@@ -1,44 +1,46 @@
 /**
  * The event-lane contract (plan section 4), mirrored from `src/snore/services/event_lanes.py`.
  * The night timeline carries lanes already ordered and labelled; the Session page builds the
- * same lanes from its own events with this table. Colours are presentation and live here only.
+ * same lanes from its own events with this table. Lane colours are the event colours.
  */
-import type { ChartBand, EventItem, EventLane, LaneMarker } from '@/types'
+import {
+    EVENT_SOLID_COLORS,
+    type ChartBand,
+    type EventItem,
+    type EventLane,
+    type LaneMarker,
+} from '@/types'
 
 interface LaneSpec {
     lane: string
     codes: string[]
     label: string
     kind: 'flag' | 'span'
-    color: string
 }
 
 export const EVENT_LANES: LaneSpec[] = [
-    { lane: 'PB', codes: ['PB'], label: 'Periodic Breathing', kind: 'span', color: '#6b7280' },
-    { lane: 'LL', codes: ['LL'], label: 'Large Leak', kind: 'span', color: '#64748b' },
+    { lane: 'PB', codes: ['PB'], label: 'Periodic Breathing', kind: 'span' },
+    { lane: 'LL', codes: ['LL'], label: 'Large Leak', kind: 'span' },
     {
         lane: 'CA',
         codes: ['CA', 'CAA'],
         label: 'Central / Clear Airway',
         kind: 'flag',
-        color: '#2563eb',
     },
-    { lane: 'MA', codes: ['MA'], label: 'Mixed Apnea', kind: 'flag', color: '#a855f7' },
-    { lane: 'OA', codes: ['OA'], label: 'Obstructive Apnea', kind: 'flag', color: '#dc2626' },
-    { lane: 'UA', codes: ['UA'], label: 'Unclassified Apnea', kind: 'flag', color: '#0d9488' },
-    { lane: 'H', codes: ['H'], label: 'Hypopnea', kind: 'flag', color: '#eab308' },
-    { lane: 'FL', codes: ['FL'], label: 'Flow Limitation', kind: 'flag', color: '#f97316' },
-    { lane: 'RE', codes: ['RE'], label: 'RERA', kind: 'flag', color: '#22c55e' },
-    { lane: 'VS', codes: ['VS'], label: 'Vibratory Snore', kind: 'flag', color: '#ec4899' },
-    { lane: 'UC', codes: ['UC'], label: 'Unclassified', kind: 'flag', color: '#9ca3af' },
+    { lane: 'MA', codes: ['MA'], label: 'Mixed Apnea', kind: 'flag' },
+    { lane: 'OA', codes: ['OA'], label: 'Obstructive Apnea', kind: 'flag' },
+    { lane: 'UA', codes: ['UA'], label: 'Unclassified Apnea', kind: 'flag' },
+    { lane: 'H', codes: ['H'], label: 'Hypopnea', kind: 'flag' },
+    { lane: 'FL', codes: ['FL'], label: 'Flow Limitation', kind: 'flag' },
+    { lane: 'RE', codes: ['RE'], label: 'RERA', kind: 'flag' },
+    { lane: 'VS', codes: ['VS'], label: 'Vibratory Snore', kind: 'flag' },
+    { lane: 'UC', codes: ['UC'], label: 'Unclassified', kind: 'flag' },
 ]
 
 export const DERIVED_LARGE_LEAK_UNAVAILABLE = 'Derived Large Leak unavailable: leak data unreadable'
 
-const FALLBACK_COLOR = '#9ca3af'
-
 export function laneColor(lane: string): string {
-    return EVENT_LANES.find((l) => l.lane === lane)?.color ?? FALLBACK_COLOR
+    return EVENT_SOLID_COLORS[lane] ?? EVENT_SOLID_COLORS.UC!
 }
 
 /**

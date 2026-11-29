@@ -7,7 +7,7 @@ import {
     largeLeakLaneBands,
     sessionLanes,
 } from '@/constants/eventLanes'
-import { EVENT_COLORS } from '@/types'
+import { EVENT_COLORS, EVENT_SOLID_COLORS } from '@/types'
 import type { EventItem } from '@/types'
 
 function evt(
@@ -19,20 +19,25 @@ function evt(
 }
 
 describe('EVENT_LANES', () => {
-    it('test_order_kinds_and_colours_match_the_contract', () => {
-        expect(EVENT_LANES.map((l) => [l.lane, l.kind, l.color])).toEqual([
-            ['PB', 'span', '#6b7280'],
-            ['LL', 'span', '#64748b'],
-            ['CA', 'flag', '#2563eb'],
-            ['MA', 'flag', '#a855f7'],
-            ['OA', 'flag', '#dc2626'],
-            ['UA', 'flag', '#0d9488'],
-            ['H', 'flag', '#eab308'],
-            ['FL', 'flag', '#f97316'],
-            ['RE', 'flag', '#22c55e'],
-            ['VS', 'flag', '#ec4899'],
-            ['UC', 'flag', '#9ca3af'],
+    it('test_order_and_kinds_match_the_contract', () => {
+        expect(EVENT_LANES.map((l) => [l.lane, l.kind])).toEqual([
+            ['PB', 'span'],
+            ['LL', 'span'],
+            ['CA', 'flag'],
+            ['MA', 'flag'],
+            ['OA', 'flag'],
+            ['UA', 'flag'],
+            ['H', 'flag'],
+            ['FL', 'flag'],
+            ['RE', 'flag'],
+            ['VS', 'flag'],
+            ['UC', 'flag'],
         ])
+    })
+
+    it('test_lane_colour_is_its_event_colour', () => {
+        expect(laneColor('OA')).toBe(EVENT_SOLID_COLORS.OA)
+        expect(laneColor('CA')).toBe(EVENT_SOLID_COLORS.CA)
     })
 
     it('test_every_coloured_event_type_has_exactly_one_lane', () => {
@@ -42,7 +47,7 @@ describe('EVENT_LANES', () => {
     })
 
     it('test_unknown_lane_gets_a_fallback_colour', () => {
-        expect(laneColor('ZZ')).toBe('#9ca3af')
+        expect(laneColor('ZZ')).toBe(EVENT_SOLID_COLORS.UC)
     })
 })
 

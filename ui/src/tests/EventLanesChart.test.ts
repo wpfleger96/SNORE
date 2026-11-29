@@ -1,6 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { mount } from '@vue/test-utils'
-import type { EventLane } from '@/types'
+import { EVENT_SOLID_COLORS, type EventLane } from '@/types'
 
 const mockState = vi.hoisted(() => ({
     opts: null as Record<string, unknown> | null,
@@ -144,7 +144,7 @@ describe('EventLanesChart', () => {
 
         const rects = draw()
         expect(rects.find((r) => r.x === 900)!.fill).toBe('hatch-pattern')
-        expect(rects.find((r) => r.x === 99)!.fill).toBe('#2563eb')
+        expect(rects.find((r) => r.x === 99)!.fill).toBe(EVENT_SOLID_COLORS.CA)
     })
 
     it('test_tooltip_names_the_original_code_time_and_duration', async () => {
