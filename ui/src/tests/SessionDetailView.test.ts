@@ -16,12 +16,13 @@ vi.mock('@/api/days', () => ({
 }))
 vi.mock('@/api/health', () => ({ getHealthNight: vi.fn() }))
 
+const loadWindow = vi.hoisted(() => vi.fn())
 vi.mock('@/composables/useWaveformWindow', () => ({
     useWaveformWindow: () => ({
         data: ref(null),
         loading: ref(false),
         error: ref(null),
-        loadWindow: vi.fn(),
+        loadWindow,
         reset: vi.fn(),
     }),
 }))
@@ -46,7 +47,8 @@ vi.mock('@/components/MultiWaveformView.vue', () => ({ default: { template: '<di
 vi.mock('@/components/EventLanesChart.vue', () => ({
     default: {
         name: 'EventLanesChart',
-        props: ['lanes'],
+        props: ['lanes', 'window'],
+        emits: ['zoom', 'reset'],
         template: '<div class="lanes-stub" />',
     },
 }))
@@ -519,5 +521,60 @@ describe('SessionDetailView derived Large Leak lane', () => {
         const wrapper = await mountSession(null, { device_id: 4 })
 
         expect(wrapper.text()).toContain('Derived Large Leak unavailable: leak data unreadable')
+    })
+})
+
+describe('SessionDetailView lanes zoom', () => {
+    beforeEach(() => vi.clearAllMocks())
+
+    const TIMELINE = {
+        sessions: [],
+        completeness: { derived_large_leak_unavailable: false },
+        lanes: [{ lane: 'OA', label: 'Obstructive Apnea', kind: 'flag', markers: [] }],
+    }
+    const lanesChart = (w: VueWrapper) => w.findComponent({ name: 'EventLanesChart' })
+
+    it('test_dragging_on_the_lanes_zooms_the_charts', async () => {
+        vi.mocked(getNightTimeline).mockResolvedValue(TIMELINE as never)
+        const wrapper = await mountSession(null, { device_id: 4 })
+
+        lanesChart(wrapper).vm.$emit('zoom', 100, 160)
+        await flushPromises()
+
+        expect(loadWindow).toHaveBeenLastCalledWith(100, 160)
+        expect(lanesChart(wrapper).props('window')).toEqual({ start: 100, end: 160 })
+    })
+
+    it('test_double_click_on_the_lanes_resets_the_zoom', async () => {
+        vi.mocked(getNightTimeline).mockResolvedValue(TIMELINE as never)
+        const wrapper = await mountSession(null, { device_id: 4 })
+        lanesChart(wrapper).vm.$emit('zoom', 100, 160)
+        await flushPromises()
+
+        lanesChart(wrapper).vm.$emit('reset')
+        await flushPromises()
+
+        expect(lanesChart(wrapper).props('window')).toBeNull()
+        expect(loadWindow).toHaveBeenLastCalledWith()
+    })
+
+    it('test_lanes_arriving_after_a_zoom_join_it', async () => {
+        let resolveTimeline: (t: unknown) => void = () => {}
+        vi.mocked(getNightTimeline).mockReturnValue(
+            new Promise((r) => (resolveTimeline = r)) as never,
+        )
+        vi.mocked(getSessionEvents).mockResolvedValue([
+            { id: 1, event_type: 'OA', offset_seconds: 500, duration_seconds: 10, start_time: 0 },
+        ])
+        const wrapper = await mountSession(null, { device_id: 4, has_event_data: true })
+        // Zoom from the toolbar's zoom-in before the timeline (and so the lanes) has arrived.
+        wrapper.findComponent({ name: 'WaveformToolbar' }).vm.$emit('zoom-in')
+        await flushPromises()
+
+        resolveTimeline(TIMELINE)
+        await flushPromises()
+
+        expect(lanesChart(wrapper).exists()).toBe(true)
+        expect(lanesChart(wrapper).props('window')).not.toBeNull()
     })
 })
