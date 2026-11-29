@@ -5,12 +5,14 @@ import { ref } from 'vue'
 
 vi.mock('@/composables/useAuth')
 vi.mock('@/api/me', () => ({ getPreferences: vi.fn() }))
+vi.mock('@/lib/embedded')
 
 // Import the production guard — guard logic comes from the real module, not a copy.
 // The default export (router instance) is used in the route resolution tests below.
 import router, { authGuard } from '@/router'
 import { useAuth } from '@/composables/useAuth'
 import { getPreferences } from '@/api/me'
+import { postToApp } from '@/lib/embedded'
 import { makeAuthMock as baseMakeAuthMock } from './helpers/mockUseAuth'
 
 function makeAuthMock(authed: boolean, local: boolean) {
@@ -47,6 +49,21 @@ describe('authGuard (production)', () => {
         makeAuthMock(false, false)
         const result = await authGuard(makeRoute('/', { authFree: true }) as never)
         expect(result).toBeUndefined()
+        expect(postToApp).not.toHaveBeenCalled()
+    })
+
+    it('test_unauthenticated_guarded_route_tells_app_session_expired_once', async () => {
+        makeAuthMock(false, false)
+        await authGuard(makeRoute('/sessions') as never)
+        // The redirect target is auth-free, so following it sends nothing more.
+        await authGuard(makeRoute('/', { authFree: true }) as never)
+        expect(vi.mocked(postToApp).mock.calls).toEqual([[{ type: 'session_expired' }]])
+    })
+
+    it('test_authenticated_navigation_never_reports_session_expired', async () => {
+        makeAuthMock(true, false)
+        await authGuard(makeRoute('/sessions') as never)
+        expect(postToApp).not.toHaveBeenCalled()
     })
 
     it('test_unauthenticated_access_to_invite_route_is_allowed', async () => {
@@ -609,5 +626,14 @@ describe('routes: day routes', () => {
         expect(resolved.name).toBe('day-experimental')
         const props = resolved.matched[0].props.default as (r: typeof resolved) => unknown
         expect(props(resolved)).toEqual({ dayDate: '2026-05-03' })
+    })
+})
+
+describe('router: reports navigation to the app', () => {
+    it('test_each_navigation_posts_route_with_full_path', async () => {
+        vi.resetAllMocks()
+        makeAuthMock(false, true)
+        await router.push('/sessions?page=2')
+        expect(postToApp).toHaveBeenLastCalledWith({ type: 'route', path: '/sessions?page=2' })
     })
 })

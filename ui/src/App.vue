@@ -72,10 +72,6 @@ watch(isMobile, (mobile) => {
     min-height: 100vh;
 }
 
-.embedded-main {
-    min-height: 100vh;
-}
-
 @media (max-width: 767.98px) {
     .app-layout {
         grid-template-columns: 1fr;
@@ -94,5 +90,11 @@ watch(isMobile, (mobile) => {
         padding-right: max(1rem, env(safe-area-inset-right, 0px));
         overflow-x: clip;
     }
+}
+
+/* After the mobile rules: embedded mode has no tab bar to clear. */
+.embedded-main {
+    min-height: 100vh;
+    padding-bottom: max(1rem, env(safe-area-inset-bottom, 0px));
 }
 </style>
