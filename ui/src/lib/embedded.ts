@@ -1,0 +1,53 @@
+/** Embedded mode: the SNORE iOS app shows this UI in a web view.
+ *
+ * The app loads `<route>?embedded=1`; the flag is kept in `sessionStorage` so
+ * in-app navigation keeps the mode.  Messages go to the app through the
+ * `SnoreApp` JavaScript channel that `webview_flutter` registers. */
+
+const STORAGE_KEY = 'snore_embedded'
+
+export type BridgeMessage =
+    | { type: 'route'; path: string }
+    | { type: 'download'; path: string; filename: string }
+    | { type: 'connect_google' }
+    | { type: 'profile_changed'; profile_id: number }
+    | { type: 'session_expired' }
+
+declare global {
+    interface Window {
+        SnoreApp?: { postMessage(message: string): void }
+    }
+}
+
+let embedded: boolean | undefined
+
+/** True when this page runs inside the app's web view. */
+export function isEmbedded(): boolean {
+    if (embedded === undefined) {
+        if (new URLSearchParams(window.location.search).get('embedded') === '1') {
+            sessionStorage.setItem(STORAGE_KEY, '1')
+        }
+        embedded = sessionStorage.getItem(STORAGE_KEY) === '1'
+    }
+    return embedded
+}
+
+/** Send a message to the app.  A no-op outside embedded mode. */
+export function postToApp(message: BridgeMessage): void {
+    if (isEmbedded()) window.SnoreApp?.postMessage(JSON.stringify(message))
+}
+
+/** Relative `/api/v1` path plus query string, for a `download` message. */
+export function apiPath(path: string, params: object = {}): string {
+    const query = new URLSearchParams(
+        Object.entries(params)
+            .filter(([, v]) => v !== undefined)
+            .map(([k, v]) => [k, String(v)]),
+    ).toString()
+    return `/api/v1${path}${query ? `?${query}` : ''}`
+}
+
+/** Test hook: forget the cached flag so the next `isEmbedded()` re-reads it. */
+export function resetEmbeddedForTests(): void {
+    embedded = undefined
+}
