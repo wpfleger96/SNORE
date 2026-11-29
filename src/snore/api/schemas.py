@@ -9,6 +9,7 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    NaiveDatetime,
     Strict,
     StringConstraints,
     model_validator,
@@ -20,6 +21,7 @@ from snore.services.schemas import (
     DayExperimentalMetrics,
     DayListItem,
     DeleteDataResult,
+    HealthKitBatchResult,
     HealthNightDetailRead,
     HealthNightSummaryRead,
     HealthSampleRead,
@@ -87,6 +89,11 @@ __all__ = [
     "HealthNightSummaryRead",
     "HealthNightDetailRead",
     "HealthSampleRead",
+    "HealthKitBatchResult",
+    "HealthKitQuantitySample",
+    "HealthKitSample",
+    "HealthKitSleepSample",
+    "HealthSamplesBatch",
 ]
 
 
@@ -546,3 +553,75 @@ class PipelineJobsListResponse(BaseModel):
 
 class DateListResponse(BaseModel):
     dates: list[date]
+
+
+# ---------------------------------------------------------------------------
+# POST /health/samples — HealthKit sync batches
+# ---------------------------------------------------------------------------
+
+HEALTH_SYNC_MAX_ITEMS = 2000
+
+HealthKitUuid = Annotated[
+    str,
+    StringConstraints(
+        pattern=r"^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
+        to_upper=True,
+    ),
+]
+"""Canonical hyphenated UUID, stored upper-case as HealthKit formats it."""
+
+
+class _HealthKitSampleBase(BaseModel):
+    # Forbidding extras is what keeps value_num off sleep samples and
+    # value_text off quantity samples.
+    model_config = ConfigDict(extra="forbid")
+
+    uuid: HealthKitUuid
+    # Provisional until the Step 0 device check: naive local wall-clock times
+    # plus the offset, the same shape the export.zip import stores.
+    start_time: NaiveDatetime
+    end_time: NaiveDatetime
+    utc_offset_seconds: int = Field(ge=-18 * 3600, le=18 * 3600)
+    source_name: str = Field(min_length=1, max_length=200)
+    source_version: str | None = Field(default=None, max_length=50)
+    device_info: str | None = Field(default=None, max_length=500)
+
+    @model_validator(mode="after")
+    def _end_not_before_start(self) -> _HealthKitSampleBase:
+        if self.end_time < self.start_time:
+            raise ValueError("end_time must not be before start_time")
+        return self
+
+
+class HealthKitSleepSample(_HealthKitSampleBase):
+    record_type: Literal["HKCategoryTypeIdentifierSleepAnalysis"]
+    value_text: Literal[
+        "InBed", "AsleepUnspecified", "Awake", "AsleepCore", "AsleepDeep", "AsleepREM"
+    ]
+
+
+class HealthKitQuantitySample(_HealthKitSampleBase):
+    record_type: Literal[
+        "HKQuantityTypeIdentifierOxygenSaturation",
+        "HKQuantityTypeIdentifierRespiratoryRate",
+        "HKQuantityTypeIdentifierAppleSleepingBreathingDisturbances",
+    ]
+    value_num: float = Field(allow_inf_nan=False)
+
+
+HealthKitSample = Annotated[
+    HealthKitSleepSample | HealthKitQuantitySample,
+    Field(discriminator="record_type"),
+]
+
+
+class HealthSamplesBatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    profile_id: int = Field(description="Must equal the device token's sync profile.")
+    samples: list[HealthKitSample] = Field(
+        default_factory=list, max_length=HEALTH_SYNC_MAX_ITEMS
+    )
+    deleted_uuids: list[HealthKitUuid] = Field(
+        default_factory=list, max_length=HEALTH_SYNC_MAX_ITEMS
+    )

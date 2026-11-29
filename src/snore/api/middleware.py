@@ -19,10 +19,11 @@
     credential.
 
     Also:
-    - Applies a 16 KiB body ceiling to all ``/api/v1/auth/`` requests via a
-      pre-read buffer in ``dispatch``.  The full body is consumed before
-      ``call_next``; if the ceiling is exceeded, 413 is returned directly so
-      ``Content-Length`` presence, accuracy, or absence is irrelevant.
+    - Applies body ceilings from ``_BODY_LIMITS`` (16 KiB for ``/api/v1/auth/``,
+      2 MiB for ``/api/v1/health/samples``) via a pre-read buffer in
+      ``dispatch``.  The full body is consumed before ``call_next``; if the
+      ceiling is exceeded, 413 is returned directly so ``Content-Length``
+      presence, accuracy, or absence is irrelevant.
     - Adds ``Cache-Control: no-store`` to all ``/api/v1/auth/`` responses,
       covering 2xx, 4xx, and framework error responses.
 
@@ -62,8 +63,86 @@ logger = logging.getLogger(__name__)
 _AUTH_PATH_PREFIX = "/api/v1/auth"
 _UNSAFE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 
-# Conservative body ceiling for all /api/v1/auth/ endpoints.
-_AUTH_BODY_LIMIT = 16 * 1024  # 16 KiB
+HEALTH_SAMPLES_PATH = "/api/v1/health/samples"
+
+_AUTH_BODY_LIMIT = 16 * 1024  # conservative cap for every auth endpoint
+_HEALTH_SAMPLES_BODY_LIMIT = 2 * 1024 * 1024  # one HealthKit sync batch
+
+# Body ceilings by path prefix, enforced while the body streams in.
+_BODY_LIMITS: tuple[tuple[str, int], ...] = (
+    (_AUTH_PATH_PREFIX, _AUTH_BODY_LIMIT),
+    (HEALTH_SAMPLES_PATH, _HEALTH_SAMPLES_BODY_LIMIT),
+)
+
+
+def _body_limit_for(path: str) -> int | None:
+    return next(
+        (limit for prefix, limit in _BODY_LIMITS if path.startswith(prefix)), None
+    )
+
+
+async def _buffer_body(request: Request, limit: int) -> Response | None:
+    """Read the whole body before the handler, enforcing ``limit`` as it streams.
+
+    Returns a terminal response (413 over the limit, 499 on disconnect) or
+    ``None`` after installing a receive that replays the buffered body.  The
+    ceiling therefore holds whether ``Content-Length`` is present, absent, false
+    or replaced by chunked encoding, and nothing is parsed or written first.
+
+    Three explicit terminal states:
+      total > limit             → immediate 413 (no further receive calls)
+      http.disconnect           → immediate 499 abort (never calls the handler)
+      http.request more_body=F  → replay once, then delegate to original receive
+    """
+    from starlette.responses import JSONResponse  # noqa: PLC0415
+
+    original_receive = request.receive  # save before any mutation
+    body_chunks: list[bytes] = []
+    total = 0
+
+    while True:
+        msg = await original_receive()
+        if msg.get("type") != "http.request":
+            # Disconnect (or an unknown ASGI message): the request is incomplete,
+            # and side-effecting handlers (e.g. /invites/redeem) must not run.
+            return Response(status_code=499, headers={"Cache-Control": "no-store"})
+        chunk = msg.get("body", b"")
+        total += len(chunk)
+        if total > limit:
+            # Do NOT drain; any further receive call can block indefinitely and
+            # bypass the rate limiter.
+            return JSONResponse(
+                {"detail": f"Request body exceeds the {_format_size(limit)} limit"},
+                status_code=413,
+                headers={"Cache-Control": "no-store"},
+            )
+        body_chunks.append(chunk)
+        if not msg.get("more_body", False):
+            break
+
+    # Replay the buffered body once, then delegate subsequent receives to the
+    # original callable so any streaming downstream work functions.
+    full_body = b"".join(body_chunks)
+    replayed = False
+
+    async def _replay_receive() -> MutableMapping[str, Any]:
+        nonlocal replayed
+        if not replayed:
+            replayed = True
+            return {"type": "http.request", "body": full_body, "more_body": False}
+        return await original_receive()
+
+    request._receive = _replay_receive  # noqa: SLF001
+    return None
+
+
+def _format_size(limit: int) -> str:
+    return (
+        f"{limit // (1024 * 1024)} MiB"
+        if limit >= 1024 * 1024
+        else f"{limit // 1024} KiB"
+    )
+
 
 # The app refreshes its web view's cookie here on every launch and foreground.
 # Requests that authenticated with a valid bearer token skip the per-IP auth
@@ -229,20 +308,15 @@ def _is_bearer_actor(request: Request) -> bool:
 
 
 class AuthPathMiddleware(BaseHTTPMiddleware):
-    """CSRF origin check + auth-path no-store + auth-body ceiling.
+    """CSRF origin check + auth-path no-store + body ceilings.
 
     In multiuser mode, rejects any unsafe-method request whose parsed origin
     does not exactly match ``AppConfig.public_origin`` or a ``dev_origins``
     entry.  Fails closed when ``public_origin`` is ``None``.
 
-    Auth-body ceiling (16 KiB):
-    The full ASGI receive stream is consumed into a buffer before ``call_next``.
-    If total bytes exceed ``_AUTH_BODY_LIMIT``, 413 is returned immediately —
-    before Starlette's body parser ever executes.  Bodies within the limit are
-    replayed via a synthetic receive callable so downstream handlers see an
-    identical stream.  This approach enforces the ceiling regardless of whether
-    the client sends ``Content-Length``, uses chunked encoding, omits the
-    header, or lies about the value.
+    Body ceilings (``_BODY_LIMITS``): ``_buffer_body`` consumes the ASGI
+    receive stream before ``call_next`` and returns 413 as soon as the path's
+    limit is exceeded, before Starlette's body parser ever executes.
     """
 
     async def dispatch(
@@ -261,77 +335,11 @@ class AuthPathMiddleware(BaseHTTPMiddleware):
 
         is_auth_path = request.url.path.startswith(_AUTH_PATH_PREFIX)
 
-        # Pre-read auth-endpoint bodies before call_next so the ceiling fires
-        # regardless of Content-Length presence or accuracy.
-        #
-        # Three explicit terminal states:
-        #   total > _AUTH_BODY_LIMIT  → immediate 413 (no further receive calls)
-        #   http.disconnect           → immediate 499 abort (never calls call_next)
-        #   http.request more_body=F  → replay once, then delegate to original receive
-        if is_auth_path:
-            original_receive = request.receive  # save before any mutation
-            body_chunks: list[bytes] = []
-            total = 0
-
-            while True:
-                msg = await original_receive()
-                msg_type = msg.get("type")
-                if msg_type == "http.request":
-                    chunk = msg.get("body", b"")
-                    total += len(chunk)
-                    if total > _AUTH_BODY_LIMIT:
-                        # Immediate 413 — do NOT drain; any further receive call
-                        # can block indefinitely and bypass the rate limiter.
-                        from starlette.responses import JSONResponse  # noqa: PLC0415
-
-                        return JSONResponse(
-                            {
-                                "detail": (
-                                    f"Request body exceeds the "
-                                    f"{_AUTH_BODY_LIMIT // 1024} KiB limit"
-                                )
-                            },
-                            status_code=413,
-                            headers={"Cache-Control": "no-store"},
-                        )
-                    body_chunks.append(chunk)
-                    if not msg.get("more_body", False):
-                        break
-                elif msg_type == "http.disconnect":
-                    # Client disconnected before completing the request.
-                    # Never invoke call_next — the request is incomplete and
-                    # side-effecting handlers (e.g. /invites/redeem) must not run.
-                    from starlette.responses import Response  # noqa: PLC0415
-
-                    return Response(
-                        status_code=499, headers={"Cache-Control": "no-store"}
-                    )
-                else:
-                    # Unknown ASGI message — treat as disconnect.
-                    from starlette.responses import Response  # noqa: PLC0415
-
-                    return Response(
-                        status_code=499, headers={"Cache-Control": "no-store"}
-                    )
-
-            # A genuine terminal http.request frame was received.
-            # Replay the buffered body once, then delegate subsequent receives
-            # to the original callable so any streaming downstream work functions.
-            full_body = b"".join(body_chunks)
-            _replayed = False
-
-            async def _replay_receive() -> MutableMapping[str, Any]:
-                nonlocal _replayed
-                if not _replayed:
-                    _replayed = True
-                    return {
-                        "type": "http.request",
-                        "body": full_body,
-                        "more_body": False,
-                    }
-                return await original_receive()
-
-            request._receive = _replay_receive  # noqa: SLF001
+        body_limit = _body_limit_for(request.url.path)
+        if body_limit is not None:
+            rejection = await _buffer_body(request, body_limit)
+            if rejection is not None:
+                return rejection
 
         # Requests authenticated by a valid bearer token skip the origin check:
         # browsers never attach an Authorization header by themselves, so they

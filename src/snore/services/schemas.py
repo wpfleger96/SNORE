@@ -95,6 +95,7 @@ __all__ = [
     "RecordsResponse",
     # Apple Health import schema
     "HealthImportResult",
+    "HealthKitBatchResult",
     # Apple Health read schemas
     "HealthNightCoverage",
     "HealthNightSummaryRead",
@@ -1871,6 +1872,18 @@ class RecordsResponse(BaseModel):
     )
     total_sleep_hours: RecordExtremes | None = Field(
         default=None, description="Nightly total sleep hours (Apple Health)"
+    )
+
+
+class HealthKitBatchResult(BaseModel):
+    """Result of applying one HealthKit sync batch (``POST /health/samples``)."""
+
+    inserted: int = Field(description="Health samples inserted")
+    adopted: int = Field(description="Existing rows that took a sample's UUID")
+    skipped_duplicates: int = Field(description="Samples already stored")
+    deleted: int = Field(description="Rows removed by deleted_uuids")
+    affected_nights: list[date] = Field(
+        description="Nights whose sleep summary was recomputed"
     )
 
 

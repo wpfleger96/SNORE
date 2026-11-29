@@ -17,13 +17,13 @@ from snore.database.txn import run_txn
 from snore.database.write_gate import write_gate
 from snore.parsers.apple_health import xml_reader
 from snore.parsers.apple_health.models import RawHealthRecord
+from snore.parsers.apple_health.normalize import SLEEP_TYPE
 from snore.parsers.apple_health.parser import AppleHealthParser
-from snore.parsers.apple_health.type_handlers import SLEEP_TYPE
-from snore.services.schemas import HealthImportResult
+from snore.services.schemas import HealthImportResult, HealthKitBatchResult
 
 logger = logging.getLogger(__name__)
 
-__all__ = ["HealthImportService"]
+__all__ = ["HealthImportService", "apply_healthkit_batch"]
 
 # Number of nights per recompute transaction. Batching avoids O(N) separate
 # write_gate acquisitions for multi-year backfills (e.g. 1 095 nights = 3 years).
@@ -189,6 +189,39 @@ class HealthImportService:
 
         nights_recomputed = len(affected_nights) if not dry_run else 0
         return inserted_total, skipped_total, nights_recomputed
+
+
+async def apply_healthkit_batch(
+    db: AsyncSession,
+    profile_id: int,
+    samples: list[RawHealthRecord],
+    deleted_uuids: list[str],
+) -> HealthKitBatchResult:
+    """Apply one HealthKit sync batch inside the caller's transaction.
+
+    Inserts new samples, hands UUIDs to exact-match zip rows, deletes by UUID,
+    then recomputes the sleep summary of every night touched.  The caller's
+    single transaction makes the batch all-or-nothing, and a replayed batch
+    changes nothing.
+    """
+    importer = HealthSampleImporter()
+    inserted, skipped, _ = await importer.insert_samples_batch(samples, profile_id, db)
+    adopted = await importer.adopt_uuids(samples, profile_id, db)
+    deleted, deleted_nights = await importer.delete_by_uuids(
+        deleted_uuids, profile_id, db
+    )
+    nights = deleted_nights | {
+        s.night_date for s in samples if s.record_type == SLEEP_TYPE
+    }
+    for night in sorted(nights):
+        await importer.recompute_nightly_summary(profile_id, night, db)
+    return HealthKitBatchResult(
+        inserted=inserted,
+        adopted=adopted,
+        skipped_duplicates=skipped - adopted,
+        deleted=deleted,
+        affected_nights=sorted(nights),
+    )
 
 
 async def _count_new_vs_dup(

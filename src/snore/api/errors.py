@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from sqlalchemy.exc import OperationalError
 
-from snore.api.middleware import _AUTH_PATH_PREFIX
+from snore.api.middleware import _AUTH_PATH_PREFIX, HEALTH_SAMPLES_PATH
 from snore.exceptions import NotFoundError
 
 logger = logging.getLogger(__name__)
@@ -51,25 +51,29 @@ class ErrorResponse(BaseModel):
 async def auth_validation_error_handler(
     request: Request, exc: Exception
 ) -> JSONResponse:
-    """Return 422 errors on auth routes without echoing submitted credential values.
+    """Return 422 errors on auth and sync routes without echoing submitted values.
 
     Pydantic's default ``RequestValidationError`` serialization includes an
     ``input`` field containing the rejected value verbatim.  On auth endpoints
     this exposes tokens and passwords in error bodies, contradicting the
-    credential-hygiene invariant.  This handler strips ``input`` from each
-    error and applies ``Cache-Control: no-store``.
+    credential-hygiene invariant.  On ``POST /health/samples`` it would echo up
+    to 2 MiB of samples, and a rejected NaN cannot be serialized at all.  This
+    handler keeps only each error's ``type``, ``loc`` and ``msg`` and applies
+    ``Cache-Control: no-store``.
 
-    Non-auth paths fall through to FastAPI's default handler.
+    Other paths fall through to FastAPI's default handler.
     """
-    if not request.url.path.startswith(_AUTH_PATH_PREFIX):
+    if not request.url.path.startswith((_AUTH_PATH_PREFIX, HEALTH_SAMPLES_PATH)):
         if isinstance(exc, RequestValidationError):
             return await request_validation_exception_handler(request, exc)
         return JSONResponse(status_code=422, content={"detail": str(exc)})
 
     sanitized = []
     if isinstance(exc, RequestValidationError):
+        # Pydantic's ``ctx`` can hold the raised exception object, which is not
+        # JSON-serializable, so only these keys are kept.
         sanitized = [
-            {k: v for k, v in error.items() if k != "input"} for error in exc.errors()
+            {k: error[k] for k in ("type", "loc", "msg")} for error in exc.errors()
         ]
     return JSONResponse(
         status_code=422,

@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from snore.database.health_importers import HealthSampleImporter
 from snore.database.models import HealthNightlySummary, HealthSample, Profile, User
 from snore.parsers.apple_health.models import RawHealthRecord
-from snore.parsers.apple_health.type_handlers import SLEEP_TYPE
+from snore.parsers.apple_health.normalize import SLEEP_TYPE
 
 # ---------------------------------------------------------------------------
 # Helpers

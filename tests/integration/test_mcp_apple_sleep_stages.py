@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from snore.database.models import HealthSample
 from snore.mcp.errors import ValidationError
 from snore.mcp.tools.apple_sleep_stages import get_apple_sleep_stages
-from snore.parsers.apple_health.type_handlers import SLEEP_TYPE, SPO2_TYPE
+from snore.parsers.apple_health.normalize import SLEEP_TYPE, SPO2_TYPE
 from tests.integration.conftest import _make_apple_night, _make_profile
 
 pytestmark = pytest.mark.integration

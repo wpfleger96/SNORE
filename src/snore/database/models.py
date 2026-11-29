@@ -554,6 +554,8 @@ class HealthSample(Base):
     night_date: Mapped[date] = mapped_column(Date)
     utc_offset_seconds: Mapped[int | None] = mapped_column(Integer, nullable=True)
     ingest_channel: Mapped[str] = mapped_column(String(20))
+    # HealthKit sample UUID; set on HealthKit inserts and adopted by matching zip rows.
+    external_uuid: Mapped[str | None] = mapped_column(String(36), nullable=True)
     # Absolute audit instant.
     imported_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utc_now)
 
@@ -580,6 +582,13 @@ class HealthSample(Base):
             "profile_id",
             "record_type",
             "night_date",
+        ),
+        Index(
+            "uq_health_samples_profile_external_uuid",
+            "profile_id",
+            "external_uuid",
+            unique=True,
+            sqlite_where=text("external_uuid IS NOT NULL"),
         ),
         Index(
             "ix_health_samples_profile_night_source",

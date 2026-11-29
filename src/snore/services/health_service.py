@@ -9,7 +9,7 @@ from sqlalchemy import case, func, select
 
 from snore.database import models
 from snore.exceptions import NotFoundError
-from snore.parsers.apple_health.type_handlers import SLEEP_TYPE, SPO2_TYPE
+from snore.parsers.apple_health.normalize import SLEEP_TYPE, SPO2_TYPE
 from snore.services._base import ProfileScopedService
 from snore.services.schemas import (
     HealthNightCoverage,
