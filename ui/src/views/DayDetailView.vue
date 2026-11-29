@@ -19,6 +19,20 @@
 
         <div class="day-header">
             <h1>{{ formatDateWithWeekday(data.date) }}</h1>
+            <Select
+                v-if="timeline?.other_device_ids.length && timeline.device_id != null"
+                :model-value="String(timeline.device_id)"
+                @update:model-value="(v) => selectDevice(Number(v))"
+            >
+                <SelectTrigger class="device-switcher h-8 w-[180px] text-sm" aria-label="Device">
+                    <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                    <SelectItem v-for="id in deviceIds" :key="id" :value="String(id)">
+                        Device {{ id }}
+                    </SelectItem>
+                </SelectContent>
+            </Select>
         </div>
 
         <div class="stats-grid mb-6">
@@ -345,6 +359,26 @@
             </div>
         </template>
 
+        <p v-if="timelineError" class="timeline-error">
+            Night charts unavailable: {{ timelineError }}
+        </p>
+        <div
+            v-else-if="timeline?.night_start && timeline.device_id != null"
+            class="night-charts-section"
+        >
+            <h2>Night charts</h2>
+            <p v-if="timeline.excluded_session_count > 0" class="excluded-note">
+                {{ timeline.excluded_session_count }} disabled
+                {{ timeline.excluded_session_count === 1 ? 'session' : 'sessions' }} not shown
+            </p>
+            <NightChartsView
+                :key="timeline.device_id"
+                :timeline="timeline"
+                :device-id="timeline.device_id"
+                :cache-registry="cacheRegistry"
+            />
+        </div>
+
         <div v-if="data.session_ids?.length" class="sessions-section">
             <h2>Sessions</h2>
             <Table>
@@ -370,8 +404,17 @@
 </template>
 
 <script setup lang="ts">
-import { computed, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { isAxiosError } from 'axios'
+import NightChartsView from '@/components/NightChartsView.vue'
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select'
 import StatCard from '@/components/StatCard.vue'
 import DeviceChannelStatsTable from '@/components/DeviceChannelStatsTable.vue'
 import MaskOnSpansTable from '@/components/MaskOnSpansTable.vue'
@@ -386,25 +429,105 @@ import {
     TableRow,
 } from '@/components/ui/table'
 import { Loader2, ArrowLeft } from '@lucide/vue'
-import { getDay } from '@/api/days'
-import { useApiLoad } from '@/composables/useApiLoad'
+import { getDay, getNightTimeline } from '@/api/days'
+import type { DayDetail, NightTimeline } from '@/types'
+import { createWaveformCacheRegistry } from '@/utils/waveformCache'
 import { formatDateWithWeekday, formatTimeOffset, secToHours } from '@/utils/formatting'
 import ErrorState from '@/components/ErrorState.vue'
 
 const props = defineProps<{ dayDate: string }>()
 
-// A 404 is the "no such day" empty state, not a load failure.
-const { data, loading, error, reload } = useApiLoad(async () => {
-    try {
-        return await getDay(props.dayDate)
-    } catch (err) {
+const route = useRoute()
+const router = useRouter()
+
+const data = shallowRef<DayDetail | null>(null)
+const timeline = shallowRef<NightTimeline | null>(null)
+// A failed timeline request (not a 404, which means no night) hides the charts with a one-line note.
+const timelineError = ref<string | null>(null)
+const loading = ref(true)
+const error = ref<string | null>(null)
+
+// One device per page: Day detail, the timeline and every chart load for the same device. Unset
+// (the server's lowest-ID default) until the timeline resolves it or `?device=` pins it.
+function routeDevice(): number | undefined {
+    const id = Number(route?.query.device)
+    return Number.isInteger(id) && id > 0 ? id : undefined
+}
+const deviceId = ref<number | undefined>(routeDevice())
+const cacheRegistry = createWaveformCacheRegistry()
+
+const deviceIds = computed(() =>
+    timeline.value?.device_id == null
+        ? []
+        : [timeline.value.device_id, ...timeline.value.other_device_ids].sort((a, b) => a - b),
+)
+
+/** A 404 is the "no such day" empty state, not a load failure. */
+function orNull<T>(p: Promise<T>): Promise<T | null> {
+    return p.catch((err: unknown) => {
         if (isAxiosError(err) && err.response?.status === 404) return null
         throw err
-    }
-}, 'Failed to load day')
+    })
+}
 
-// The router reuses this component across dates.
-watch(() => props.dayDate, reload)
+// Each load is one generation with its own AbortController; a response from an older generation
+// (another date or device) is dropped, so two devices never mix on the page.
+let controller: AbortController | null = null
+
+async function reload(): Promise<void> {
+    controller?.abort()
+    const thisController = new AbortController()
+    controller = thisController
+    cacheRegistry.clear()
+    loading.value = true
+    error.value = null
+    try {
+        let nightError: string | null = null
+        const [day, night] = await Promise.all([
+            orNull(getDay(props.dayDate, deviceId.value, thisController.signal)),
+            // The charts are additive: a timeline failure leaves the rest of the page intact.
+            orNull(getNightTimeline(props.dayDate, deviceId.value, thisController.signal)).catch(
+                (err: unknown) => {
+                    nightError = err instanceof Error ? err.message : 'request failed'
+                    return null
+                },
+            ),
+        ])
+        if (controller !== thisController) return
+        data.value = day
+        timeline.value = night
+        timelineError.value = nightError
+        if (night?.device_id != null) deviceId.value = night.device_id
+    } catch (err: unknown) {
+        if (controller !== thisController) return
+        error.value = err instanceof Error ? err.message : 'Failed to load day'
+    } finally {
+        if (controller === thisController) loading.value = false
+    }
+}
+
+function selectDevice(id: number): void {
+    if (id === deviceId.value) return
+    deviceId.value = id
+    void router?.replace({ query: { ...route?.query, device: String(id) } })
+    void reload()
+}
+
+onMounted(() => void reload())
+onBeforeUnmount(() => controller?.abort())
+
+// The router reuses this component across dates and history entries: every navigation restores
+// the device from the URL (none means the server default). The switcher's own URL update finds
+// the device already selected and reloads nothing extra.
+watch(
+    () => [props.dayDate, route?.query.device] as const,
+    ([date], [prevDate]) => {
+        const id = routeDevice()
+        if (date === prevDate && id === deviceId.value) return
+        deviceId.value = id
+        void reload()
+    },
+)
 
 // Which value the headline AHI is (index_source), so a recount is never
 // mistaken for the device's own number.
@@ -426,6 +549,31 @@ const ahiSourceNote = computed((): string | null => {
 
 .day-header {
     margin-bottom: 1.5rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+}
+
+.night-charts-section {
+    margin-bottom: 1.5rem;
+}
+
+.night-charts-section h2 {
+    font-size: 1.1rem;
+    font-weight: 600;
+    margin-bottom: 0.75rem;
+}
+
+.timeline-error {
+    font-size: 0.875rem;
+    color: var(--color-destructive);
+}
+
+.excluded-note {
+    font-size: 0.875rem;
+    color: var(--color-muted-foreground);
+    margin-bottom: 0.5rem;
 }
 
 .day-header h1 {

@@ -53,7 +53,6 @@
             </div>
             <WaveformChart
                 v-else-if="chart.data"
-                :ref="(el) => setChartRef(idx, el)"
                 :timestamps="chart.data.timestamps"
                 :values="chart.data.values"
                 :unit="chart.data.unit"
@@ -63,8 +62,10 @@
                 :bands="chart.type === 'leak' ? largeLeakBands : undefined"
                 :sync-key="syncKey"
                 :start-epoch="startEpoch"
+                :window="window"
                 :refetching="chart.loading"
                 @zoom="onZoom"
+                @reset="emit('reset')"
             />
             <div
                 v-if="chart.data && chart.error && !chart.loading"
@@ -77,7 +78,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onBeforeUnmount, nextTick } from 'vue'
+import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import uPlot from 'uplot'
 import { X, Loader2, AlertTriangle } from '@lucide/vue'
 import {
@@ -90,9 +91,9 @@ import {
 import { Button } from '@/components/ui/button'
 import WaveformChart from './WaveformChart.vue'
 import InfoHint from '@/components/InfoHint.vue'
-import { getWaveformData } from '@/api/waveforms'
 import { prefetchAdjacentWindows } from '@/utils/waveformPrefetch'
-import { buildWaveformParams } from '@/utils/waveformCache'
+import { sessionFetcher } from '@/utils/waveformSources'
+import { sameWindow, type ZoomWindow } from '@/utils/zoomMath'
 import { WAVEFORM_LABELS, WAVEFORM_GLOSSARY_MAP } from '@/types'
 import type { ChartBand, EventItem, WaveformType } from '@/types'
 import type { WaveformCacheRegistry, WaveformSlice } from '@/utils/waveformCache'
@@ -107,10 +108,13 @@ const props = defineProps<{
     startEpoch: number
     cacheRegistry: WaveformCacheRegistry
     durationSec: number
+    // The page-owned x range every chart shows and loads (the whole session when unzoomed).
+    window: ZoomWindow
 }>()
 
 const emit = defineEmits<{
     zoom: [startSec: number, endSec: number]
+    reset: []
 }>()
 
 interface ChartState {
@@ -124,17 +128,12 @@ interface ChartState {
 let nextId = 0
 const syncKey = uPlot.sync(`waveform-sync-${crypto.randomUUID()}`)
 const charts = ref<ChartState[]>([])
-const chartRefs = ref<(InstanceType<typeof WaveformChart> | null)[]>([])
 const chartAborts = new Map<number, AbortController>()
 const chartPrefetch = new Map<number, AbortController>()
 
 const typeOptions = computed(() =>
     props.availableTypes.map((t) => ({ value: t, label: WAVEFORM_LABELS[t] ?? t })),
 )
-
-function setChartRef(idx: number, el: unknown): void {
-    chartRefs.value[idx] = el as InstanceType<typeof WaveformChart> | null
-}
 
 // Warm the adjacent zoom windows for this chart in the background so the next step is a cache hit.
 // Fire-and-forget: never touches chart.data/loading/error. Supersedes any prior prefetch.
@@ -144,8 +143,7 @@ function kickChartPrefetch(chart: ChartState, startSec: number, endSec: number):
     chartPrefetch.set(chart.id, controller)
     prefetchAdjacentWindows({
         cache: props.cacheRegistry.getCache(chart.type),
-        sessionId: props.sessionId,
-        waveformType: chart.type,
+        fetch: sessionFetcher(props.sessionId, chart.type, props.durationSec),
         startSec,
         endSec,
         durationSec: props.durationSec,
@@ -153,13 +151,12 @@ function kickChartPrefetch(chart: ChartState, startSec: number, endSec: number):
     })
 }
 
-async function loadChart(chart: ChartState, startSec?: number, endSec?: number): Promise<void> {
+async function loadChart(chart: ChartState): Promise<void> {
     // A newer request (even a cache hit) supersedes any in-flight fetch and pending prefetch.
     chartAborts.get(chart.id)?.abort()
     chartPrefetch.get(chart.id)?.abort()
     chartPrefetch.delete(chart.id)
-    const start = startSec ?? 0
-    const end = endSec ?? props.durationSec
+    const { start, end } = props.window
     const cache = props.cacheRegistry.getCache(chart.type)
 
     const resolved = cache.resolve(start, end, props.durationSec)
@@ -178,12 +175,11 @@ async function loadChart(chart: ChartState, startSec?: number, endSec?: number):
 
     chart.loading = true
     try {
-        const response = await getWaveformData(
+        const response = await sessionFetcher(
             props.sessionId,
             chart.type,
-            buildWaveformParams(fetchWindow, props.durationSec),
-            thisController.signal,
-        )
+            props.durationSec,
+        )(fetchWindow, thisController.signal)
         // Superseded (or unmounted) → never store: a stale response must not land a chunk into a
         // cache the parent may have cleared on session change (matches useWaveformWindow.runFetch).
         if (chartAborts.get(chart.id) === thisController) {
@@ -203,7 +199,6 @@ async function loadChart(chart: ChartState, startSec?: number, endSec?: number):
 }
 
 function addChart(type: string): void {
-    if (charts.value.length >= 4) return
     charts.value.push({ id: nextId++, type, data: null, loading: false, error: null })
     void loadChart(charts.value[charts.value.length - 1]!)
 }
@@ -217,7 +212,6 @@ function removeChart(idx: number): void {
         chartPrefetch.delete(chart.id)
     }
     charts.value.splice(idx, 1)
-    chartRefs.value.splice(idx, 1)
 }
 
 function updateChartType(idx: number, newType: string): void {
@@ -230,15 +224,16 @@ function updateChartType(idx: number, newType: string): void {
     void loadChart(chart)
 }
 
+// Every synced chart emits the same window after one drag; only a new window goes to the page,
+// whose updated `window` then reloads every chart once.
 function onZoom(startSec: number, endSec: number): void {
-    // Data swaps no longer rescale; propagate the viewport to every chart explicitly. The origin
-    // chart already sits at this window, so its setScaleX is a no-op (idempotence guard).
-    chartRefs.value.forEach((r) => r?.setScaleX(startSec, endSec))
-    for (const chart of charts.value) {
-        void loadChart(chart, startSec, endSec)
-    }
-    emit('zoom', startSec, endSec)
+    if (!sameWindow(props.window, { start: startSec, end: endSec })) emit('zoom', startSec, endSec)
 }
+
+watch(
+    () => props.window,
+    () => charts.value.forEach((chart) => void loadChart(chart)),
+)
 
 onMounted(() => {
     const types = props.initialTypes ?? [props.availableTypes[0] ?? 'flow']
@@ -252,22 +247,6 @@ onBeforeUnmount(() => {
 
 defineExpose({
     addChart,
-    async resetZoom() {
-        for (const chart of charts.value) {
-            void loadChart(chart)
-        }
-        // resetZoom rescales to the data extent — valid only after the overview slice flushes to
-        // props; loadChart resolves the overview synchronously but the prop update is async.
-        await nextTick()
-        chartRefs.value.forEach((r) => r?.resetZoom())
-    },
-    zoomTo(startSec: number, endSec: number) {
-        // Move every chart's viewport explicitly (data swaps no longer rescale).
-        chartRefs.value.forEach((r) => r?.setScaleX(startSec, endSec))
-        for (const chart of charts.value) {
-            void loadChart(chart, startSec, endSec)
-        }
-    },
     get chartCount() {
         return charts.value.length
     },

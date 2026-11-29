@@ -100,7 +100,6 @@
                 v-model="selectedType"
                 :available-types="session.waveform_types"
                 v-model:multi-waveform="multiMode"
-                :chart-count="multiViewRef?.chartCount ?? 1"
                 :can-zoom-in="canZoomIn"
                 :can-zoom-out="canZoomOut"
                 @reset-zoom="handleResetZoom"
@@ -108,6 +107,22 @@
                 @zoom-out="handleZoomOut"
                 @add-chart="handleAddChart"
             />
+
+            <!-- Multi-chart mode puts each chart in a padded card; inset the lanes to match. -->
+            <EventLanesChart
+                v-if="lanes.length"
+                class="mb-2"
+                :class="{ 'border-x border-transparent px-3': multiMode }"
+                :lanes="lanes"
+                :start-epoch="startEpoch"
+                :duration-sec="fullDuration"
+                :window="viewWindow"
+                @zoom="applyZoom"
+                @reset="handleResetZoom"
+            />
+            <p v-if="lanes.length && largeLeakNote" class="mb-2 text-xs text-muted-foreground">
+                {{ largeLeakNote }}
+            </p>
 
             <template v-if="!multiMode">
                 <!-- Full-height spinner only before first data; refetches keep the chart mounted with a corner spinner (:refetching) -->
@@ -125,7 +140,6 @@
                 </div>
                 <WaveformChart
                     v-else-if="waveformData"
-                    ref="singleChartRef"
                     :timestamps="waveformData.timestamps"
                     :values="waveformData.values"
                     :unit="waveformData.unit"
@@ -134,8 +148,10 @@
                     :events="selectedType === 'flow' ? events : undefined"
                     :bands="selectedType === 'leak' ? largeLeakBands : undefined"
                     :start-epoch="startEpoch"
+                    :window="viewWindow"
                     :refetching="waveformLoading"
                     @zoom="handleZoom"
+                    @reset="handleResetZoom"
                 />
                 <div
                     v-if="waveformData && waveformError && !waveformLoading"
@@ -156,7 +172,9 @@
                 :start-epoch="startEpoch"
                 :cache-registry="cacheRegistry"
                 :duration-sec="fullDuration"
+                :window="viewWindow"
                 @zoom="handleZoom"
+                @reset="handleResetZoom"
             />
         </div>
 
@@ -1060,7 +1078,8 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch, nextTick, toRef } from 'vue'
+import { ref, shallowRef, computed, watch, nextTick, toRef } from 'vue'
+import { abandonPendingZooms } from '@/utils/uplotZoom'
 import { isAxiosError } from 'axios'
 import { useRoute, useRouter } from 'vue-router'
 import type { DateValue } from 'reka-ui'
@@ -1080,6 +1099,13 @@ import {
 import WaveformChart from '@/components/WaveformChart.vue'
 import WaveformToolbar from '@/components/WaveformToolbar.vue'
 import MultiWaveformView from '@/components/MultiWaveformView.vue'
+import EventLanesChart from '@/components/EventLanesChart.vue'
+import {
+    DERIVED_LARGE_LEAK_UNAVAILABLE,
+    derivedLargeLeakMarker,
+    largeLeakLaneBands,
+    sessionLanes,
+} from '@/constants/eventLanes'
 import StatCard from '@/components/StatCard.vue'
 import DeviceChannelStatsTable from '@/components/DeviceChannelStatsTable.vue'
 import MaskOnSpansTable from '@/components/MaskOnSpansTable.vue'
@@ -1087,10 +1113,11 @@ import RunningAhiChart from '@/components/RunningAhiChart.vue'
 import TimeAtPressureChart from '@/components/TimeAtPressureChart.vue'
 import { getSession } from '@/api/sessions'
 import { getSessionEvents } from '@/api/events'
-import { getDay } from '@/api/days'
+import { getDay, getNightTimeline } from '@/api/days'
 import { getHealthNight } from '@/api/health'
 import { useWaveformWindow } from '@/composables/useWaveformWindow'
 import { createWaveformCacheRegistry } from '@/utils/waveformCache'
+import { sessionFetcher } from '@/utils/waveformSources'
 import { zoomInWindow, zoomOutWindow } from '@/utils/zoomMath'
 import { MIN_ZOOM_WINDOW_SEC } from '@/constants/waveform'
 import {
@@ -1108,7 +1135,13 @@ import {
     secToHours,
 } from '@/utils/formatting'
 import { maskEntryName, styleLabel } from '@/utils/maskOptions'
-import type { ChartBand, SessionDetail, EventItem, HealthNightDetailRead } from '@/types'
+import type {
+    SessionDetail,
+    EventItem,
+    LaneMarker,
+    NightTimeline,
+    HealthNightDetailRead,
+} from '@/types'
 
 const props = defineProps<{ sessionId: number }>()
 const route = useRoute()
@@ -1229,15 +1262,9 @@ const startEpoch = computed(() => {
 })
 
 const fullDuration = computed(() => (session.value ? session.value.duration_hours * 3600 : 0))
-
-// Large Leak spans as session-relative seconds, the leak chart's band positions.
-// Offsets come from the API, so a daylight-saving change cannot shift them.
-const largeLeakBands = computed((): ChartBand[] =>
-    (session.value?.leak_redline?.large_leak_spans ?? []).map((span) => ({
-        start: span.offset_seconds,
-        end: span.offset_seconds + span.duration_seconds,
-    })),
-)
+// Unzoomed, every chart and the lanes show the whole session, not each channel's sample extent,
+// so the same moment sits at the same x everywhere.
+const viewWindow = computed(() => currentZoomRange.value ?? { start: 0, end: fullDuration.value })
 
 // One registry per mounted view; shared by the single-mode composable and every multi-mode
 // chart, persists across type switches and mode toggles, cleared only on session change.
@@ -1249,9 +1276,62 @@ const {
     error: waveformError,
     loadWindow,
     reset: resetWaveformData,
-} = useWaveformWindow(sessionIdRef, selectedType, cacheRegistry, fullDuration)
+} = useWaveformWindow(
+    (type) => sessionFetcher(sessionIdRef.value, type, fullDuration.value),
+    selectedType,
+    cacheRegistry,
+    fullDuration,
+)
 
-const singleChartRef = ref<InstanceType<typeof WaveformChart>>()
+// The device's lane list comes from the night timeline, so every type the device has ever scored
+// keeps a row; this session's events fill them. A timeline failure just hides the lanes.
+const timeline = shallowRef<NightTimeline | null>(null)
+
+// This session's derived Large Leak spans in session seconds. An enabled session takes them from
+// the timeline's uncapped lane (night offsets shifted to the session start); a disabled session is
+// not on the timeline, so it falls back to its own redline spans, which keep only the longest 500,
+// and the night's leak availability (about the enabled sessions) does not apply to it.
+const derivedLargeLeak = computed((): LaneMarker[] => {
+    const night = timeline.value
+    const id = props.sessionId
+    const onNight = night?.sessions.find((s) => s.session_id === id)
+    if (onNight) {
+        return (night!.lanes.find((l) => l.lane === 'LL')?.markers ?? [])
+            .filter((m) => m.session_id === id && m.source === 'derived')
+            .map((m) => ({ ...m, offset_seconds: m.offset_seconds - onNight.offset_seconds }))
+    }
+    return (session.value?.leak_redline?.large_leak_spans ?? []).map((span) =>
+        derivedLargeLeakMarker(id, span.offset_seconds, span.duration_seconds),
+    )
+})
+const lanes = computed(() =>
+    sessionLanes(
+        props.sessionId,
+        timeline.value?.lanes ?? [],
+        events.value,
+        derivedLargeLeak.value,
+    ),
+)
+// The leak chart bands exactly what the Large Leak lane shows, so the two never disagree.
+const largeLeakBands = computed(() => largeLeakLaneBands(lanes.value))
+const largeLeakNote = computed((): string | null => {
+    const onNight = timeline.value?.sessions.some((s) => s.session_id === props.sessionId)
+    if (onNight && timeline.value?.completeness.derived_large_leak_unavailable) {
+        return DERIVED_LARGE_LEAK_UNAVAILABLE
+    }
+    const redline = session.value?.leak_redline
+    // Device-recorded Large Leak replaces the derived spans, so there is no capped list to caption.
+    const deviceLargeLeak = events.value.some((e) => e.event_type === 'LL')
+    if (
+        !onNight &&
+        !deviceLargeLeak &&
+        redline &&
+        redline.large_leak_span_count > redline.large_leak_spans.length
+    ) {
+        return `Large Leak lane shows the ${redline.large_leak_spans.length} longest of ${redline.large_leak_span_count} derived spans`
+    }
+    return null
+})
 const multiViewRef = ref<InstanceType<typeof MultiWaveformView>>()
 
 const rawT = route.query.t ? Number(route.query.t) : null
@@ -1267,7 +1347,6 @@ if (jumpToTime != null) {
                 const start = Math.max(0, jumpToTime - padding)
                 const end = Math.min(fullDuration.value, jumpToTime + padding)
                 currentZoomRange.value = { start, end }
-                singleChartRef.value?.setScaleX(start, end)
                 // Load dense data for the jumped window (and warm its neighbors); the overview alone
                 // would render the jump sparsely until the user next interacts.
                 loadWindow(start, end)
@@ -1283,29 +1362,15 @@ function handleZoom(startSec: number, endSec: number): void {
     }
 }
 
-async function handleResetZoom(): Promise<void> {
+function handleResetZoom(): void {
+    abandonPendingZooms()
     currentZoomRange.value = null
-    if (multiMode.value) {
-        multiViewRef.value?.resetZoom()
-    } else {
-        loadWindow()
-        // resetZoom scales to the data extent, correct only after the full-night data has landed;
-        // loadWindow resolves the never-evicted overview synchronously but props flush async.
-        await nextTick()
-        singleChartRef.value?.resetZoom()
-    }
+    if (!multiMode.value) loadWindow()
 }
 
 function applyZoom(startSec: number, endSec: number): void {
     currentZoomRange.value = { start: startSec, end: endSec }
-    if (multiMode.value) {
-        multiViewRef.value?.zoomTo(startSec, endSec)
-    } else {
-        loadWindow(startSec, endSec)
-        // Data swaps no longer rescale (WaveformChart pins the viewport), so a button zoom must
-        // move the viewport explicitly and immediately.
-        singleChartRef.value?.setScaleX(startSec, endSec)
-    }
+    if (!multiMode.value) loadWindow(startSec, endSec)
 }
 
 function handleZoomIn(): void {
@@ -1448,6 +1513,7 @@ watch(
         healthError.value = null
         healthNight.value = null
         resetWaveformData()
+        timeline.value = null
         cacheRegistry.clear()
         void loadDates()
 
@@ -1455,6 +1521,12 @@ watch(
             const s = await getSession(newId)
             if (gen !== loadGeneration) return
             session.value = s
+
+            getNightTimeline(s.therapy_day, s.device_id)
+                .then((t) => {
+                    if (gen === loadGeneration) timeline.value = t
+                })
+                .catch(() => {})
 
             selectedType.value = s.waveform_types.includes('flow')
                 ? 'flow'

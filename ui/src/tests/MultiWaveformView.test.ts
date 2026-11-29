@@ -1,5 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
-import { mount, flushPromises } from '@vue/test-utils'
+import { nextTick } from 'vue'
+import { mount, flushPromises, type VueWrapper } from '@vue/test-utils'
 
 // uPlot is called at module scope (uPlot.sync(...)); mock it before importing the component.
 vi.mock('uplot', () => {
@@ -40,12 +41,12 @@ vi.mock('@/components/WaveformChart.vue', () => ({
             'refetching',
             'events',
             'bands',
+            'window',
         ],
-        emits: ['zoom'],
+        emits: ['zoom', 'reset'],
         // Viewport methods the parent drives via chartRefs (no-ops for the stub).
         methods: {
             setScaleX() {},
-            resetZoom() {},
         },
         template: '<div class="waveform-chart-stub" :data-refetching="refetching" />',
     },
@@ -100,6 +101,18 @@ function makeResponse(overrides: Partial<WaveformDataResponse> = {}): WaveformDa
     }
 }
 
+// Mount wired like the Session page: a zoom it emits comes back as the new `window`.
+function mountOwned(overrides: Record<string, unknown> = {}) {
+    const wrapper: VueWrapper = mount(MultiWaveformView, {
+        props: {
+            ...makeProps(overrides),
+            onZoom: (start: number, end: number) =>
+                void wrapper.setProps({ window: { start, end } }),
+        },
+    })
+    return wrapper
+}
+
 // A fresh registry per mount keeps cache state from leaking between tests.
 function makeProps(overrides: Record<string, unknown> = {}) {
     return {
@@ -109,6 +122,7 @@ function makeProps(overrides: Record<string, unknown> = {}) {
         startEpoch: 0,
         cacheRegistry: createWaveformCacheRegistry(),
         durationSec: 3600,
+        window: { start: 0, end: 3600 },
         ...overrides,
     }
 }
@@ -152,10 +166,12 @@ describe('MultiWaveformView', () => {
         expect(wrapper.find('.animate-spin').exists()).toBe(false)
     })
 
-    it('test_zoomTo_keeps_chart_mounted_with_refetching_true_then_false_after_resolve', async () => {
+    it('test_window_change_keeps_chart_mounted_with_refetching_true_then_false_after_resolve', async () => {
         // Arrange: initial full-night load is inexact (returned == max_points), so a zoom into a
         // sparse sub-window misses the cache and triggers a refetch.
-        mockGetWaveformData.mockResolvedValueOnce(makeResponse({ returned_samples: 2000 }))
+        mockGetWaveformData.mockResolvedValueOnce(
+            makeResponse({ returned_samples: 2000, thinning: 'lttb' }),
+        )
 
         const wrapper = mount(MultiWaveformView, { props: makeProps() })
         await flushPromises()
@@ -170,9 +186,8 @@ describe('MultiWaveformView', () => {
         })
         mockGetWaveformData.mockReturnValueOnce(zoomDeferred)
 
-        // Act: call zoomTo via exposed
-        const vm = wrapper.vm as unknown as { zoomTo: (s: number, e: number) => void }
-        vm.zoomTo(10, 20)
+        // Act: the page moves the window
+        await wrapper.setProps({ window: { start: 10, end: 20 } })
         await Promise.resolve()
 
         // Assert: chart stays mounted, refetching=true, no full-height spinner
@@ -193,15 +208,14 @@ describe('MultiWaveformView', () => {
         mockGetWaveformData.mockImplementation((_s, _t, params) =>
             params?.start_seconds !== undefined
                 ? Promise.reject(new Error('timeout'))
-                : Promise.resolve(makeResponse({ returned_samples: 10000 })),
+                : Promise.resolve(makeResponse({ returned_samples: 10000, thinning: 'lttb' })),
         )
 
         const wrapper = mount(MultiWaveformView, { props: makeProps() })
         await flushPromises()
 
-        // Act: trigger zoom via zoomTo
-        const vm = wrapper.vm as unknown as { zoomTo: (s: number, e: number) => void }
-        vm.zoomTo(10, 20)
+        // Act: the page moves the window
+        await wrapper.setProps({ window: { start: 10, end: 20 } })
         await flushPromises()
 
         // Assert: chart still rendered, error banner shown, no full-height error block
@@ -234,8 +248,7 @@ describe('MultiWaveformView', () => {
         mockGetWaveformData.mockClear()
 
         // Act: zoom into a sub-window fully covered by each exact overview.
-        const vm = wrapper.vm as unknown as { zoomTo: (s: number, e: number) => void }
-        vm.zoomTo(0.5, 1.5)
+        await wrapper.setProps({ window: { start: 0.5, end: 1.5 } })
         await flushPromises()
 
         // Assert: served entirely from cache — no network across any chart.
@@ -249,7 +262,7 @@ describe('MultiWaveformView', () => {
         mockGetWaveformData.mockImplementation((_s, _t, params) =>
             params?.start_seconds !== undefined
                 ? Promise.resolve(makeResponse())
-                : Promise.resolve(makeResponse({ returned_samples: 10000 })),
+                : Promise.resolve(makeResponse({ returned_samples: 10000, thinning: 'lttb' })),
         )
         const wrapper = mount(MultiWaveformView, {
             props: makeProps({ initialTypes: ['flow', 'pressure'] }),
@@ -258,12 +271,81 @@ describe('MultiWaveformView', () => {
         mockGetWaveformData.mockClear() // discard initial loads and their background prefetch
 
         // Act: zoom into a fresh region uncovered by any exact chunk.
-        const vm = wrapper.vm as unknown as { zoomTo: (s: number, e: number) => void }
-        vm.zoomTo(10, 20)
+        await wrapper.setProps({ window: { start: 10, end: 20 } })
         await flushPromises()
 
         // Assert: exactly one user-facing refetch per chart; the zoom's prefetch stayed in cache.
         expect(mockGetWaveformData).toHaveBeenCalledTimes(2)
+    })
+
+    it('test_one_synced_drag_loads_each_chart_once', async () => {
+        // Windowed fetches stay in flight, as they do while the synced charts emit one by one.
+        mockGetWaveformData.mockImplementation((_s, _t, params) =>
+            params?.start_seconds !== undefined
+                ? new Promise(() => {})
+                : Promise.resolve(makeResponse({ returned_samples: 10000, thinning: 'lttb' })),
+        )
+        const wrapper = mountOwned({ initialTypes: ['flow', 'pressure'] })
+        await flushPromises()
+        mockGetWaveformData.mockClear()
+
+        // Every synced chart applies the drag and emits the same window from its own timer.
+        for (const chart of wrapper.findAllComponents({ name: 'WaveformChart' })) {
+            chart.vm.$emit('zoom', 10, 20)
+            await nextTick()
+        }
+
+        expect(mockGetWaveformData).toHaveBeenCalledTimes(2)
+        expect(wrapper.emitted('zoom')).toEqual([[10, 20]])
+    })
+
+    it('test_charts_show_the_whole_session_until_zoomed_and_after_reset', async () => {
+        mockGetWaveformData.mockResolvedValue(makeResponse())
+        const wrapper = mountOwned()
+        await flushPromises()
+        const chart = () => wrapper.findComponent({ name: 'WaveformChart' })
+        expect(chart().props('window')).toEqual({ start: 0, end: 3600 })
+
+        chart().vm.$emit('zoom', 100, 200)
+        await flushPromises()
+        expect(chart().props('window')).toEqual({ start: 100, end: 200 })
+
+        await wrapper.setProps({ window: { start: 0, end: 3600 } })
+        await flushPromises()
+        expect(chart().props('window')).toEqual({ start: 0, end: 3600 })
+    })
+
+    it('test_another_charts_response_leaves_a_pending_drag_alone', async () => {
+        let resolvePressure: (r: WaveformDataResponse) => void = () => {}
+        mockGetWaveformData.mockImplementation((_s, type) =>
+            type === 'pressure'
+                ? new Promise((r) => (resolvePressure = r))
+                : Promise.resolve(makeResponse()),
+        )
+        const wrapper = mount(MultiWaveformView, {
+            props: makeProps({ initialTypes: ['flow', 'pressure'] }),
+        })
+        await flushPromises()
+        const flow = wrapper.findComponent({ name: 'WaveformChart' })
+        const shown = flow.props('window')
+
+        // A re-render from the pressure response must not hand flow a new window object, which
+        // would re-apply it and cancel a drag still waiting out its debounce.
+        resolvePressure(makeResponse())
+        await flushPromises()
+
+        expect(wrapper.findAllComponents({ name: 'WaveformChart' })).toHaveLength(2)
+        expect(flow.props('window')).toBe(shown)
+    })
+
+    it('test_double_click_asks_the_page_to_reset', async () => {
+        mockGetWaveformData.mockResolvedValue(makeResponse())
+        const wrapper = mount(MultiWaveformView, { props: makeProps() })
+        await flushPromises()
+
+        wrapper.findComponent({ name: 'WaveformChart' }).vm.$emit('reset')
+
+        expect(wrapper.emitted('reset')).toHaveLength(1)
     })
 
     it('test_type_switch_and_back_reuses_cached_full_night', async () => {
@@ -298,7 +380,7 @@ describe('MultiWaveformView', () => {
         mockGetWaveformData.mockImplementation((_s, _t, params) =>
             Promise.resolve(
                 params?.max_points === BASE_MAX_POINTS
-                    ? makeResponse({ returned_samples: BASE_MAX_POINTS })
+                    ? makeResponse({ returned_samples: BASE_MAX_POINTS, thinning: 'lttb' })
                     : makeResponse(),
             ),
         )
@@ -313,12 +395,26 @@ describe('MultiWaveformView', () => {
         mockGetWaveformData.mockClear()
 
         // Act: take the zoom-in step the prefetch warmed (centered, half the full-night width).
-        const vm = wrapper.vm as unknown as { zoomTo: (s: number, e: number) => void }
-        vm.zoomTo(900, 2700)
+        await wrapper.setProps({ window: { start: 900, end: 2700 } })
         await flushPromises()
 
         // Assert: no user-facing fetch — the step resolves entirely from the prefetched cache.
         expect(mockGetWaveformData).not.toHaveBeenCalled()
+    })
+
+    it('test_more_than_four_charts_can_be_added', async () => {
+        mockGetWaveformData.mockResolvedValue(makeResponse())
+        const types = ['flow', 'pressure', 'leak', 'mv', 'rr', 'tv']
+        const wrapper = mount(MultiWaveformView, {
+            props: makeProps({ availableTypes: types, initialTypes: types.slice(0, 1) }),
+        })
+        await flushPromises()
+
+        const vm = wrapper.vm as unknown as { addChart: (t: string) => void; chartCount: number }
+        for (const t of types.slice(1)) vm.addChart(t)
+        await flushPromises()
+
+        expect(vm.chartCount).toBe(6)
     })
 
     it('test_unmount_aborts_in_flight_fetch_and_stores_nothing', async () => {
@@ -361,7 +457,9 @@ describe('MultiWaveformView', () => {
                 prefetchSignals.set(type, signal)
             }
             // Inexact full-night overview so the initial-load prefetch fires.
-            return Promise.resolve(makeResponse({ returned_samples: BASE_MAX_POINTS }))
+            return Promise.resolve(
+                makeResponse({ returned_samples: BASE_MAX_POINTS, thinning: 'lttb' }),
+            )
         })
 
         const wrapper = mount(MultiWaveformView, {

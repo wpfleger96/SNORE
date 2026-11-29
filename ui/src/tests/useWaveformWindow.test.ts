@@ -6,8 +6,17 @@ vi.mock('@/api/waveforms')
 
 import { getWaveformData } from '@/api/waveforms'
 import { useWaveformWindow } from '@/composables/useWaveformWindow'
-import { createWaveformCacheRegistry } from '@/utils/waveformCache'
-import { ZOOM_FETCH_DEBOUNCE_MS } from '@/constants/waveform'
+import {
+    createWaveformCacheRegistry,
+    type WaveformFetcher,
+    type WaveformSlice,
+} from '@/utils/waveformCache'
+import { sessionFetcher } from '@/utils/waveformSources'
+
+function asSlice(r: WaveformDataResponse, resolution: WaveformSlice['resolution']): WaveformSlice {
+    return { timestamps: r.timestamps, values: r.values, unit: r.unit, resolution }
+}
+import { SERVER_MAX_POINTS, ZOOM_FETCH_DEBOUNCE_MS } from '@/constants/waveform'
 import type { WaveformDataResponse } from '@/types'
 
 const mockGetWaveformData = vi.mocked(getWaveformData)
@@ -26,8 +35,8 @@ function makeResponse(overrides: Partial<WaveformDataResponse> = {}): WaveformDa
     }
 }
 
-// A dense full-night response that reports returned == requested, so store() marks it inexact
-// (returned < maxPoints is false) — a sub-window slice is then sparse and forces a refetch.
+// A dense full-night LTTB response, so the cache marks it lossy — a sub-window slice is then
+// sparse and forces a refetch.
 function makeDenseOverview(points = 2000, duration = 100): WaveformDataResponse {
     const timestamps = Array.from({ length: points }, (_, i) => (i * duration) / (points - 1))
     return makeResponse({
@@ -35,6 +44,7 @@ function makeDenseOverview(points = 2000, duration = 100): WaveformDataResponse 
         values: timestamps.map(() => 1),
         returned_samples: points,
         total_samples: points,
+        thinning: 'lttb',
     })
 }
 
@@ -58,7 +68,12 @@ function makeComposable({ type = 'flow', duration = 100 } = {}) {
     const waveformType = ref(type)
     const durationSec = ref(duration)
     const registry = createWaveformCacheRegistry()
-    const composable = useWaveformWindow(sessionId, waveformType, registry, durationSec)
+    const composable = useWaveformWindow(
+        (type) => sessionFetcher(sessionId.value, type, durationSec.value),
+        waveformType,
+        registry,
+        durationSec,
+    )
     return { composable, sessionId, waveformType, durationSec, registry }
 }
 
@@ -78,6 +93,69 @@ afterEach(() => {
 })
 
 describe('useWaveformWindow', () => {
+    it('test_view_drawable_at_the_largest_budget_replaces_the_too_dense_note', async () => {
+        // Too dense for the padded request, drawable for the view at the server's largest budget.
+        const fetcher = vi.fn<WaveformFetcher>(async (w) =>
+            w.maxPoints >= SERVER_MAX_POINTS
+                ? {
+                      timestamps: [400, 450, 500],
+                      values: [1, 3, 1],
+                      unit: '',
+                      resolution: 'lossless',
+                  }
+                : { timestamps: [], values: [], unit: '', resolution: 'unavailable' },
+        )
+        const composable = useWaveformWindow(
+            () => fetcher,
+            ref('trigger_cycle'),
+            createWaveformCacheRegistry(),
+            ref(10000),
+        )
+
+        composable.loadWindow(400, 500)
+        await flushPromises()
+
+        expect(composable.data.value!.resolution).toBe('lossless')
+        expect(composable.data.value!.timestamps).toEqual([400, 450, 500])
+    })
+
+    it('test_padding_too_dense_retries_the_visible_window_once', async () => {
+        // Night channels can come back too dense; the session endpoint never does.
+        const fetcher = vi.fn<WaveformFetcher>(async () => ({
+            timestamps: [],
+            values: [],
+            unit: '',
+            resolution: 'unavailable',
+        }))
+        const composable = useWaveformWindow(
+            () => fetcher,
+            ref('trigger_cycle'),
+            createWaveformCacheRegistry(),
+            ref(10000),
+        )
+
+        composable.loadWindow(400, 500)
+        await flushPromises()
+
+        expect(fetcher.mock.calls.slice(0, 2).map((c) => c[0])).toEqual([
+            { startSec: 300, endSec: 600, maxPoints: 6000 },
+            { startSec: 400, endSec: 500, maxPoints: SERVER_MAX_POINTS },
+        ])
+        expect(composable.data.value!.resolution).toBe('unavailable')
+        expect(composable.loading.value).toBe(false)
+
+        // Same window again: every request for the view, headroom prefetch included, is a proven
+        // failure, so none is repeated.
+        const forView = () =>
+            fetcher.mock.calls.filter(
+                ([w]) => w.startSec >= 300 && w.endSec <= 600 && w.endSec - w.startSec >= 100,
+            ).length
+        const before = forView()
+        composable.loadWindow(400, 500)
+        await flushPromises()
+        expect(forView()).toBe(before)
+    })
+
     it('test_first_load_fetches_full_night_and_stores', async () => {
         mockGetWaveformData.mockResolvedValueOnce(makeResponse({ timestamps: [0, 50, 100] }))
         const { composable } = makeComposable()
@@ -129,7 +207,11 @@ describe('useWaveformWindow', () => {
         // enough to make the sub-window a hit — an artifact of the tiny duration, not production.)
         registry
             .getCache('flow')
-            .store({ startSec: 0, endSec: 100, maxPoints: 2000 }, makeDenseOverview(), 100)
+            .store(
+                { startSec: 0, endSec: 100, maxPoints: 2000 },
+                asSlice(makeDenseOverview(), 'lossy'),
+                100,
+            )
 
         // Covered by the inexact overview but too sparse: render the slice now and fetch a denser
         // window immediately (no debounce) — the fetch fires synchronously within loadWindow.
@@ -347,7 +429,11 @@ describe('useWaveformWindow', () => {
         // the 1000-point floor, ≤10 s does not).
         registry
             .getCache('flow')
-            .store({ startSec: 40, endSec: 60, maxPoints: 1200 }, makeWindow(40, 60, 1200), 100)
+            .store(
+                { startSec: 40, endSec: 60, maxPoints: 1200 },
+                asSlice(makeWindow(40, 60, 1200), 'lossy'),
+                100,
+            )
 
         // Hit path kicks a prefetch whose sparse-neighbor fetches are now in flight.
         composable.loadWindow(40, 60)

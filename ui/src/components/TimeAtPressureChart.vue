@@ -15,7 +15,7 @@ import { EVENT_SOLID_COLORS, type TimeAtPressure } from '@/types'
 const props = defineProps<{ tap?: TimeAtPressure | null }>()
 
 const PRESSURE_COLOR = 'rgb(22, 163, 74)'
-const EPAP_COLOR = 'rgb(100, 116, 139)'
+const EPAP_COLOR = 'rgb(146, 64, 14)'
 
 const toMinutes = (seconds: number[]) => seconds.map((s) => s / 60)
 

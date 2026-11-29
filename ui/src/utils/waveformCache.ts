@@ -1,13 +1,20 @@
 /**
  * Pure client-side cache of waveform windows for the session-detail charts.
  *
- * A chunk is one API response remembered with the request window that produced it.
- * Any sub-window of an exact chunk is servable forever; an inexact chunk is servable
- * only when the sliced sub-window still carries enough points to render densely.
- * Chunks are never merged or stitched. The full-night overview chunk is never evicted
- * so Reset Zoom is always instant; all other chunks evict LRU past MAX_CACHED_CHUNKS.
+ * A chunk is one API response remembered with the request window that produced it, tagged with the
+ * resolution the server reported (`thinning`), never one inferred from point counts:
+ *
+ *   native      — no thinning: any sub-window is servable forever.
+ *   lossless    — categorical run starts: a step drawing is exact at any zoom, so likewise.
+ *   lossy       — LTTB: servable only while the sliced sub-window keeps MIN_INVIEW_POINTS.
+ *   unavailable — too many code changes for the budget, no samples. It proves the same failure for
+ *                 a request whose window contains its own at no larger a budget; nothing else. A
+ *                 view is served as unavailable only when its padded and visible-only requests
+ *                 are both proven to fail.
+ *
+ * Chunks are never merged or stitched. The full-night overview chunk is never evicted so Reset Zoom
+ * is always instant; all other chunks evict LRU past MAX_CACHED_CHUNKS.
  */
-import type { WaveformDataResponse } from '@/types'
 import type { WaveformDataParams } from '@/api/waveforms'
 import {
     BASE_MAX_POINTS,
@@ -20,10 +27,34 @@ import {
 // Tolerance for comparing second-resolution window bounds (fractional sample rates).
 const EPS = 1e-6
 
+export type WaveformResolution = 'native' | 'lossless' | 'lossy' | 'unavailable'
+
 export interface WaveformSlice {
-    timestamps: number[] // session-relative seconds, ascending
-    values: number[]
+    timestamps: number[] // seconds from the chart origin (session or night start), ascending
+    values: (number | null)[] // null marks a recording gap
     unit: string
+    resolution: WaveformResolution
+    categorical?: boolean // codes, drawn as steps; only the night endpoint reports it
+}
+
+/** Fetch one window from whichever endpoint backs a chart (session or night). */
+export type WaveformFetcher = (
+    fetchWindow: FetchWindow,
+    signal: AbortSignal,
+) => Promise<WaveformSlice>
+
+const RESOLUTION_BY_THINNING: Record<string, WaveformResolution> = {
+    none: 'native',
+    run_starts: 'lossless',
+    lttb: 'lossy',
+    unavailable: 'unavailable',
+}
+
+/** Map a response's `thinning` field to a cache resolution. */
+export function resolutionOf(thinning: string): WaveformResolution {
+    const resolution = RESOLUTION_BY_THINNING[thinning]
+    if (!resolution) throw new Error(`Unknown waveform thinning: ${thinning}`)
+    return resolution
 }
 
 export interface FetchWindow {
@@ -59,14 +90,14 @@ export function buildWaveformParams(
     return params
 }
 
-interface Chunk {
+interface Chunk extends WaveformSlice {
     startSec: number
     endSec: number
-    timestamps: number[]
-    values: number[]
-    unit: string
-    exact: boolean
     maxPoints: number
+}
+
+function isExact(chunk: Chunk): boolean {
+    return chunk.resolution === 'native' || chunk.resolution === 'lossless'
 }
 
 function clamp(value: number, lo: number, hi: number): number {
@@ -124,15 +155,15 @@ function materialize(chunk: Chunk, from: number, to: number): WaveformSlice {
         timestamps: chunk.timestamps.slice(from, to + 1),
         values: chunk.values.slice(from, to + 1),
         unit: chunk.unit,
+        resolution: chunk.resolution,
+        categorical: chunk.categorical,
     }
 }
 
 /** Slice a chunk to [startSec, endSec]; empty when the window does not overlap the chunk's data. */
 function sliceChunk(chunk: Chunk, startSec: number, endSec: number): WaveformSlice {
     const b = sliceBounds(chunk, startSec, endSec)
-    return b === null
-        ? { timestamps: [], values: [], unit: chunk.unit }
-        : materialize(chunk, b.from, b.to)
+    return b === null ? materialize(chunk, 0, -1) : materialize(chunk, b.from, b.to)
 }
 
 export class WaveformWindowCache {
@@ -140,7 +171,7 @@ export class WaveformWindowCache {
     private overview: Chunk | null = null // full-night chunk, never evicted
 
     resolve(startSec: number, endSec: number, durationSec: number): ResolveResult {
-        const candidates = this.candidates()
+        const candidates = this.candidates().filter((c) => c.resolution !== 'unavailable')
 
         // Among chunks that fully cover the window: an exact cover is native resolution and cannot
         // be improved, so it wins outright even over a denser-slicing inexact cover (refetching it
@@ -153,7 +184,8 @@ export class WaveformWindowCache {
             const b = sliceBounds(chunk, startSec, endSec)
             const ref = b ? { chunk, ...b } : { chunk, from: 0, to: -1, count: 0 }
             if (densest === null || ref.count > densest.count) densest = ref
-            if (chunk.exact && (bestExact === null || ref.count > bestExact.count)) bestExact = ref
+            if (isExact(chunk) && (bestExact === null || ref.count > bestExact.count))
+                bestExact = ref
         }
         if (bestExact !== null) {
             this.touch(bestExact.chunk)
@@ -163,13 +195,27 @@ export class WaveformWindowCache {
                 fetchWindow: null,
             }
         }
+        // The view is "too dense" only once both requests that could draw it are proven to fail: the
+        // padded one and the visible window at the server's largest budget. If just the padded one is,
+        // the padding is what made it too dense, so fetch the visible window alone, as densely as the
+        // server allows: a smaller budget could fail where the headroom fetch then succeeds, leaving
+        // the "too dense" note over data that has already arrived.
+        let fetchWindow = this.expand(startSec, endSec, durationSec)
+        const paddedFailure = this.provesFailure(fetchWindow)
+        const visible: FetchWindow = { startSec, endSec, maxPoints: SERVER_MAX_POINTS }
+        const failure = paddedFailure && this.provesFailure(visible)
+        if (paddedFailure !== null) fetchWindow = visible
+        if (failure) {
+            this.touch(failure)
+            return { slice: sliceChunk(failure, startSec, endSec), hit: true, fetchWindow: null }
+        }
         if (densest !== null) {
             const slice = materialize(densest.chunk, densest.from, densest.to)
             if (densest.count >= MIN_INVIEW_POINTS) {
                 this.touch(densest.chunk)
                 return { slice, hit: true, fetchWindow: null }
             }
-            return { slice, hit: false, fetchWindow: this.expand(startSec, endSec, durationSec) }
+            return { slice, hit: false, fetchWindow }
         }
 
         // No full cover: serve the largest-overlap partial slice while we fetch.
@@ -185,25 +231,11 @@ export class WaveformWindowCache {
                 }
             }
         }
-        return {
-            slice: partial,
-            hit: false,
-            fetchWindow: this.expand(startSec, endSec, durationSec),
-        }
+        return { slice: partial, hit: false, fetchWindow }
     }
 
-    store(fetchWindow: FetchWindow, response: WaveformDataResponse, durationSec: number): void {
-        // returned < requested ⇒ no LTTB ran ⇒ native resolution for this window.
-        const exact = response.returned_samples < fetchWindow.maxPoints
-        const chunk: Chunk = {
-            startSec: fetchWindow.startSec,
-            endSec: fetchWindow.endSec,
-            timestamps: response.timestamps,
-            values: response.values,
-            unit: response.unit,
-            exact,
-            maxPoints: fetchWindow.maxPoints,
-        }
+    store(fetchWindow: FetchWindow, slice: WaveformSlice, durationSec: number): void {
+        const chunk: Chunk = { ...slice, ...fetchWindow }
         if (spansFullNight(fetchWindow.startSec, fetchWindow.endSec, durationSec)) {
             this.overview = chunk
             return
@@ -217,6 +249,21 @@ export class WaveformWindowCache {
     clear(): void {
         this.chunks = []
         this.overview = null
+    }
+
+    /** An unavailable chunk the request would only repeat: wider-or-equal window, no larger budget. */
+    provesFailure(request: FetchWindow): Chunk | null {
+        for (const chunk of this.candidates()) {
+            if (
+                chunk.resolution === 'unavailable' &&
+                request.startSec <= chunk.startSec + EPS &&
+                request.endSec >= chunk.endSec - EPS &&
+                request.maxPoints <= chunk.maxPoints
+            ) {
+                return chunk
+            }
+        }
+        return null
     }
 
     private candidates(): Chunk[] {
