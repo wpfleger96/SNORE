@@ -4,7 +4,7 @@ import pytest
 
 from fastapi import APIRouter, FastAPI
 
-from snore.api.app import _check_operation_ids, _operation_id
+from snore.api.app import _check_operation_ids, _operation_id, create_app
 
 
 def _app_with(*routers: APIRouter) -> FastAPI:
@@ -51,3 +51,9 @@ def test_unique_function_names_pass():
     def create_a() -> None: ...
 
     _check_operation_ids(_app_with(router))
+
+
+def test_create_app_uses_function_name_operation_ids():
+    spec = create_app().openapi()
+
+    assert spec["paths"]["/api/v1/auth/status"]["get"]["operationId"] == "auth_status"

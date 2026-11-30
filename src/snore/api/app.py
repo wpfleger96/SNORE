@@ -16,7 +16,7 @@ from typing import Any
 from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
-from fastapi.routing import APIRoute
+from fastapi.routing import APIRoute, iter_route_contexts
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
 
@@ -809,23 +809,22 @@ def _operation_id(route: APIRoute) -> str:
 
 
 def _check_operation_ids(app: FastAPI) -> None:
-    """Raise if two operations share an ID, which would silently merge them in
-    the generated clients.  Walks the routes as FastAPI serves them."""
+    """Raise if two API routes share an operation ID, which would silently merge
+    them in the generated clients.  Walks routes with the iterator
+    ``get_openapi`` uses, but also checks routes hidden from the schema
+    (``/health``, ``/about``): a duplicate name makes ``url_path_for`` ambiguous too."""
     seen: dict[str, str] = {}
-    routes: list[Any] = list(app.routes)
-    while routes:
-        route = routes.pop()
-        if hasattr(route, "effective_candidates"):  # an included router
-            routes.extend(route.effective_candidates())
-        elif getattr(route, "unique_id", None):
-            for method in sorted(route.methods):
-                where = f"{method} {route.path}"
-                if route.unique_id in seen:
-                    raise RuntimeError(
-                        f"Duplicate OpenAPI operation ID {route.unique_id!r}: "
-                        f"{seen[route.unique_id]} and {where}"
-                    )
-                seen[route.unique_id] = where
+    for ctx in iter_route_contexts(app.routes):
+        if not isinstance(ctx.original_route, APIRoute):
+            continue
+        for method in sorted(ctx.methods or ()):
+            where = f"{method} {ctx.path}"
+            if ctx.unique_id in seen:
+                raise RuntimeError(
+                    f"Duplicate OpenAPI operation ID {ctx.unique_id!r}: "
+                    f"{seen[ctx.unique_id]} and {where}"
+                )
+            seen[ctx.unique_id] = where
 
 
 def create_app() -> FastAPI:
