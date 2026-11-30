@@ -47,20 +47,7 @@ Completed work and plans for the SNORE mobile app. The server and web UI roadmap
 
 ## Planned Features 📋
 
-### Phase M2: Verify HealthKit Data on a Device
-
-**Goal:** fix the upload payload and the time rule against what a real device returns, before the sync code is built.
-
-A small test app reads the four HealthKit types and writes the mapped payloads to a file. A comparison script matches them against `health_samples` rows imported from a zip for the same nights: recent nights, nights on both sides of a DST change, nights in another timezone, and nights from the oldest export.
-
-- [ ] **Times:** find the time formatting that reproduces the zip rows' `start_time`, `end_time` and `utc_offset_seconds` exactly. If no rule matches every night, decide whether the duplicate check needs a fuzzy match, accepted only when it matches exactly one row.
-- [ ] **SpO2:** confirm the scale (0–1 or 0–100), the units and the 4-decimal rounding.
-- [ ] **Sources:** confirm that HealthKit's source name matches the export's `sourceName`, and what the source version and device fields give.
-- [ ] **Sleep segments:** confirm that sleep stages come back as individual segments, as in the export.
-
----
-
-### Phase M3: Embedded Mode in the Web UI
+### Phase M2: Embedded Mode in the Web UI
 
 **Goal:** let the web UI run inside the app's web view.
 
@@ -74,7 +61,7 @@ A small test app reads the four HealthKit types and writes the mapped payloads t
 
 ---
 
-### Phase M4: App Foundation
+### Phase M3: App Foundation
 
 **Goal:** an app that is fully usable through the web view, signed in natively, installable from TestFlight.
 
@@ -101,12 +88,12 @@ A small test app reads the four HealthKit types and writes the mapped payloads t
 
 ---
 
-### Phase M5: Background Apple Health Sync
+### Phase M4: Background Apple Health Sync
 
 **Goal:** new Apple Health data reaches the server without the app being opened.
 
 - [ ] **Native Swift sync module** in `ios/Runner/HealthSync/`, called from Flutter over a method channel. It has no Flutter plugin, because iOS wakes the app only briefly for HealthKit and starting the Flutter engine in that window is slow and fragile.
-- [ ] **Synced types:** sleep stages (`HKCategoryTypeIdentifierSleepAnalysis`), SpO2, respiratory rate and Apple sleeping breathing disturbances, mapped with the time rule from Phase M2
+- [ ] **Synced types:** sleep stages (`HKCategoryTypeIdentifierSleepAnalysis`), SpO2, respiratory rate and Apple sleeping breathing disturbances, each mapped to the same fields, units and time format as the zip import, so a synced sample matches the row the zip wrote for it
 - [ ] **Sync destination** of server, user and sync profile. Changing the sync profile starts a fresh full backfill. Viewing another profile never affects sync.
 - [ ] **One anchored query for backfill and new data.** An `HKAnchoredObjectQuery`, in pages of 2,000, returns all history the first time and only new samples and deletions after that. Deletions made during a long backfill come through the same anchor.
 - [ ] **Background delivery**
@@ -119,12 +106,16 @@ A small test app reads the four HealthKit types and writes the mapped payloads t
   - The anchor of confirmed data moves forward only on a 2xx. A network error or 5xx retries with backoff, and a replayed batch is harmless.
   - A 401 pauses sync until the user signs in again, a 409 drops batches for the old destination, and a 422 pauses that type until a **Re-capture** re-reads every change since the last confirmed batch.
   - On relaunch, uploads in flight are reconciled, orphaned files are removed and observers are re-registered.
+- [ ] **Duplicate check on the first sync**
+  - The first full sync runs against a test server holding a copy of an existing database, never against the real server.
+  - Night and sample counts are compared before and after. Any night that gains a second copy of zip-imported data points at a mapping mismatch: times (timezone rule, fractional seconds, DST), the SpO2 scale and rounding, source names, or how sleep segments are split.
+  - The mapping is fixed and the check repeated until no night is duplicated. Only then does the sync point at a real server.
 - [ ] **Sync status screen:** last sync, queue size, backfill progress, paused reason, Re-capture, and Sync now. It flags a sync that has fallen behind, for example after a force-quit, which stops background work until the app is opened again.
 - [ ] **Tests:** Swift unit tests for mapping, ordering and partial failure. Crash tests at each step of capture and upload. Simulator tests for offline capture, a kill during upload, deletion during backfill and three years of history.
 
 ---
 
-### Phase M6: Native Screens
+### Phase M5: Native Screens
 
 **Goal:** replace the most-used web screens with native ones, without losing anything.
 
