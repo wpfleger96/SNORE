@@ -14,10 +14,10 @@ const { routerPush, clearAuth, isAuthenticated } = vi.hoisted(() => {
 
 vi.mock('@/router', () => ({ default: { push: routerPush } }))
 vi.mock('@/composables/useAuth', () => ({ useAuth: () => ({ isAuthenticated, clearAuth }) }))
-vi.mock('@/lib/embedded')
+vi.mock('@/utils/embedded')
 
 import api from '@/api/client'
-import { postToApp } from '@/lib/embedded'
+import { postToApp } from '@/utils/embedded'
 
 async function get401(url: string): Promise<void> {
     await api
@@ -48,6 +48,14 @@ describe('API client 401 handling', () => {
         await Promise.all([get401('/sessions'), get401('/days')])
 
         expect(vi.mocked(postToApp).mock.calls).toEqual([[{ type: 'session_expired' }]])
+    })
+
+    it('test_signs_out_before_telling_app', async () => {
+        await get401('/sessions')
+        // The bridge runs last, so even a failing one can't skip sign-out.
+        expect(clearAuth.mock.invocationCallOrder[0]).toBeLessThan(
+            vi.mocked(postToApp).mock.invocationCallOrder[0],
+        )
     })
 
     it('test_auth_endpoint_401_sends_nothing', async () => {

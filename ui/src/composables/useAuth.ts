@@ -9,7 +9,7 @@ import {
     switchProfile,
 } from '@/api/auth'
 import { clearStoredResetJobs } from '@/composables/useResetJob'
-import { postToApp } from '@/lib/embedded'
+import { postToApp } from '@/utils/embedded'
 
 // Module-level singleton — shared across all callers (same pattern as useDarkMode).
 const status = ref<AuthStatusResponse | null>(null)

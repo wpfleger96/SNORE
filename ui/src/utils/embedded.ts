@@ -1,8 +1,10 @@
-/** Embedded mode: the SNORE iOS app shows this UI in a web view.
+/** Embedded mode: the SNORE mobile app shows this UI in a web view.
  *
  * The app loads `<route>?embedded=1`; the flag is kept in `sessionStorage` so
- * in-app navigation keeps the mode, and `?embedded=0` clears it.  Messages go to the app through the
- * `SnoreApp` JavaScript channel that `webview_flutter` registers. */
+ * in-app navigation keeps the mode, and `?embedded=0` clears it.  Messages go
+ * to the app through the `SnoreApp` JavaScript channel that `webview_flutter`
+ * registers.  `main.ts` reads the flag before the router can redirect away
+ * from the URL that carries it. */
 
 const STORAGE_KEY = 'snore_embedded'
 
@@ -25,17 +27,29 @@ let embedded: boolean | undefined
 export function isEmbedded(): boolean {
     if (embedded === undefined) {
         const param = new URLSearchParams(window.location.search).get('embedded')
-        if (param === '1') sessionStorage.setItem(STORAGE_KEY, '1')
-        // Lets a browser tab that once loaded ?embedded=1 leave the mode.
-        if (param === '0') sessionStorage.removeItem(STORAGE_KEY)
-        embedded = sessionStorage.getItem(STORAGE_KEY) === '1'
+        embedded = param === '1'
+        // Storage can throw (blocked site data); the URL parameter alone then decides.
+        try {
+            if (param === '1') sessionStorage.setItem(STORAGE_KEY, '1')
+            // Lets a browser tab that once loaded ?embedded=1 leave the mode.
+            if (param === '0') sessionStorage.removeItem(STORAGE_KEY)
+            embedded = sessionStorage.getItem(STORAGE_KEY) === '1'
+        } catch {
+            // Keep the URL's answer.
+        }
     }
     return embedded
 }
 
-/** Send a message to the app.  A no-op outside embedded mode. */
+/** Send a message to the app.  A no-op outside embedded mode, and never throws:
+ *  a broken bridge must not break the page's own flow. */
 export function postToApp(message: BridgeMessage): void {
-    if (isEmbedded()) window.SnoreApp?.postMessage(JSON.stringify(message))
+    if (!isEmbedded()) return
+    try {
+        window.SnoreApp?.postMessage(JSON.stringify(message))
+    } catch (err) {
+        console.warn('SnoreApp bridge failed', err)
+    }
 }
 
 /** Relative `/api/v1` path plus query string, for a `download` message. */

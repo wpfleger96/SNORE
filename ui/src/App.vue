@@ -28,7 +28,7 @@ import AppSidebar from '@/components/AppSidebar.vue'
 import MobileTabBar from '@/components/MobileTabBar.vue'
 import { useAuth } from '@/composables/useAuth'
 import { useIsMobile } from '@/composables/useIsMobile'
-import { isEmbedded } from '@/lib/embedded'
+import { isEmbedded } from '@/utils/embedded'
 
 const mobileMenuOpen = ref(false)
 const route = useRoute()

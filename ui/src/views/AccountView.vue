@@ -567,7 +567,7 @@ import {
 import { getTotpStatus, disableTotp, regenerateRecoveryCodes } from '@/api/totp'
 import { listProfiles, setProfileTimezone } from '@/api/profiles'
 import { listDeviceTokens, revokeDeviceToken } from '@/api/deviceTokens'
-import { isEmbedded, postToApp } from '@/lib/embedded'
+import { isEmbedded, postToApp } from '@/utils/embedded'
 import type { components } from '@/types/generated'
 
 type TotpStatusResponse = components['schemas']['TotpStatusResponse']

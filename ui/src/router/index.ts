@@ -2,7 +2,7 @@ import { createRouter, createWebHistory } from 'vue-router'
 import type { RouteLocationNormalized } from 'vue-router'
 import { useAuth } from '@/composables/useAuth'
 import { getPreferences } from '@/api/me'
-import { postToApp } from '@/lib/embedded'
+import { postToApp } from '@/utils/embedded'
 import type { components } from '@/types/generated'
 
 type UserPreferences = components['schemas']['UserPreferences']
@@ -195,7 +195,8 @@ const router = createRouter({
 
 // Exported for unit testing — the production router uses this directly.
 export async function authGuard(to: RouteLocationNormalized): Promise<string | boolean | void> {
-    const { fetchStatus, isAuthenticated, isLocal, role, totpEnrollmentRequired } = useAuth()
+    const { fetchStatus, isAuthenticated, isLocal, role, statusUnknown, totpEnrollmentRequired } =
+        useAuth()
 
     try {
         await fetchStatus()
@@ -208,7 +209,8 @@ export async function authGuard(to: RouteLocationNormalized): Promise<string | b
 
     // Unauthenticated user on a guarded route → login.
     if (!authed && !to.meta.authFree) {
-        postToApp({ type: 'session_expired' })
+        // Only a server that answered "signed out"; an unreachable one is not an expiry.
+        if (!statusUnknown.value) postToApp({ type: 'session_expired' })
         return '/'
     }
 
@@ -246,6 +248,14 @@ export async function authGuard(to: RouteLocationNormalized): Promise<string | b
 
 router.beforeEach(authGuard)
 // The app's navigation delegate misses history-mode transitions, so report them.
-router.afterEach((to) => postToApp({ type: 'route', path: to.fullPath }))
+// Failed (cancelled, duplicate) navigations never reached the page.  The hash is
+// left out: it can carry a one-time invite token.
+router.afterEach((to, _from, failure) => {
+    if (failure) return
+    postToApp({
+        type: 'route',
+        path: to.hash ? to.fullPath.slice(0, -to.hash.length) : to.fullPath,
+    })
+})
 
 export default router

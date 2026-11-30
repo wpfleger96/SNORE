@@ -51,13 +51,13 @@ Completed work and plans for the SNORE mobile app. The server and web UI roadmap
 
 **Goal:** let the web UI run inside the app's web view.
 
-- [ ] **`?embedded=1`** turns on embedded mode for the rest of the visit, and hides the sidebar and the mobile tab bar
-- [ ] **Bridge messages** to the app over a JavaScript channel:
-  - `route` on every route change, including history-mode navigation
-  - `download` for exports, with a relative export path the app downloads itself
+- [x] **`?embedded=1`** turns on embedded mode for the rest of the visit, and hides the sidebar and the mobile tab bar. `?embedded=0` turns it off.
+- [x] **Bridge messages** to the app over a JavaScript channel:
+  - `route` on every completed route change, including history-mode navigation, with the path and query but never the `#` fragment
+  - `download` for exports and reports, with a relative `/api/v1/export/*` or `/api/v1/reports/*` path the app downloads itself
   - `connect_google`, so the app runs Google linking in the system sign-in sheet
-  - `profile_changed` after a profile switch
-  - `session_expired` on a 401, so the app renews the web session and reloads
+  - `profile_changed` after a profile switch. The only web switcher is in the sidebar, which embedded mode hides, so inside the app profile switching is native-only for now and this message is groundwork.
+  - `session_expired` once per expiry, on a 401 or when the server reports the session signed out, so the app renews the web session and reloads
 
 ---
 
@@ -82,7 +82,7 @@ Completed work and plans for the SNORE mobile app. The server and web UI roadmap
   - Bottom tabs for Dashboard, Days, Stats and Apple Health, and a More tab for every other web screen
   - One shared web view, signed in with the device-bound cookie that the app renews on launch, on return to the foreground and on `session_expired`
   - A route table that sends a web route with a native screen to that screen. Every native screen keeps an "Open web version" action.
-  - **Origin boundary:** the web view stays on the server's origin, and other links open in Safari. Bridge messages count only from that origin and must match a known message type. Downloads accept only `/api/v1/export/*` paths and never follow a redirect with the token.
+  - **Origin boundary:** the web view stays on the server's origin, and other links open in Safari. Bridge messages count only from that origin and must match a known message type. Downloads accept only `/api/v1/export/(csv|json|raw)` and `/api/v1/reports/(summary|comparison)` paths and never follow a redirect with the token.
   - Profile switches from either side refresh every native screen and the web view. Responses from the old profile are discarded.
 - [ ] **First TestFlight build** through `flutter build ipa`, with a release recipe once uploads are routine
 

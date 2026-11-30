@@ -5,14 +5,14 @@ import { ref } from 'vue'
 
 vi.mock('@/composables/useAuth')
 vi.mock('@/api/me', () => ({ getPreferences: vi.fn() }))
-vi.mock('@/lib/embedded')
+vi.mock('@/utils/embedded')
 
 // Import the production guard — guard logic comes from the real module, not a copy.
 // The default export (router instance) is used in the route resolution tests below.
 import router, { authGuard } from '@/router'
 import { useAuth } from '@/composables/useAuth'
 import { getPreferences } from '@/api/me'
-import { postToApp } from '@/lib/embedded'
+import { isEmbedded, postToApp } from '@/utils/embedded'
 import { makeAuthMock as baseMakeAuthMock } from './helpers/mockUseAuth'
 
 function makeAuthMock(authed: boolean, local: boolean) {
@@ -52,12 +52,25 @@ describe('authGuard (production)', () => {
         expect(postToApp).not.toHaveBeenCalled()
     })
 
-    it('test_unauthenticated_guarded_route_tells_app_session_expired_once', async () => {
+    it('test_unauthenticated_guarded_route_tells_app_session_expired', async () => {
         makeAuthMock(false, false)
-        await authGuard(makeRoute('/sessions') as never)
-        // The redirect target is auth-free, so following it sends nothing more.
-        await authGuard(makeRoute('/', { authFree: true }) as never)
+        const redirect = await authGuard(makeRoute('/sessions') as never)
+        // Follow the redirect with the real route's meta: if the landing page were
+        // guarded, this would post a second message.
+        await authGuard(router.resolve(redirect as string) as never)
         expect(vi.mocked(postToApp).mock.calls).toEqual([[{ type: 'session_expired' }]])
+    })
+
+    it('test_unreachable_server_is_not_reported_as_session_expired', async () => {
+        vi.mocked(useAuth).mockReturnValue(
+            baseMakeAuthMock({
+                isAuthenticated: ref(false) as never,
+                isLocal: ref(false) as never,
+                statusUnknown: ref(true) as never,
+            }) as never,
+        )
+        expect(await authGuard(makeRoute('/sessions') as never)).toBe('/')
+        expect(postToApp).not.toHaveBeenCalled()
     })
 
     it('test_authenticated_navigation_never_reports_session_expired', async () => {
@@ -342,6 +355,36 @@ describe('workflow: login page has no sidebar', () => {
 
 // profileKey increment is covered in useAuth.test.ts (setActiveProfile_incrementsProfileKey).
 // Testing it here would require vi.unmock which breaks subsequent mocks in the same file.
+
+describe('workflow: embedded mode hides the web navigation', () => {
+    async function mountDashboard(embedded: boolean) {
+        makeAuthMock(true, false)
+        vi.mocked(isEmbedded).mockReturnValue(embedded)
+        const App = (await import('@/App.vue')).default
+        const testRouter = createRouter({
+            history: createWebHistory(),
+            routes: [{ path: '/dashboard', component: { template: '<div class="dash" />' } }],
+        })
+        await testRouter.push('/dashboard')
+        return mount(App, { global: { plugins: [testRouter] } })
+    }
+
+    it.each([
+        [false, true],
+        [true, false],
+    ])('test_embedded_%s_shows_navigation_%s', async (embedded, shown) => {
+        const AppSidebar = (await import('@/components/AppSidebar.vue')).default
+        const MobileTabBar = (await import('@/components/MobileTabBar.vue')).default
+        const { Sheet } = await import('@/components/ui/sheet')
+
+        const wrapper = await mountDashboard(embedded)
+
+        expect(wrapper.find('.dash').exists()).toBe(true)
+        expect(wrapper.findComponent(AppSidebar).exists()).toBe(shown)
+        expect(wrapper.findComponent(MobileTabBar).exists()).toBe(shown)
+        expect(wrapper.findComponent(Sheet).exists()).toBe(shown)
+    })
+})
 
 describe('workflow: import passes selectedProfileId to importFiles', () => {
     it('test_import_passes_selected_profile_id_to_importFiles', async () => {
@@ -635,5 +678,25 @@ describe('router: reports navigation to the app', () => {
         makeAuthMock(false, true)
         await router.push('/sessions?page=2')
         expect(postToApp).toHaveBeenLastCalledWith({ type: 'route', path: '/sessions?page=2' })
+    })
+
+    it('test_route_message_leaves_out_the_hash', async () => {
+        vi.resetAllMocks()
+        makeAuthMock(false, true)
+        await router.push('/stats?x=1#token=secret')
+        expect(postToApp).toHaveBeenLastCalledWith({ type: 'route', path: '/stats?x=1' })
+    })
+
+    it('test_failed_navigation_posts_nothing', async () => {
+        vi.resetAllMocks()
+        makeAuthMock(false, true)
+        const removeGuard = router.beforeEach(() => false)
+        try {
+            const failure = await router.push('/equipment')
+            expect(failure).toBeTruthy()
+        } finally {
+            removeGuard()
+        }
+        expect(postToApp).not.toHaveBeenCalled()
     })
 })

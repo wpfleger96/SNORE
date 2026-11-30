@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest'
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { ref, defineComponent } from 'vue'
-import { resetEmbeddedForTests } from '@/lib/embedded'
+import { resetEmbeddedForTests } from '@/utils/embedded'
 
 vi.mock('@/composables/useAuth')
 vi.mock('@/composables/useDateFormat')

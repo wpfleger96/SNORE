@@ -20,14 +20,19 @@ vi.mock('@/composables/useAvailableDates', () => ({
 }))
 
 vi.mock('@/components/DatePickerInput.vue', () => ({
-    default: { props: ['modelValue'], template: '<input :value="modelValue" />' },
+    default: {
+        props: ['modelValue'],
+        emits: ['update:modelValue'],
+        template:
+            '<input :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)" />',
+    },
 }))
 
 import { chooseSelectOption, openSelect, selectedOptionLabel } from './helpers/selectOption'
 import { getDevices } from '@/api/devices'
-import { exportCsv } from '@/api/export'
+import { downloadBlob, exportCsv, exportJson, exportRaw } from '@/api/export'
 import ExportView from '@/views/ExportView.vue'
-import { resetEmbeddedForTests } from '@/lib/embedded'
+import { resetEmbeddedForTests } from '@/utils/embedded'
 
 const DEVICE = { manufacturer: 'ResMed', model: 'AirSense 11', serial_number: 'SN1' }
 
@@ -68,6 +73,112 @@ describe('ExportView device filter', () => {
         await chooseSelectOption(wrapper, 'All Devices')
         await clickExport(wrapper)
         expect(vi.mocked(exportCsv).mock.calls.at(-1)![0]).not.toHaveProperty('device')
+    })
+})
+
+async function click(wrapper: VueWrapper, label: string): Promise<void> {
+    await wrapper
+        .findAll('button')
+        .find((b) => b.text().trim() === label)!
+        .trigger('click')
+}
+
+async function setDates(wrapper: VueWrapper, from: string, to: string): Promise<void> {
+    const [fromInput, toInput] = wrapper.findAll('input')
+    await fromInput.setValue(from)
+    await toInput.setValue(to)
+}
+
+/** Format, setup, then the expected fetch params / app path and filename. */
+const CASES = [
+    {
+        name: 'csv_with_waveforms',
+        setup: async (w: VueWrapper) => click(w, 'Include Waveforms'),
+        fetch: exportCsv,
+        params: { include_waveforms: true },
+        path: '/api/v1/export/csv?include_waveforms=true',
+        filename: 'snore-export-csv.zip',
+    },
+    {
+        name: 'json',
+        setup: async (w: VueWrapper) => click(w, 'JSON'),
+        fetch: exportJson,
+        params: {},
+        path: '/api/v1/export/json',
+        filename: 'snore-export.json',
+    },
+    {
+        name: 'raw_trimmed_with_both_dates',
+        setup: async (w: VueWrapper) => {
+            await click(w, 'Raw')
+            await setDates(w, '2026-01-01', '2026-01-31')
+            await click(w, 'Trim STR.edf to date range')
+        },
+        fetch: exportRaw,
+        params: { from_date: '2026-01-01', to_date: '2026-01-31', trim_str: true },
+        path: '/api/v1/export/raw?from_date=2026-01-01&to_date=2026-01-31&trim_str=true',
+        filename: 'snore-export-raw.zip',
+    },
+    {
+        name: 'raw_trim_dropped_without_both_dates',
+        setup: async (w: VueWrapper) => {
+            await click(w, 'Raw')
+            await setDates(w, '2026-01-01', '2026-01-31')
+            await click(w, 'Trim STR.edf to date range')
+            const [, toInput] = w.findAll('input')
+            await toInput.setValue('')
+        },
+        fetch: exportRaw,
+        params: { from_date: '2026-01-01' },
+        path: '/api/v1/export/raw?from_date=2026-01-01',
+        filename: 'snore-export-raw.zip',
+    },
+] as const
+
+describe('ExportView formats', () => {
+    let wrapper: VueWrapper
+    const postMessage = vi.fn()
+
+    beforeEach(() => {
+        vi.mocked(getDevices).mockResolvedValue([] as never)
+        for (const fn of [exportCsv, exportJson, exportRaw]) {
+            vi.mocked(fn).mockResolvedValue(new Blob(['x']))
+        }
+    })
+
+    afterEach(() => {
+        wrapper?.unmount()
+        sessionStorage.clear()
+        resetEmbeddedForTests()
+        delete window.SnoreApp
+        vi.clearAllMocks()
+    })
+
+    it.each(CASES)('test_browser_export_$name_fetches_and_saves', async (c) => {
+        wrapper = mount(ExportView, { attachTo: document.body })
+        await flushPromises()
+        await c.setup(wrapper)
+        await clickExport(wrapper)
+
+        expect(vi.mocked(c.fetch)).toHaveBeenCalledWith(c.params)
+        expect(downloadBlob).toHaveBeenCalledWith(expect.any(Blob), c.filename)
+    })
+
+    it.each(CASES)('test_embedded_export_$name_posts_download', async (c) => {
+        sessionStorage.setItem('snore_embedded', '1')
+        resetEmbeddedForTests()
+        window.SnoreApp = { postMessage }
+        wrapper = mount(ExportView, { attachTo: document.body })
+        await flushPromises()
+        await c.setup(wrapper)
+        await clickExport(wrapper)
+
+        expect(vi.mocked(c.fetch)).not.toHaveBeenCalled()
+        expect(JSON.parse(postMessage.mock.calls.at(-1)![0])).toEqual({
+            type: 'download',
+            path: c.path,
+            filename: c.filename,
+        })
     })
 })
 

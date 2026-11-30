@@ -2,11 +2,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/api/auth')
-vi.mock('@/lib/embedded')
+vi.mock('@/utils/embedded')
 
 import { useAuth } from '@/composables/useAuth'
 import * as authApi from '@/api/auth'
-import { postToApp } from '@/lib/embedded'
+import { postToApp } from '@/utils/embedded'
 
 const mockLoginResponse = { message: 'Logged in', totp_required: false, pending_token: null }
 
