@@ -2,6 +2,7 @@ name: snore_api
 version: 1.0.0
 description: SNORE API client
 homepage: homepage
+publish_to: none
 
 
 environment:

@@ -522,7 +522,8 @@ metric gets one `<ExperimentalBanner>` (pass a short `body` on small cards; `Val
 takes `experimental`/`experimental-note`); everything else stays unflagged. Day-level AHI
 names its source (`index_source`) in text: device-reported or SNORE recount.
 
-**UI:** API types are generated — run `just ui-generate-types` after changing API
+**UI:** API types are generated — run `just ui-generate-types` and `just mobile-api`
+(Docker required; regenerates the Dart client in `mobile/packages/snore_api`) after changing API
 schemas (`ui/src/types/generated.ts`; `types/index.ts` re-exports them). New API
 wrappers use `createApiEndpoint` in `ui/src/api/client.ts`; plain view loaders use
 the `useApiLoad` composable; date/time formatting comes from `ui/src/utils/formatting.ts`.
@@ -726,11 +727,11 @@ Integration test seed helpers (`_make_profile`, `_make_device`, `_make_day_sessi
 | Tune detection thresholds | `src/snore/analysis/modes/config.py` (DetectionModeConfig fields), validate with `validate_against_machine_events()` |
 | Modify data models | `src/snore/parsers/unified.py` (data), `database/models.py` (ORM), use Pydantic; keep `test_schema_alignment.py` passing |
 | Add waveform visualization | `src/snore/waveform/renderer.py` (ASCII/plotext), `inspector.py` (data loading) |
-| Add API endpoint | `src/snore/api/routers/`, `api/schemas.py`, `api/deps.py`; `ui/src/tests/experimentalOperations.json` if it carries the `experimental` tag; then `just ui-generate-types` |
+| Add API endpoint | `src/snore/api/routers/`, `api/schemas.py`, `api/deps.py`; `ui/src/tests/experimentalOperations.json` if it carries the `experimental` tag; then `just ui-generate-types` and `just mobile-api` (needs Docker) |
 | Add/modify service | `src/snore/services/`, `services/schemas.py` |
 | Frontend development | `ui/src/views/`, `ui/src/components/`, `ui/src/api/`, `ui/src/composables/`, `ui/src/utils/` |
 | Add shadcn-vue UI component | `ui/src/components/ui/`; from the repo root, `pnpm --config.dlx-cache-max-age=0 dlx shadcn-vue@<version> add <component> --cwd ui` (see gotcha "`shadcn-vue` is installed only for its stylesheet") |
-| Regenerate UI API types | `just ui-generate-types` (`scripts/export_openapi.py` → `ui/src/types/generated.ts`) |
+| Regenerate API types | `just ui-generate-types` (`scripts/export_openapi.py` → `ui/src/types/generated.ts`) and `just mobile-api` (→ `mobile/packages/snore_api`, needs Docker) |
 | Export functionality | `src/snore/services/export_service.py`, `services/backup_service.py` |
 | Data validation | `src/snore/validation/batch.py`, `validation/report.py` |
 | Add test fixture | `tests/conftest.py`, `tests/helpers/` |

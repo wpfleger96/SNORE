@@ -5,6 +5,9 @@
 //
 //   BUNDLE_IDENTIFIER = com.example.snore
 //   SNORE_DEVELOPMENT_TEAM = ABCDE12345
+//
+// Never pick the team in Xcode's Signing & Capabilities pane: it writes the
+// team ID into the tracked project.pbxproj.
 BUNDLE_IDENTIFIER = io.pfleger.snore
 APP_DISPLAY_NAME = SNORE
 SNORE_DEVELOPMENT_TEAM =

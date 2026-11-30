@@ -22,7 +22,7 @@ Run from the repository root:
 | `just mobile-dev` | Run on a simulator or connected device |
 | `just mobile-build-ios` | Release iOS build (add `--no-codesign` for an unsigned one) |
 | `just mobile-build-android` | Release Android app bundle |
-| `just mobile-api` | Regenerate `packages/snore_api` (needs Docker) |
+| `just mobile-api` | Regenerate `packages/snore_api` (needs Docker; run with Flutter 3.44.6, the version CI uses) |
 
 ## Signing
 
@@ -32,6 +32,6 @@ Run from the repository root:
 SNORE_DEVELOPMENT_TEAM = ABCDE12345
 ```
 
-It can also set `BUNDLE_IDENTIFIER` to build under your own ID.
+It can also set `BUNDLE_IDENTIFIER` to build under your own ID. Never pick the team in Xcode's Signing & Capabilities pane: it writes the team ID into the tracked `project.pbxproj`.
 
-**Android.** Release builds sign with a keystore kept outside the repository, named by `SNORE_ANDROID_KEYSTORE_PATH`, `SNORE_ANDROID_KEYSTORE_PASSWORD`, `SNORE_ANDROID_KEY_ALIAS` and `SNORE_ANDROID_KEY_PASSWORD`. `just mobile-build-android` requires all four. A plain `flutter build` or `flutter run --release` with none set uses the debug key; with only some set, the build fails.
+**Android.** Release builds sign with a keystore kept outside the repository, named by `SNORE_ANDROID_KEYSTORE_PATH` (an absolute path; a relative one resolves from `mobile/android/app`), `SNORE_ANDROID_KEYSTORE_PASSWORD`, `SNORE_ANDROID_KEY_ALIAS` and `SNORE_ANDROID_KEY_PASSWORD`. `just mobile-build-android` requires all four. A plain `flutter build` or `flutter run --release` with none set uses the debug key; with only some set, the build fails.

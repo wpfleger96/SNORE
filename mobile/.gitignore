@@ -47,5 +47,12 @@ app.*.map.json
 # The repository's root .gitignore ignores Python `lib/` directories.
 !lib/
 
-# Local iOS identity and signing overrides (see ios/Flutter/Release.xcconfig).
+# Local iOS identity and signing overrides (see ios/Flutter/AppIdentity.xcconfig).
 /ios/Flutter/AppOverrides.xcconfig
+
+# Signing material never belongs in the repository.
+*.jks
+*.keystore
+key.properties
+*.p12
+*.mobileprovision

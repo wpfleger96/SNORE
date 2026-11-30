@@ -4,3 +4,4 @@ doc/**
 .travis.yml
 git_push.sh
 .gitignore
+README.md

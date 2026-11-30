@@ -1,4 +1,4 @@
-# Local development overrides for SNORE.
+# Repo-specific recipes for SNORE (dev servers, mobile app, codegen).
 # Imported by the main justfile via `import? 'local.just'`.
 
 # Start the API in LOCAL auth mode (single-user, no login, identical to pre-multiuser UX).
@@ -69,8 +69,8 @@ mobile_dir := "mobile"
 openapi_generator := "openapitools/openapi-generator-cli:v7.17.0"
 
 # Install mobile Flutter dependencies
-mobile-install:
-    cd {{mobile_dir}} && flutter pub get
+mobile-install *args:
+    cd {{mobile_dir}} && flutter pub get {{args}}
 
 # Check mobile formatting and run analysis
 mobile-check:
@@ -109,7 +109,7 @@ mobile-api:
     rm -rf "$pkg/lib" "$pkg/.openapi-generator"
     docker run --rm -u "$(id -u):$(id -g)" -v "$spec_dir:/spec:ro" -v "$PWD/$pkg:/out" \
         {{openapi_generator}} generate -i /spec/openapi.json -g dart-dio -o /out \
-        --additional-properties=pubName=snore_api,pubDescription="SNORE API client"
+        --additional-properties=pubName=snore_api,pubDescription="SNORE API client",pubPublishTo=none
     rm -rf "$pkg/.openapi-generator"
     cd "$pkg"
     dart pub get
