@@ -18,7 +18,7 @@ FROM python:3.14 AS python-builder
 
 WORKDIR /app
 
-COPY --from=ghcr.io/astral-sh/uv:0.12.2 /uv /uvx /usr/local/bin/
+COPY --from=ghcr.io/astral-sh/uv:0.13.11 /uv /uvx /usr/local/bin/
 
 COPY pyproject.toml uv.lock ./
 RUN --mount=type=cache,target=/root/.cache/uv \
