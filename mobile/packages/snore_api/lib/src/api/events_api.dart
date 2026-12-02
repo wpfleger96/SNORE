@@ -35,8 +35,7 @@ class EventsApi {
   ///
   /// Returns a [Future] containing a [Response] with a [BuiltList<EventItem>] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<BuiltList<EventItem>>>
-      listEventsApiV1SessionsSessionIdEventsGet({
+  Future<Response<BuiltList<EventItem>>> listEvents({
     required int sessionId,
     String? eventType,
     CancelToken? cancelToken,

@@ -36,8 +36,7 @@ class DatabaseApi {
   ///
   /// Returns a [Future] containing a [Response] with a [RecomputeDaysJobStatus] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<RecomputeDaysJobStatus>>
-      getRecomputeDaysStatusApiV1DbRecomputeDaysGet({
+  Future<Response<RecomputeDaysJobStatus>> getRecomputeDaysStatus({
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
     Map<String, dynamic>? extra,
@@ -112,7 +111,7 @@ class DatabaseApi {
   ///
   /// Returns a [Future] containing a [Response] with a [ResetJobStatus] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<ResetJobStatus>> getResetJobStatusApiV1DbResetJobsStatusGet({
+  Future<Response<ResetJobStatus>> getResetJobStatus({
     required String xResetJobToken,
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
@@ -188,7 +187,7 @@ class DatabaseApi {
   ///
   /// Returns a [Future] containing a [Response] with a [DatabaseStatsPublic] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<DatabaseStatsPublic>> getStatsApiV1DbStatsGet({
+  Future<Response<DatabaseStatsPublic>> getStats({
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
     Map<String, dynamic>? extra,
@@ -262,8 +261,7 @@ class DatabaseApi {
   ///
   /// Returns a [Future] containing a [Response] with a [RecomputeDaysJobStatus] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<RecomputeDaysJobStatus>>
-      recomputeDaysApiV1DbRecomputeDaysPost({
+  Future<Response<RecomputeDaysJobStatus>> recomputeDays({
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
     Map<String, dynamic>? extra,
@@ -338,7 +336,7 @@ class DatabaseApi {
   ///
   /// Returns a [Future] containing a [Response] with a [ResetJobEnqueued] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<ResetJobEnqueued>> resetDbApiV1DbResetPost({
+  Future<Response<ResetJobEnqueued>> resetDb({
     ResetRequest? resetRequest,
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
@@ -434,7 +432,7 @@ class DatabaseApi {
   ///
   /// Returns a [Future] containing a [Response] with a [VacuumResult] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<VacuumResult>> vacuumDbApiV1DbVacuumPost({
+  Future<Response<VacuumResult>> vacuumDb({
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
     Map<String, dynamic>? extra,

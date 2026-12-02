@@ -62,7 +62,7 @@ class AuthApi {
   ///
   /// Returns a [Future] containing a [Response] with a [AuthStatusResponse] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<AuthStatusResponse>> authStatusApiV1AuthStatusGet({
+  Future<Response<AuthStatusResponse>> authStatus({
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
     Map<String, dynamic>? extra,
@@ -137,7 +137,7 @@ class AuthApi {
   ///
   /// Returns a [Future] containing a [Response] with a [MessageResponse] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<MessageResponse>> changePasswordApiV1AuthMePasswordPost({
+  Future<Response<MessageResponse>> changePassword({
     required PasswordChangeRequest passwordChangeRequest,
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
@@ -232,8 +232,7 @@ class AuthApi {
   ///
   /// Returns a [Future] containing a [Response] with a [ConnectTicketResponse] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<ConnectTicketResponse>>
-      createConnectTicketApiV1AuthDeviceTokensConnectTicketPost({
+  Future<Response<ConnectTicketResponse>> createConnectTicket({
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
     Map<String, dynamic>? extra,
@@ -308,8 +307,7 @@ class AuthApi {
   ///
   /// Returns a [Future] containing a [Response] with a [CreateDeviceTokenResponse] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<CreateDeviceTokenResponse>>
-      createDeviceTokenApiV1AuthDeviceTokensPost({
+  Future<Response<CreateDeviceTokenResponse>> createDeviceToken({
     required CreateDeviceTokenRequest createDeviceTokenRequest,
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
@@ -404,8 +402,7 @@ class AuthApi {
   ///
   /// Returns a [Future] containing a [Response] with a [MessageResponse] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<MessageResponse>>
-      createWebSessionApiV1AuthDeviceTokensWebSessionPost({
+  Future<Response<MessageResponse>> createWebSession({
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
     Map<String, dynamic>? extra,
@@ -479,7 +476,7 @@ class AuthApi {
   ///
   /// Returns a [Future] containing a [Response] with a [ResetJobEnqueued] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<ResetJobEnqueued>> deleteMyDataApiV1AuthMeDeleteDataPost({
+  Future<Response<ResetJobEnqueued>> deleteMyData({
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
     Map<String, dynamic>? extra,
@@ -553,7 +550,7 @@ class AuthApi {
   ///
   /// Returns a [Future] containing a [Response] with a [MessageResponse] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<MessageResponse>> demoLoginApiV1AuthDemoLoginPost({
+  Future<Response<MessageResponse>> demoLogin({
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
     Map<String, dynamic>? extra,
@@ -628,8 +625,7 @@ class AuthApi {
   ///
   /// Returns a [Future] containing a [Response] with a [ExchangeResponse] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<ExchangeResponse>>
-      exchangeLoginCodeApiV1AuthDeviceTokensExchangePost({
+  Future<Response<ExchangeResponse>> exchangeLoginCode({
     required ExchangeRequest exchangeRequest,
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
@@ -723,7 +719,7 @@ class AuthApi {
   ///
   /// Returns a [Future] containing a [Response] with a [MeResponse] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<MeResponse>> getMeApiV1AuthMeGet({
+  Future<Response<MeResponse>> getMe({
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
     Map<String, dynamic>? extra,
@@ -797,7 +793,7 @@ class AuthApi {
   ///
   /// Returns a [Future] containing a [Response] with a [UserPreferences] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<UserPreferences>> getPreferencesApiV1AuthMePreferencesGet({
+  Future<Response<UserPreferences>> getPreferences({
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
     Map<String, dynamic>? extra,
@@ -874,7 +870,7 @@ class AuthApi {
   ///
   /// Returns a [Future] containing a [Response] with a [JsonObject] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<JsonObject>> googleCallbackApiV1AuthGoogleCallbackGet({
+  Future<Response<JsonObject>> googleCallback({
     String? state,
     String? code,
     String? error,
@@ -961,7 +957,7 @@ class AuthApi {
   ///
   /// Returns a [Future] containing a [Response] with a [JsonObject] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<JsonObject>> googleConnectApiV1AuthGoogleConnectGet({
+  Future<Response<JsonObject>> googleConnect({
     String? ticket,
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
@@ -1043,7 +1039,7 @@ class AuthApi {
   ///
   /// Returns a [Future] containing a [Response] with a [JsonObject] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<JsonObject>> googleInviteInitiateApiV1AuthInvitesGooglePost({
+  Future<Response<JsonObject>> googleInviteInitiate({
     required GoogleInviteInitRequest googleInviteInitRequest,
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
@@ -1140,7 +1136,7 @@ class AuthApi {
   ///
   /// Returns a [Future] containing a [Response] with a [JsonObject] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<JsonObject>> googleLoginApiV1AuthGoogleLoginGet({
+  Future<Response<JsonObject>> googleLogin({
     String? client,
     String? appChallenge,
     CancelToken? cancelToken,
@@ -1224,8 +1220,7 @@ class AuthApi {
   ///
   /// Returns a [Future] containing a [Response] with a [BuiltList<DeviceTokenInfo>] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<BuiltList<DeviceTokenInfo>>>
-      listDeviceTokensApiV1AuthDeviceTokensGet({
+  Future<Response<BuiltList<DeviceTokenInfo>>> listDeviceTokens({
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
     Map<String, dynamic>? extra,
@@ -1301,7 +1296,7 @@ class AuthApi {
   ///
   /// Returns a [Future] containing a [Response] with a [LoginResponse] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<LoginResponse>> loginApiV1AuthLoginPost({
+  Future<Response<LoginResponse>> login({
     required LoginRequest loginRequest,
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
@@ -1396,7 +1391,7 @@ class AuthApi {
   ///
   /// Returns a [Future] containing a [Response] with a [MessageResponse] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<MessageResponse>> loginTotpApiV1AuthLoginTotpPost({
+  Future<Response<MessageResponse>> loginTotp({
     required TotpChallengeRequest totpChallengeRequest,
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
@@ -1491,7 +1486,7 @@ class AuthApi {
   ///
   /// Returns a [Future] containing a [Response] with a [MessageResponse] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<MessageResponse>> logoutApiV1AuthLogoutPost({
+  Future<Response<MessageResponse>> logout({
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
     Map<String, dynamic>? extra,
@@ -1566,7 +1561,7 @@ class AuthApi {
   ///
   /// Returns a [Future] containing a [Response] with a [InviteInfoResponse] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<InviteInfoResponse>> lookupInviteApiV1AuthInvitesLookupPost({
+  Future<Response<InviteInfoResponse>> lookupInvite({
     required InviteLookupRequest inviteLookupRequest,
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
@@ -1662,8 +1657,7 @@ class AuthApi {
   ///
   /// Returns a [Future] containing a [Response] with a [MessageResponse] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<MessageResponse>>
-      redeemInviteRouteApiV1AuthInvitesRedeemPost({
+  Future<Response<MessageResponse>> redeemInviteRoute({
     required InviteRedeemRequest inviteRedeemRequest,
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
@@ -1759,8 +1753,7 @@ class AuthApi {
   ///
   /// Returns a [Future] containing a [Response] with a [MessageResponse] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<MessageResponse>>
-      revokeDeviceTokenApiV1AuthDeviceTokensTokenIdDelete({
+  Future<Response<MessageResponse>> revokeDeviceToken({
     required int tokenId,
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
@@ -1839,7 +1832,7 @@ class AuthApi {
   ///
   /// Returns a [Future] containing a [Response] with a [MessageResponse] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<MessageResponse>> setActiveProfileApiV1AuthActiveProfilePost({
+  Future<Response<MessageResponse>> setActiveProfile({
     required ActiveProfileRequest activeProfileRequest,
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
@@ -1935,8 +1928,7 @@ class AuthApi {
   ///
   /// Returns a [Future] containing a [Response] with a [MessageResponse] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<MessageResponse>>
-      setSyncProfileApiV1AuthDeviceTokensCurrentSyncProfilePut({
+  Future<Response<MessageResponse>> setSyncProfile({
     required SyncProfileRequest syncProfileRequest,
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
@@ -2032,8 +2024,7 @@ class AuthApi {
   ///
   /// Returns a [Future] containing a [Response] with a [RecoveryCodesResponse] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<RecoveryCodesResponse>>
-      totpConfirmApiV1AuthMeTotpConfirmPost({
+  Future<Response<RecoveryCodesResponse>> totpConfirm({
     required TotpConfirmRequest totpConfirmRequest,
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
@@ -2129,7 +2120,7 @@ class AuthApi {
   ///
   /// Returns a [Future] containing a [Response] with a [MessageResponse] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<MessageResponse>> totpDisableApiV1AuthMeTotpDelete({
+  Future<Response<MessageResponse>> totpDisable({
     required TotpDisableRequest totpDisableRequest,
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
@@ -2225,8 +2216,7 @@ class AuthApi {
   ///
   /// Returns a [Future] containing a [Response] with a [RecoveryCodesResponse] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<RecoveryCodesResponse>>
-      totpRegenerateRecoveryCodesApiV1AuthMeTotpRecoveryCodesRegeneratePost({
+  Future<Response<RecoveryCodesResponse>> totpRegenerateRecoveryCodes({
     required TotpRegenerateRequest totpRegenerateRequest,
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
@@ -2321,7 +2311,7 @@ class AuthApi {
   ///
   /// Returns a [Future] containing a [Response] with a [TotpSetupResponse] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<TotpSetupResponse>> totpSetupApiV1AuthMeTotpSetupPost({
+  Future<Response<TotpSetupResponse>> totpSetup({
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
     Map<String, dynamic>? extra,
@@ -2395,7 +2385,7 @@ class AuthApi {
   ///
   /// Returns a [Future] containing a [Response] with a [TotpStatusResponse] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<TotpStatusResponse>> totpStatusApiV1AuthMeTotpGet({
+  Future<Response<TotpStatusResponse>> totpStatus({
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
     Map<String, dynamic>? extra,
@@ -2469,8 +2459,7 @@ class AuthApi {
   ///
   /// Returns a [Future] containing a [Response] with a [MessageResponse] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<MessageResponse>>
-      unlinkGoogleApiV1AuthMeIdentitiesGoogleDelete({
+  Future<Response<MessageResponse>> unlinkGoogle({
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
     Map<String, dynamic>? extra,
@@ -2545,8 +2534,7 @@ class AuthApi {
   ///
   /// Returns a [Future] containing a [Response] with a [MessageResponse] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<MessageResponse>>
-      updateDisplayNameApiV1AuthMeDisplayNamePatch({
+  Future<Response<MessageResponse>> updateDisplayName({
     required DisplayNameRequest displayNameRequest,
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
@@ -2642,8 +2630,7 @@ class AuthApi {
   ///
   /// Returns a [Future] containing a [Response] with a [UserPreferences] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<UserPreferences>>
-      updatePreferencesApiV1AuthMePreferencesPatch({
+  Future<Response<UserPreferences>> updatePreferences({
     required UserPreferencesUpdate userPreferencesUpdate,
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,

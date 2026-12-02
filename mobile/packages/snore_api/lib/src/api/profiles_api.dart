@@ -36,7 +36,7 @@ class ProfilesApi {
   ///
   /// Returns a [Future] containing a [Response] with a [ProfileResponse] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<ProfileResponse>> createProfileApiV1ProfilesPost({
+  Future<Response<ProfileResponse>> createProfile({
     required CreateProfileRequest createProfileRequest,
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
@@ -131,7 +131,7 @@ class ProfilesApi {
   ///
   /// Returns a [Future] containing a [Response] with a [BuiltList<ProfileResponse>] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<BuiltList<ProfileResponse>>> listProfilesApiV1ProfilesGet({
+  Future<Response<BuiltList<ProfileResponse>>> listProfiles({
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
     Map<String, dynamic>? extra,
@@ -208,7 +208,7 @@ class ProfilesApi {
   ///
   /// Returns a [Future] containing a [Response] with a [ProfileResponse] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<ProfileResponse>> updateProfileApiV1ProfilesProfileIdPatch({
+  Future<Response<ProfileResponse>> updateProfile({
     required int profileId,
     required RenameProfileRequest renameProfileRequest,
     CancelToken? cancelToken,

@@ -43,7 +43,7 @@ class AdminApi {
   ///
   /// Returns a [Future] containing a [Response] with a [InviteCreatedResponse] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<InviteCreatedResponse>> createInviteApiV1AdminInvitesPost({
+  Future<Response<InviteCreatedResponse>> createInvite({
     required CreateInviteRequest createInviteRequest,
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
@@ -139,8 +139,7 @@ class AdminApi {
   ///
   /// Returns a [Future] containing a [Response] with a [MessageResponse] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<MessageResponse>>
-      disableUserApiV1AdminUsersUserIdDisablePost({
+  Future<Response<MessageResponse>> disableUser({
     required int userId,
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
@@ -219,7 +218,7 @@ class AdminApi {
   ///
   /// Returns a [Future] containing a [Response] with a [MessageResponse] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<MessageResponse>> enableUserApiV1AdminUsersUserIdEnablePost({
+  Future<Response<MessageResponse>> enableUser({
     required int userId,
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
@@ -297,7 +296,7 @@ class AdminApi {
   ///
   /// Returns a [Future] containing a [Response] with a [McpStatus] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<McpStatus>> getMcpStatusApiV1AdminMcpStatusGet({
+  Future<Response<McpStatus>> getMcpStatus({
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
     Map<String, dynamic>? extra,
@@ -371,8 +370,7 @@ class AdminApi {
   ///
   /// Returns a [Future] containing a [Response] with a [BuiltList<GoogleBindingItem>] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<BuiltList<GoogleBindingItem>>>
-      listGoogleBindingsApiV1AdminMcpGoogleBindingsGet({
+  Future<Response<BuiltList<GoogleBindingItem>>> listGoogleBindings({
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
     Map<String, dynamic>? extra,
@@ -447,7 +445,7 @@ class AdminApi {
   ///
   /// Returns a [Future] containing a [Response] with a [BuiltList<InviteItem>] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<BuiltList<InviteItem>>> listInvitesApiV1AdminInvitesGet({
+  Future<Response<BuiltList<InviteItem>>> listInvites({
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
     Map<String, dynamic>? extra,
@@ -521,7 +519,7 @@ class AdminApi {
   ///
   /// Returns a [Future] containing a [Response] with a [BuiltList<UserItem>] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<BuiltList<UserItem>>> listUsersApiV1AdminUsersGet({
+  Future<Response<BuiltList<UserItem>>> listUsers({
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
     Map<String, dynamic>? extra,
@@ -597,7 +595,7 @@ class AdminApi {
   ///
   /// Returns a [Future] containing a [Response] with a [MessageResponse] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<MessageResponse>> patchUserApiV1AdminUsersUserIdPatch({
+  Future<Response<MessageResponse>> patchUser({
     required int userId,
     required PatchUserRequest patchUserRequest,
     CancelToken? cancelToken,
@@ -696,8 +694,7 @@ class AdminApi {
   ///
   /// Returns a [Future] containing a [Response] with a [ResetAllBindingsResponse] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<ResetAllBindingsResponse>>
-      resetAllGoogleBindingsApiV1AdminMcpGoogleBindingsDelete({
+  Future<Response<ResetAllBindingsResponse>> resetAllGoogleBindings({
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
     Map<String, dynamic>? extra,
@@ -772,8 +769,7 @@ class AdminApi {
   ///
   /// Returns a [Future] containing a [Response] with a [MessageResponse] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<MessageResponse>>
-      resetGoogleBindingApiV1AdminMcpGoogleBindingsUserIdDelete({
+  Future<Response<MessageResponse>> resetGoogleBinding({
     required int userId,
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
@@ -853,8 +849,7 @@ class AdminApi {
   ///
   /// Returns a [Future] containing a [Response] with a [MessageResponse] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<MessageResponse>>
-      resetUserTotpApiV1AdminUsersUserIdTotpResetPost({
+  Future<Response<MessageResponse>> resetUserTotp({
     required int userId,
     TotpResetRequest? totpResetRequest,
     CancelToken? cancelToken,
@@ -955,8 +950,7 @@ class AdminApi {
   ///
   /// Returns a [Future] containing a [Response] with a [MessageResponse] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<MessageResponse>>
-      revokeInviteApiV1AdminInvitesInviteIdDelete({
+  Future<Response<MessageResponse>> revokeInvite({
     required int inviteId,
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,

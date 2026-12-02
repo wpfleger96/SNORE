@@ -40,8 +40,7 @@ class HealthApi {
   ///
   /// Returns a [Future] containing a [Response] with a [HealthNightDetailRead] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<HealthNightDetailRead>>
-      getNightDetailApiV1HealthNightsNightDateGet({
+  Future<Response<HealthNightDetailRead>> getNightDetail({
     required Date nightDate,
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
@@ -121,8 +120,7 @@ class HealthApi {
   ///
   /// Returns a [Future] containing a [Response] with a [BuiltList<HealthSampleRead>] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<BuiltList<HealthSampleRead>>>
-      getNightSamplesApiV1HealthNightsNightDateSamplesGet({
+  Future<Response<BuiltList<HealthSampleRead>>> getNightSamples({
     required Date nightDate,
     String? sourceName,
     CancelToken? cancelToken,
@@ -208,7 +206,7 @@ class HealthApi {
   ///
   /// Returns a [Future] containing a [Response] with a [DateListResponse] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<DateListResponse>> listNightDatesApiV1HealthNightsDatesGet({
+  Future<Response<DateListResponse>> listNightDates({
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
     Map<String, dynamic>? extra,
@@ -286,8 +284,7 @@ class HealthApi {
   ///
   /// Returns a [Future] containing a [Response] with a [PaginatedResponseHealthNightSummaryRead] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<PaginatedResponseHealthNightSummaryRead>>
-      listNightsApiV1HealthNightsGet({
+  Future<Response<PaginatedResponseHealthNightSummaryRead>> listNights({
     int? limit = 20,
     int? offset = 0,
     Date? fromDate,
@@ -381,7 +378,7 @@ class HealthApi {
   ///
   /// Returns a [Future] containing a [Response] with a [HealthKitBatchResult] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<HealthKitBatchResult>> postSamplesApiV1HealthSamplesPost({
+  Future<Response<HealthKitBatchResult>> postSamples({
     required HealthSamplesBatch healthSamplesBatch,
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,

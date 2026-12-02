@@ -16,6 +16,7 @@ from typing import Any
 from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
+from fastapi.routing import APIRoute, iter_route_contexts
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
 
@@ -796,6 +797,36 @@ async def _startup_resume_analysis(affected_profile_ids: set[int]) -> None:
             )
 
 
+def _operation_id(route: APIRoute) -> str:
+    """Name each OpenAPI operation after its route function.
+
+    FastAPI's default appends the path and method (``auth_status_api_v1_auth_status_get``),
+    which the generated Dart and TypeScript clients turn into unwieldy method names.
+    Function names must therefore be unique across the API; ``_check_operation_ids``
+    enforces it.
+    """
+    return route.name
+
+
+def _check_operation_ids(app: FastAPI) -> None:
+    """Raise if two API routes share an operation ID, which would silently merge
+    them in the generated clients.  Walks routes with the iterator
+    ``get_openapi`` uses, but also checks routes hidden from the schema
+    (``/health``, ``/about``): a duplicate name makes ``url_path_for`` ambiguous too."""
+    seen: dict[str, str] = {}
+    for ctx in iter_route_contexts(app.routes):
+        if not isinstance(ctx.original_route, APIRoute):
+            continue
+        for method in sorted(ctx.methods or ()):
+            where = f"{method} {ctx.path}"
+            if ctx.unique_id in seen:
+                raise RuntimeError(
+                    f"Duplicate OpenAPI operation ID {ctx.unique_id!r}: "
+                    f"{seen[ctx.unique_id]} and {where}"
+                )
+            seen[ctx.unique_id] = where
+
+
 def create_app() -> FastAPI:
     from snore.api.config import get_config  # noqa: PLC0415
 
@@ -810,6 +841,7 @@ def create_app() -> FastAPI:
         title="SNORE API",
         version=__version__,
         lifespan=lifespan,
+        generate_unique_id_function=_operation_id,
     )
 
     # Middleware add order is innermost-first; requests are processed outermost-first.
@@ -976,6 +1008,7 @@ def create_app() -> FastAPI:
         app.state.mcp_app = mcp_app
         app.mount("/", mcp_app)
 
+    _check_operation_ids(app)
     return app
 
 

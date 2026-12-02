@@ -37,8 +37,7 @@ class EquipmentApi {
   ///
   /// Returns a [Future] containing a [Response] with a [MaskLogEntryResponse] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<MaskLogEntryResponse>>
-      createMaskLogEntryApiV1EquipmentMasksPost({
+  Future<Response<MaskLogEntryResponse>> createMaskLogEntry({
     required MaskLogCreateRequest maskLogCreateRequest,
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
@@ -134,7 +133,7 @@ class EquipmentApi {
   ///
   /// Returns a [Future]
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<void>> deleteMaskLogEntryApiV1EquipmentMasksEntryIdDelete({
+  Future<Response<void>> deleteMaskLogEntry({
     required int entryId,
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
@@ -183,8 +182,7 @@ class EquipmentApi {
   ///
   /// Returns a [Future] containing a [Response] with a [BuiltList<MaskEpochResponse>] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<BuiltList<MaskEpochResponse>>>
-      listMaskEpochsApiV1EquipmentMasksEpochsGet({
+  Future<Response<BuiltList<MaskEpochResponse>>> listMaskEpochs({
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
     Map<String, dynamic>? extra,
@@ -259,8 +257,7 @@ class EquipmentApi {
   ///
   /// Returns a [Future] containing a [Response] with a [BuiltList<MaskLogEntryResponse>] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<BuiltList<MaskLogEntryResponse>>>
-      listMaskLogEntriesApiV1EquipmentMasksGet({
+  Future<Response<BuiltList<MaskLogEntryResponse>>> listMaskLogEntries({
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
     Map<String, dynamic>? extra,
@@ -337,8 +334,7 @@ class EquipmentApi {
   ///
   /// Returns a [Future] containing a [Response] with a [MaskLogEntryResponse] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<MaskLogEntryResponse>>
-      updateMaskLogEntryApiV1EquipmentMasksEntryIdPatch({
+  Future<Response<MaskLogEntryResponse>> updateMaskLogEntry({
     required int entryId,
     required MaskLogUpdateRequest maskLogUpdateRequest,
     CancelToken? cancelToken,

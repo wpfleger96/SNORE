@@ -37,8 +37,7 @@ class WaveformsApi {
   ///
   /// Returns a [Future] containing a [Response] with a [EventComparisonResult] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<EventComparisonResult>>
-      compareWaveformEventsApiV1SessionsSessionIdWaveformsCompareGet({
+  Future<Response<EventComparisonResult>> compareWaveformEvents({
     required int sessionId,
     String? mode = 'aasm',
     CancelToken? cancelToken,
@@ -129,8 +128,7 @@ class WaveformsApi {
   ///
   /// Returns a [Future] containing a [Response] with a [WaveformDataResponse] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<WaveformDataResponse>>
-      getWaveformApiV1SessionsSessionIdWaveformsWaveformTypeGet({
+  Future<Response<WaveformDataResponse>> getWaveform({
     required int sessionId,
     required String waveformType,
     int? maxPoints = 2000,
@@ -230,8 +228,7 @@ class WaveformsApi {
   ///
   /// Returns a [Future] containing a [Response] with a [BuiltList<WaveformInfo>] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<BuiltList<WaveformInfo>>>
-      listWaveformsApiV1SessionsSessionIdWaveformsGet({
+  Future<Response<BuiltList<WaveformInfo>>> listWaveforms({
     required int sessionId,
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,

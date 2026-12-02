@@ -15,7 +15,7 @@ export interface paths {
          * List Invites
          * @description Return pending invites (not redeemed, not revoked, not expired).
          */
-        get: operations['list_invites_api_v1_admin_invites_get']
+        get: operations['list_invites']
         put?: never
         /**
          * Create Invite
@@ -26,7 +26,7 @@ export interface paths {
          *     is embedded in the URL fragment (never the path) so it never enters server
          *     access logs.  It is shown once — it is not stored.
          */
-        post: operations['create_invite_api_v1_admin_invites_post']
+        post: operations['create_invite']
         delete?: never
         options?: never
         head?: never
@@ -49,7 +49,7 @@ export interface paths {
          *
          *     Returns 409 when the invite is already redeemed, revoked, or expired.
          */
-        delete: operations['revoke_invite_api_v1_admin_invites__invite_id__delete']
+        delete: operations['revoke_invite']
         options?: never
         head?: never
         patch?: never
@@ -69,7 +69,7 @@ export interface paths {
          *     One item per auth_identities row — a user with two Google identities appears
          *     twice.  Ordered by user email then linked_at for stable display.
          */
-        get: operations['list_google_bindings_api_v1_admin_mcp_google_bindings_get']
+        get: operations['list_google_bindings']
         put?: never
         post?: never
         /**
@@ -82,7 +82,7 @@ export interface paths {
          *     session_version invalidates web session cookies.  google_link_disabled is
          *     intentionally left untouched; members re-link automatically at next sign-in.
          */
-        delete: operations['reset_all_google_bindings_api_v1_admin_mcp_google_bindings_delete']
+        delete: operations['reset_all_google_bindings']
         options?: never
         head?: never
         patch?: never
@@ -110,7 +110,7 @@ export interface paths {
          *     intentionally left untouched so a fresh binding can form at next Google
          *     sign-in (or via the account-page Connect flow for admins).
          */
-        delete: operations['reset_google_binding_api_v1_admin_mcp_google_bindings__user_id__delete']
+        delete: operations['reset_google_binding']
         options?: never
         head?: never
         patch?: never
@@ -131,7 +131,7 @@ export interface paths {
          *     disabled, the reason.  Also returns the count of Google-linked identities so
          *     admins can understand how many users can authenticate via MCP OAuth.
          */
-        get: operations['get_mcp_status_api_v1_admin_mcp_status_get']
+        get: operations['get_mcp_status']
         put?: never
         post?: never
         delete?: never
@@ -151,7 +151,7 @@ export interface paths {
          * List Users
          * @description Return all users (including disabled) ordered by id.
          */
-        get: operations['list_users_api_v1_admin_users_get']
+        get: operations['list_users']
         put?: never
         post?: never
         delete?: never
@@ -180,7 +180,7 @@ export interface paths {
          *     Role changes bump the target's session_version to invalidate existing cookies.
          *     Demoting the last active admin is rejected with 409.
          */
-        patch: operations['patch_user_api_v1_admin_users__user_id__patch']
+        patch: operations['patch_user']
         trace?: never
     }
     '/api/v1/admin/users/{user_id}/disable': {
@@ -198,7 +198,7 @@ export interface paths {
          *
          *     Idempotent when the user is already disabled.  Rejects self-disable with 409.
          */
-        post: operations['disable_user_api_v1_admin_users__user_id__disable_post']
+        post: operations['disable_user']
         delete?: never
         options?: never
         head?: never
@@ -222,7 +222,7 @@ export interface paths {
          *     restore old sessions — disable bumped session_version, so the user
          *     must log in again to obtain a fresh cookie.
          */
-        post: operations['enable_user_api_v1_admin_users__user_id__enable_post']
+        post: operations['enable_user']
         delete?: never
         options?: never
         head?: never
@@ -252,7 +252,7 @@ export interface paths {
          *
          *     Self-reset is allowed — it forces re-enrollment rather than lockout.
          */
-        post: operations['reset_user_totp_api_v1_admin_users__user_id__totp_reset_post']
+        post: operations['reset_user_totp']
         delete?: never
         options?: never
         head?: never
@@ -270,7 +270,7 @@ export interface paths {
         put?: never
         post?: never
         /** Delete Analysis */
-        delete: operations['delete_analysis_api_v1_analysis_delete']
+        delete: operations['delete_analysis']
         options?: never
         head?: never
         patch?: never
@@ -286,7 +286,7 @@ export interface paths {
         get?: never
         put?: never
         /** Run Batch Analysis */
-        post: operations['run_batch_analysis_api_v1_analysis_batch_post']
+        post: operations['run_batch_analysis']
         delete?: never
         options?: never
         head?: never
@@ -301,7 +301,7 @@ export interface paths {
             cookie?: never
         }
         /** Get Analysis Delete Preview */
-        get: operations['get_analysis_delete_preview_api_v1_analysis_delete_preview_get']
+        get: operations['get_analysis_delete_preview']
         put?: never
         post?: never
         delete?: never
@@ -318,7 +318,7 @@ export interface paths {
             cookie?: never
         }
         /** List Analysis Jobs */
-        get: operations['list_analysis_jobs_api_v1_analysis_jobs_get']
+        get: operations['list_analysis_jobs']
         put?: never
         post?: never
         delete?: never
@@ -338,7 +338,7 @@ export interface paths {
         put?: never
         post?: never
         /** Cancel Analysis Job */
-        delete: operations['cancel_analysis_job_api_v1_analysis_jobs__job_id__delete']
+        delete: operations['cancel_analysis_job']
         options?: never
         head?: never
         patch?: never
@@ -352,7 +352,7 @@ export interface paths {
             cookie?: never
         }
         /** List Analysis Sessions */
-        get: operations['list_analysis_sessions_api_v1_analysis_sessions_get']
+        get: operations['list_analysis_sessions']
         put?: never
         post?: never
         delete?: never
@@ -374,7 +374,7 @@ export interface paths {
          * Set Active Profile
          * @description Switch the active profile; re-validates ownership.
          */
-        post: operations['set_active_profile_api_v1_auth_active_profile_post']
+        post: operations['set_active_profile']
         delete?: never
         options?: never
         head?: never
@@ -401,7 +401,7 @@ export interface paths {
          *     Only meaningful in multiuser mode — returns 404 in local mode (which has
          *     no session cookie and no per-role access control).
          */
-        post: operations['demo_login_api_v1_auth_demo_login_post']
+        post: operations['demo_login']
         delete?: never
         options?: never
         head?: never
@@ -423,13 +423,13 @@ export interface paths {
          *     (a password change, disabling 2FA, unlinking Google) can no longer sign
          *     in, so it is not listed.
          */
-        get: operations['list_device_tokens_api_v1_auth_device_tokens_get']
+        get: operations['list_device_tokens']
         put?: never
         /**
          * Create Device Token
          * @description Mint a device token from a normal sign-in; the raw token is returned once.
          */
-        post: operations['create_device_token_api_v1_auth_device_tokens_post']
+        post: operations['create_device_token']
         delete?: never
         options?: never
         head?: never
@@ -453,7 +453,7 @@ export interface paths {
          *     SNORE session; the ticket identifies this device's user there without
          *     putting the device token in a URL.
          */
-        post: operations['create_connect_ticket_api_v1_auth_device_tokens_connect_ticket_post']
+        post: operations['create_connect_ticket']
         delete?: never
         options?: never
         head?: never
@@ -472,7 +472,7 @@ export interface paths {
          * Set Sync Profile
          * @description Set (or clear) the profile this device's Health sync writes to.
          */
-        put: operations['set_sync_profile_api_v1_auth_device_tokens_current_sync_profile_put']
+        put: operations['set_sync_profile']
         post?: never
         delete?: never
         options?: never
@@ -501,7 +501,7 @@ export interface paths {
          *     CSRF-exempt when it carries no ``Origin`` (the native app): the one-time
          *     code is the credential.
          */
-        post: operations['exchange_login_code_api_v1_auth_device_tokens_exchange_post']
+        post: operations['exchange_login_code']
         delete?: never
         options?: never
         head?: never
@@ -524,7 +524,7 @@ export interface paths {
          *     The app calls this on every launch and return to the foreground, so it is
          *     also where the device's ``last_used_at`` is recorded.
          */
-        post: operations['create_web_session_api_v1_auth_device_tokens_web_session_post']
+        post: operations['create_web_session']
         delete?: never
         options?: never
         head?: never
@@ -545,7 +545,7 @@ export interface paths {
          * Revoke Device Token
          * @description Revoke one of the user's device tokens (native app, web view and sync).
          */
-        delete: operations['revoke_device_token_api_v1_auth_device_tokens__token_id__delete']
+        delete: operations['revoke_device_token']
         options?: never
         head?: never
         patch?: never
@@ -569,7 +569,7 @@ export interface paths {
          *     Window 1 reads and validates the attempt (and, for signups, the invite);
          *     Window 2 consumes the attempt and resolves the account.
          */
-        get: operations['google_callback_api_v1_auth_google_callback_get']
+        get: operations['google_callback']
         put?: never
         post?: never
         delete?: never
@@ -610,7 +610,7 @@ export interface paths {
          *     the flow to the initiating browser, matching the existing pattern used by
          *     ``GET /google/login``.
          */
-        get: operations['google_connect_api_v1_auth_google_connect_get']
+        get: operations['google_connect']
         put?: never
         post?: never
         delete?: never
@@ -633,8 +633,10 @@ export interface paths {
          *     Issues a ``snore_pre_auth`` browser-binding cookie when absent and inserts
          *     an ``oauth_attempts`` row, then redirects the browser to Google.  A mobile
          *     flow (``client=mobile``) must carry the app's S256 ``app_challenge``.
+         *     The feature check runs as a dependency first, so a 503 never takes the
+         *     lock.
          */
-        get: operations['google_login_api_v1_auth_google_login_get']
+        get: operations['google_login']
         put?: never
         post?: never
         delete?: never
@@ -662,7 +664,7 @@ export interface paths {
          *
          *     Rate-limited per (token_hash, client IP) to slow down token probing.
          */
-        post: operations['google_invite_initiate_api_v1_auth_invites_google_post']
+        post: operations['google_invite_initiate']
         delete?: never
         options?: never
         head?: never
@@ -689,7 +691,7 @@ export interface paths {
          *
          *     Rate-limited by per-IP lockout to slow down token probing.
          */
-        post: operations['lookup_invite_api_v1_auth_invites_lookup_post']
+        post: operations['lookup_invite']
         delete?: never
         options?: never
         head?: never
@@ -724,7 +726,7 @@ export interface paths {
          *
          *     Fails generically on any invite problem (no oracle attack on state).
          */
-        post: operations['redeem_invite_route_api_v1_auth_invites_redeem_post']
+        post: operations['redeem_invite_route']
         delete?: never
         options?: never
         head?: never
@@ -743,8 +745,14 @@ export interface paths {
         /**
          * Login
          * @description Authenticate with email + password; set session cookie on success.
+         *
+         *     Every check runs on an ordinary read session, so a failed password never
+         *     takes the SQLite write lock.  A correct password does, in a short write
+         *     scope that re-checks the account and commits before the response; a
+         *     re-check that refuses the sign-in has still waited for the lock.  A TOTP
+         *     password step takes the lock only to store a rehashed password.
          */
-        post: operations['login_api_v1_auth_login_post']
+        post: operations['login']
         delete?: never
         options?: never
         head?: never
@@ -769,7 +777,7 @@ export interface paths {
          *     10-char lowercase hex recovery code.  All failures return the same generic
          *     401 to prevent oracle attacks.
          */
-        post: operations['login_totp_api_v1_auth_login_totp_post']
+        post: operations['login_totp']
         delete?: never
         options?: never
         head?: never
@@ -792,7 +800,7 @@ export interface paths {
          *     From a device (the app's web view or a bearer request) this is a full app
          *     sign-out: the device token is revoked, so its next native request gets 401.
          */
-        post: operations['logout_api_v1_auth_logout_post']
+        post: operations['logout']
         delete?: never
         options?: never
         head?: never
@@ -810,7 +818,7 @@ export interface paths {
          * Get Me
          * @description Return the authenticated user's account information.
          */
-        get: operations['get_me_api_v1_auth_me_get']
+        get: operations['get_me']
         put?: never
         post?: never
         delete?: never
@@ -853,7 +861,7 @@ export interface paths {
          *     Demo accounts are blocked by ``RequireWritable`` (403) before reaching
          *     this handler — fixture data is never at risk.
          */
-        post: operations['delete_my_data_api_v1_auth_me_delete_data_post']
+        post: operations['delete_my_data']
         delete?: never
         options?: never
         head?: never
@@ -877,7 +885,7 @@ export interface paths {
          * Update Display Name
          * @description Update the authenticated user's display name.
          */
-        patch: operations['update_display_name_api_v1_auth_me_display_name_patch']
+        patch: operations['update_display_name']
         trace?: never
     }
     '/api/v1/auth/me/identities/google': {
@@ -900,7 +908,7 @@ export interface paths {
          *     including the calling app's) and clears the caller's session cookie so
          *     they must re-authenticate with their password.
          */
-        delete: operations['unlink_google_api_v1_auth_me_identities_google_delete']
+        delete: operations['unlink_google']
         options?: never
         head?: never
         patch?: never
@@ -919,7 +927,7 @@ export interface paths {
          * Change Password
          * @description Change the authenticated user's password; bumps session_version and re-issues cookie.
          */
-        post: operations['change_password_api_v1_auth_me_password_post']
+        post: operations['change_password']
         delete?: never
         options?: never
         head?: never
@@ -937,7 +945,7 @@ export interface paths {
          * Get Preferences
          * @description Return the authenticated user's preferences, filling gaps with defaults.
          */
-        get: operations['get_preferences_api_v1_auth_me_preferences_get']
+        get: operations['get_preferences']
         put?: never
         post?: never
         delete?: never
@@ -947,7 +955,7 @@ export interface paths {
          * Update Preferences
          * @description Merge supplied preferences into stored preferences; return the merged result.
          */
-        patch: operations['update_preferences_api_v1_auth_me_preferences_patch']
+        patch: operations['update_preferences']
         trace?: never
     }
     '/api/v1/auth/me/totp': {
@@ -961,7 +969,7 @@ export interface paths {
          * Totp Status
          * @description Return the caller's TOTP enrollment status and remaining recovery code count.
          */
-        get: operations['totp_status_api_v1_auth_me_totp_get']
+        get: operations['totp_status']
         put?: never
         post?: never
         /**
@@ -971,7 +979,7 @@ export interface paths {
          *     Clears all TOTP state and recovery codes, bumps ``session_version``, and
          *     clears the session cookie — the user must log in again.
          */
-        delete: operations['totp_disable_api_v1_auth_me_totp_delete']
+        delete: operations['totp_disable']
         options?: never
         head?: never
         patch?: never
@@ -994,7 +1002,7 @@ export interface paths {
          *     ``session_version``, and re-issues the caller's session cookie.  Recovery
          *     codes are returned exactly once — they cannot be retrieved again.
          */
-        post: operations['totp_confirm_api_v1_auth_me_totp_confirm_post']
+        post: operations['totp_confirm']
         delete?: never
         options?: never
         head?: never
@@ -1017,7 +1025,7 @@ export interface paths {
          *     Returns 409 if TOTP is not enabled.  Only a live 6-digit TOTP code is
          *     accepted — recovery codes cannot mint new recovery codes.
          */
-        post: operations['totp_regenerate_recovery_codes_api_v1_auth_me_totp_recovery_codes_regenerate_post']
+        post: operations['totp_regenerate_recovery_codes']
         delete?: never
         options?: never
         head?: never
@@ -1042,7 +1050,7 @@ export interface paths {
          *     Returns 403 for Google-only accounts (no password) — they authenticate
          *     via Google and cannot complete a TOTP challenge at login.
          */
-        post: operations['totp_setup_api_v1_auth_me_totp_setup_post']
+        post: operations['totp_setup']
         delete?: never
         options?: never
         head?: never
@@ -1060,7 +1068,7 @@ export interface paths {
          * Auth Status
          * @description Return authentication state and profile list for the current session.
          */
-        get: operations['auth_status_api_v1_auth_status_get']
+        get: operations['auth_status']
         put?: never
         post?: never
         delete?: never
@@ -1077,7 +1085,7 @@ export interface paths {
             cookie?: never
         }
         /** List Days */
-        get: operations['list_days_api_v1_days__get']
+        get: operations['list_days']
         put?: never
         post?: never
         delete?: never
@@ -1094,7 +1102,7 @@ export interface paths {
             cookie?: never
         }
         /** List Dates */
-        get: operations['list_dates_api_v1_days_dates_get']
+        get: operations['list_dates']
         put?: never
         post?: never
         delete?: never
@@ -1111,7 +1119,7 @@ export interface paths {
             cookie?: never
         }
         /** Get Day */
-        get: operations['get_day_api_v1_days__day_date__get']
+        get: operations['get_day']
         put?: never
         post?: never
         delete?: never
@@ -1128,7 +1136,7 @@ export interface paths {
             cookie?: never
         }
         /** Get Day Experimental */
-        get: operations['get_day_experimental_api_v1_days__day_date__experimental_get']
+        get: operations['get_day_experimental']
         put?: never
         post?: never
         delete?: never
@@ -1145,7 +1153,7 @@ export interface paths {
             cookie?: never
         }
         /** Get Night Timeline */
-        get: operations['get_night_timeline_api_v1_days__day_date__timeline_get']
+        get: operations['get_night_timeline']
         put?: never
         post?: never
         delete?: never
@@ -1162,7 +1170,7 @@ export interface paths {
             cookie?: never
         }
         /** Get Night Waveform */
-        get: operations['get_night_waveform_api_v1_days__day_date__waveforms__waveform_type__get']
+        get: operations['get_night_waveform']
         put?: never
         post?: never
         delete?: never
@@ -1185,7 +1193,7 @@ export interface paths {
          *     Returns 404 when no job has run since the server started, or the last one
          *     ended long enough ago to have expired.
          */
-        get: operations['get_recompute_days_status_api_v1_db_recompute_days_get']
+        get: operations['get_recompute_days_status']
         put?: never
         /**
          * Recompute Days
@@ -1200,7 +1208,7 @@ export interface paths {
          *     result.  Returns 409 while any database maintenance task (another
          *     recompute, a reset, a data deletion or a vacuum) is queued or running.
          */
-        post: operations['recompute_days_api_v1_db_recompute_days_post']
+        post: operations['recompute_days']
         delete?: never
         options?: never
         head?: never
@@ -1248,7 +1256,7 @@ export interface paths {
          *     on large databases concurrent import/analysis writers may hit their busy
          *     timeout — operators should quiesce imports before a factory reset.
          */
-        post: operations['reset_db_api_v1_db_reset_post']
+        post: operations['reset_db']
         delete?: never
         options?: never
         head?: never
@@ -1266,7 +1274,7 @@ export interface paths {
          * Get Reset Job Status
          * @description Report a reset or data deletion job to the holder of its token.
          */
-        get: operations['get_reset_job_status_api_v1_db_reset_jobs_status_get']
+        get: operations['get_reset_job_status']
         put?: never
         post?: never
         delete?: never
@@ -1283,7 +1291,7 @@ export interface paths {
             cookie?: never
         }
         /** Get Stats */
-        get: operations['get_stats_api_v1_db_stats_get']
+        get: operations['get_stats']
         put?: never
         post?: never
         delete?: never
@@ -1309,7 +1317,7 @@ export interface paths {
          *     Returns 409 while another vacuum or any other database maintenance task (a
          *     reset, data deletion or day recompute) is queued or running.
          */
-        post: operations['vacuum_db_api_v1_db_vacuum_post']
+        post: operations['vacuum_db']
         delete?: never
         options?: never
         head?: never
@@ -1324,7 +1332,7 @@ export interface paths {
             cookie?: never
         }
         /** List Devices */
-        get: operations['list_devices_api_v1_devices__get']
+        get: operations['list_devices']
         put?: never
         post?: never
         delete?: never
@@ -1341,7 +1349,7 @@ export interface paths {
             cookie?: never
         }
         /** Get Device Detail */
-        get: operations['get_device_detail_api_v1_devices__device_id__get']
+        get: operations['get_device_detail']
         put?: never
         post?: never
         delete?: never
@@ -1358,10 +1366,10 @@ export interface paths {
             cookie?: never
         }
         /** List Mask Log Entries */
-        get: operations['list_mask_log_entries_api_v1_equipment_masks_get']
+        get: operations['list_mask_log_entries']
         put?: never
         /** Create Mask Log Entry */
-        post: operations['create_mask_log_entry_api_v1_equipment_masks_post']
+        post: operations['create_mask_log_entry']
         delete?: never
         options?: never
         head?: never
@@ -1376,7 +1384,7 @@ export interface paths {
             cookie?: never
         }
         /** List Mask Epochs */
-        get: operations['list_mask_epochs_api_v1_equipment_masks_epochs_get']
+        get: operations['list_mask_epochs']
         put?: never
         post?: never
         delete?: never
@@ -1396,11 +1404,11 @@ export interface paths {
         put?: never
         post?: never
         /** Delete Mask Log Entry */
-        delete: operations['delete_mask_log_entry_api_v1_equipment_masks__entry_id__delete']
+        delete: operations['delete_mask_log_entry']
         options?: never
         head?: never
         /** Update Mask Log Entry */
-        patch: operations['update_mask_log_entry_api_v1_equipment_masks__entry_id__patch']
+        patch: operations['update_mask_log_entry']
         trace?: never
     }
     '/api/v1/export/csv': {
@@ -1411,7 +1419,7 @@ export interface paths {
             cookie?: never
         }
         /** Export Csv */
-        get: operations['export_csv_api_v1_export_csv_get']
+        get: operations['export_csv']
         put?: never
         post?: never
         delete?: never
@@ -1428,7 +1436,7 @@ export interface paths {
             cookie?: never
         }
         /** Export Json */
-        get: operations['export_json_api_v1_export_json_get']
+        get: operations['export_json']
         put?: never
         post?: never
         delete?: never
@@ -1445,7 +1453,7 @@ export interface paths {
             cookie?: never
         }
         /** Export Raw */
-        get: operations['export_raw_api_v1_export_raw_get']
+        get: operations['export_raw']
         put?: never
         post?: never
         delete?: never
@@ -1465,7 +1473,7 @@ export interface paths {
          * List Nights
          * @description Return paginated nightly sleep summaries, most-recent first.
          */
-        get: operations['list_nights_api_v1_health_nights_get']
+        get: operations['list_nights']
         put?: never
         post?: never
         delete?: never
@@ -1485,7 +1493,7 @@ export interface paths {
          * List Night Dates
          * @description Return all night dates that have Apple Health sleep data for this profile.
          */
-        get: operations['list_night_dates_api_v1_health_nights_dates_get']
+        get: operations['list_night_dates']
         put?: never
         post?: never
         delete?: never
@@ -1505,7 +1513,7 @@ export interface paths {
          * Get Night Detail
          * @description Return nightly sleep detail with aggregated SpO2 and respiratory rate metrics.
          */
-        get: operations['get_night_detail_api_v1_health_nights__night_date__get']
+        get: operations['get_night_detail']
         put?: never
         post?: never
         delete?: never
@@ -1528,7 +1536,7 @@ export interface paths {
          *     When source_name is omitted, samples are filtered to the night's preferred
          *     source (no filter if preferred_source is also unset).
          */
-        get: operations['get_night_samples_api_v1_health_nights__night_date__samples_get']
+        get: operations['get_night_samples']
         put?: never
         post?: never
         delete?: never
@@ -1552,9 +1560,10 @@ export interface paths {
          *
          *     ``profile_id`` must equal the device's sync profile; otherwise 409
          *     ``sync_destination_changed``, so a batch queued before the sync profile
-         *     changed never lands in the new one.  Replaying a committed batch is a no-op.
+         *     changed never lands in the new one.  A sync profile that is being deleted
+         *     gets the same 409.  Replaying a committed batch is a no-op.
          */
-        post: operations['post_samples_api_v1_health_samples_post']
+        post: operations['post_samples']
         delete?: never
         options?: never
         head?: never
@@ -1571,7 +1580,7 @@ export interface paths {
         get?: never
         put?: never
         /** Import Files */
-        post: operations['import_files_api_v1_import__post']
+        post: operations['import_files']
         delete?: never
         options?: never
         head?: never
@@ -1596,7 +1605,7 @@ export interface paths {
          *     Ownership: jobs with owner_user_id=None are visible to any authenticated
          *     user (local-mode parity); jobs with a set owner are visible only to that owner.
          */
-        get: operations['list_pipeline_jobs_api_v1_import_jobs_get']
+        get: operations['list_pipeline_jobs']
         put?: never
         post?: never
         delete?: never
@@ -1625,7 +1634,7 @@ export interface paths {
          *     The filesystem walk runs off the event loop via asyncio.to_thread; concurrent
          *     walks are bounded by _PRECHECK_WALK_SEM (fail-open on timeout).
          */
-        post: operations['precheck_upload_api_v1_import_precheck_post']
+        post: operations['precheck_upload']
         delete?: never
         options?: never
         head?: never
@@ -1659,7 +1668,7 @@ export interface paths {
          *     already queued or running.
          *     Returns 429 when admission caps are exceeded.
          */
-        post: operations['rescan_archive_api_v1_import_rescan_post']
+        post: operations['rescan_archive']
         delete?: never
         options?: never
         head?: never
@@ -1685,7 +1694,7 @@ export interface paths {
          *
          *     Jobs without an owner (owner_user_id=None) are accessible in local mode.
          */
-        delete: operations['cancel_import_api_v1_import__job_id__delete']
+        delete: operations['cancel_import']
         options?: never
         head?: never
         patch?: never
@@ -1705,7 +1714,7 @@ export interface paths {
          *     Returns 404 for foreign jobs (no information leak about other users' job IDs).
          *     Jobs without an owner (owner_user_id=None) are accessible in local mode.
          */
-        get: operations['import_progress_api_v1_import__job_id__progress_get']
+        get: operations['import_progress']
         put?: never
         post?: never
         delete?: never
@@ -1725,10 +1734,10 @@ export interface paths {
          * List Profiles
          * @description List all live profiles for the current user.
          */
-        get: operations['list_profiles_api_v1_profiles__get']
+        get: operations['list_profiles']
         put?: never
         /** Create Profile */
-        post: operations['create_profile_api_v1_profiles__post']
+        post: operations['create_profile']
         delete?: never
         options?: never
         head?: never
@@ -1749,7 +1758,7 @@ export interface paths {
         options?: never
         head?: never
         /** Update Profile */
-        patch: operations['update_profile_api_v1_profiles__profile_id__patch']
+        patch: operations['update_profile']
         trace?: never
     }
     '/api/v1/reports/comparison': {
@@ -1760,7 +1769,7 @@ export interface paths {
             cookie?: never
         }
         /** Get Comparison Report */
-        get: operations['get_comparison_report_api_v1_reports_comparison_get']
+        get: operations['get_comparison_report']
         put?: never
         post?: never
         delete?: never
@@ -1777,7 +1786,7 @@ export interface paths {
             cookie?: never
         }
         /** Get Summary Report */
-        get: operations['get_summary_report_api_v1_reports_summary_get']
+        get: operations['get_summary_report']
         put?: never
         post?: never
         delete?: never
@@ -1794,7 +1803,7 @@ export interface paths {
             cookie?: never
         }
         /** Get Rx All */
-        get: operations['get_rx_all_api_v1_rx_all_get']
+        get: operations['get_rx_all']
         put?: never
         post?: never
         delete?: never
@@ -1811,7 +1820,7 @@ export interface paths {
             cookie?: never
         }
         /** Get Rx Changes */
-        get: operations['get_rx_changes_api_v1_rx_changes_get']
+        get: operations['get_rx_changes']
         put?: never
         post?: never
         delete?: never
@@ -1828,7 +1837,7 @@ export interface paths {
             cookie?: never
         }
         /** Compare Rx */
-        get: operations['compare_rx_api_v1_rx_compare_get']
+        get: operations['compare_rx']
         put?: never
         post?: never
         delete?: never
@@ -1845,7 +1854,7 @@ export interface paths {
             cookie?: never
         }
         /** Get Rx Current */
-        get: operations['get_rx_current_api_v1_rx_current_get']
+        get: operations['get_rx_current']
         put?: never
         post?: never
         delete?: never
@@ -1862,7 +1871,7 @@ export interface paths {
             cookie?: never
         }
         /** Get Rx History */
-        get: operations['get_rx_history_api_v1_rx_history_get']
+        get: operations['get_rx_history']
         put?: never
         post?: never
         delete?: never
@@ -1879,11 +1888,11 @@ export interface paths {
             cookie?: never
         }
         /** List Sessions */
-        get: operations['list_sessions_api_v1_sessions__get']
+        get: operations['list_sessions']
         put?: never
         post?: never
         /** Delete Sessions */
-        delete: operations['delete_sessions_api_v1_sessions__delete']
+        delete: operations['delete_sessions']
         options?: never
         head?: never
         patch?: never
@@ -1899,7 +1908,7 @@ export interface paths {
         get?: never
         put?: never
         /** Bulk Delete Preview */
-        post: operations['bulk_delete_preview_api_v1_sessions_delete_preview_post']
+        post: operations['bulk_delete_preview']
         delete?: never
         options?: never
         head?: never
@@ -1914,14 +1923,14 @@ export interface paths {
             cookie?: never
         }
         /** Get Session */
-        get: operations['get_session_api_v1_sessions__session_id__get']
+        get: operations['get_session']
         put?: never
         post?: never
         delete?: never
         options?: never
         head?: never
         /** Update Session */
-        patch: operations['update_session_api_v1_sessions__session_id__patch']
+        patch: operations['update_session']
         trace?: never
     }
     '/api/v1/sessions/{session_id}/analysis': {
@@ -1932,10 +1941,10 @@ export interface paths {
             cookie?: never
         }
         /** Get Analysis */
-        get: operations['get_analysis_api_v1_sessions__session_id__analysis_get']
+        get: operations['get_analysis']
         put?: never
         /** Run Analysis */
-        post: operations['run_analysis_api_v1_sessions__session_id__analysis_post']
+        post: operations['run_analysis']
         delete?: never
         options?: never
         head?: never
@@ -1950,7 +1959,7 @@ export interface paths {
             cookie?: never
         }
         /** Get Delete Preview */
-        get: operations['get_delete_preview_api_v1_sessions__session_id__delete_preview_get']
+        get: operations['get_delete_preview']
         put?: never
         post?: never
         delete?: never
@@ -1967,7 +1976,7 @@ export interface paths {
             cookie?: never
         }
         /** List Events */
-        get: operations['list_events_api_v1_sessions__session_id__events_get']
+        get: operations['list_events']
         put?: never
         post?: never
         delete?: never
@@ -1984,7 +1993,7 @@ export interface paths {
             cookie?: never
         }
         /** List Waveforms */
-        get: operations['list_waveforms_api_v1_sessions__session_id__waveforms_get']
+        get: operations['list_waveforms']
         put?: never
         post?: never
         delete?: never
@@ -2001,7 +2010,7 @@ export interface paths {
             cookie?: never
         }
         /** Compare Waveform Events */
-        get: operations['compare_waveform_events_api_v1_sessions__session_id__waveforms_compare_get']
+        get: operations['compare_waveform_events']
         put?: never
         post?: never
         delete?: never
@@ -2018,7 +2027,7 @@ export interface paths {
             cookie?: never
         }
         /** Get Waveform */
-        get: operations['get_waveform_api_v1_sessions__session_id__waveforms__waveform_type__get']
+        get: operations['get_waveform']
         put?: never
         post?: never
         delete?: never
@@ -2035,7 +2044,7 @@ export interface paths {
             cookie?: never
         }
         /** Get Data Range */
-        get: operations['get_data_range_api_v1_stats_data_range_get']
+        get: operations['get_data_range']
         put?: never
         post?: never
         delete?: never
@@ -2052,7 +2061,7 @@ export interface paths {
             cookie?: never
         }
         /** Get Experimental Stats */
-        get: operations['get_experimental_stats_api_v1_stats_experimental_get']
+        get: operations['get_experimental_stats']
         put?: never
         post?: never
         delete?: never
@@ -2069,7 +2078,7 @@ export interface paths {
             cookie?: never
         }
         /** Get Periods */
-        get: operations['get_periods_api_v1_stats_periods_get']
+        get: operations['get_periods']
         put?: never
         post?: never
         delete?: never
@@ -2086,7 +2095,7 @@ export interface paths {
             cookie?: never
         }
         /** Get Records */
-        get: operations['get_records_api_v1_stats_records_get']
+        get: operations['get_records']
         put?: never
         post?: never
         delete?: never
@@ -2103,7 +2112,7 @@ export interface paths {
             cookie?: never
         }
         /** Get Summary */
-        get: operations['get_summary_api_v1_stats_summary_get']
+        get: operations['get_summary']
         put?: never
         post?: never
         delete?: never
@@ -2120,7 +2129,7 @@ export interface paths {
             cookie?: never
         }
         /** Get Trends */
-        get: operations['get_trends_api_v1_stats_trends_get']
+        get: operations['get_trends']
         put?: never
         post?: never
         delete?: never
@@ -2139,7 +2148,7 @@ export interface paths {
         get?: never
         put?: never
         /** Run Validation */
-        post: operations['run_validation_api_v1_validate__post']
+        post: operations['run_validation']
         delete?: never
         options?: never
         head?: never
@@ -2156,7 +2165,7 @@ export interface paths {
         get?: never
         put?: never
         /** Run Apple Cross Validation */
-        post: operations['run_apple_cross_validation_api_v1_validate_apple_post']
+        post: operations['run_apple_cross_validation']
         delete?: never
         options?: never
         head?: never
@@ -2173,7 +2182,7 @@ export interface paths {
         get?: never
         put?: never
         /** Run Breath Trends Validation */
-        post: operations['run_breath_trends_validation_api_v1_validate_breaths_post']
+        post: operations['run_breath_trends_validation']
         delete?: never
         options?: never
         head?: never
@@ -2190,7 +2199,7 @@ export interface paths {
         get?: never
         put?: never
         /** Run Fl Validation */
-        post: operations['run_fl_validation_api_v1_validate_fl_post']
+        post: operations['run_fl_validation']
         delete?: never
         options?: never
         head?: never
@@ -2207,7 +2216,7 @@ export interface paths {
         get?: never
         put?: never
         /** Run Rera Validation */
-        post: operations['run_rera_validation_api_v1_validate_rera_post']
+        post: operations['run_rera_validation']
         delete?: never
         options?: never
         head?: never
@@ -2222,10 +2231,10 @@ export interface paths {
             cookie?: never
         }
         /** List Validation Runs */
-        get: operations['list_validation_runs_api_v1_validate_runs_get']
+        get: operations['list_validation_runs']
         put?: never
         /** Create Validation Run */
-        post: operations['create_validation_run_api_v1_validate_runs_post']
+        post: operations['create_validation_run']
         delete?: never
         options?: never
         head?: never
@@ -2240,11 +2249,11 @@ export interface paths {
             cookie?: never
         }
         /** Get Validation Run */
-        get: operations['get_validation_run_api_v1_validate_runs__run_id__get']
+        get: operations['get_validation_run']
         put?: never
         post?: never
         /** Delete Validation Run */
-        delete: operations['delete_validation_run_api_v1_validate_runs__run_id__delete']
+        delete: operations['delete_validation_run']
         options?: never
         head?: never
         patch?: never
@@ -7778,7 +7787,7 @@ export interface components {
 }
 export type $defs = Record<string, never>
 export interface operations {
-    list_invites_api_v1_admin_invites_get: {
+    list_invites: {
         parameters: {
             query?: never
             header?: never
@@ -7798,7 +7807,7 @@ export interface operations {
             }
         }
     }
-    create_invite_api_v1_admin_invites_post: {
+    create_invite: {
         parameters: {
             query?: never
             header?: never
@@ -7831,7 +7840,7 @@ export interface operations {
             }
         }
     }
-    revoke_invite_api_v1_admin_invites__invite_id__delete: {
+    revoke_invite: {
         parameters: {
             query?: never
             header?: never
@@ -7862,7 +7871,7 @@ export interface operations {
             }
         }
     }
-    list_google_bindings_api_v1_admin_mcp_google_bindings_get: {
+    list_google_bindings: {
         parameters: {
             query?: never
             header?: never
@@ -7882,7 +7891,7 @@ export interface operations {
             }
         }
     }
-    reset_all_google_bindings_api_v1_admin_mcp_google_bindings_delete: {
+    reset_all_google_bindings: {
         parameters: {
             query?: never
             header?: never
@@ -7902,7 +7911,7 @@ export interface operations {
             }
         }
     }
-    reset_google_binding_api_v1_admin_mcp_google_bindings__user_id__delete: {
+    reset_google_binding: {
         parameters: {
             query?: never
             header?: never
@@ -7933,7 +7942,7 @@ export interface operations {
             }
         }
     }
-    get_mcp_status_api_v1_admin_mcp_status_get: {
+    get_mcp_status: {
         parameters: {
             query?: never
             header?: never
@@ -7953,7 +7962,7 @@ export interface operations {
             }
         }
     }
-    list_users_api_v1_admin_users_get: {
+    list_users: {
         parameters: {
             query?: never
             header?: never
@@ -7973,7 +7982,7 @@ export interface operations {
             }
         }
     }
-    patch_user_api_v1_admin_users__user_id__patch: {
+    patch_user: {
         parameters: {
             query?: never
             header?: never
@@ -8008,7 +8017,7 @@ export interface operations {
             }
         }
     }
-    disable_user_api_v1_admin_users__user_id__disable_post: {
+    disable_user: {
         parameters: {
             query?: never
             header?: never
@@ -8039,7 +8048,7 @@ export interface operations {
             }
         }
     }
-    enable_user_api_v1_admin_users__user_id__enable_post: {
+    enable_user: {
         parameters: {
             query?: never
             header?: never
@@ -8070,7 +8079,7 @@ export interface operations {
             }
         }
     }
-    reset_user_totp_api_v1_admin_users__user_id__totp_reset_post: {
+    reset_user_totp: {
         parameters: {
             query?: never
             header?: never
@@ -8105,7 +8114,7 @@ export interface operations {
             }
         }
     }
-    delete_analysis_api_v1_analysis_delete: {
+    delete_analysis: {
         parameters: {
             query?: never
             header?: never
@@ -8140,7 +8149,7 @@ export interface operations {
             }
         }
     }
-    run_batch_analysis_api_v1_analysis_batch_post: {
+    run_batch_analysis: {
         parameters: {
             query?: never
             header?: never
@@ -8173,7 +8182,7 @@ export interface operations {
             }
         }
     }
-    get_analysis_delete_preview_api_v1_analysis_delete_preview_get: {
+    get_analysis_delete_preview: {
         parameters: {
             query?: {
                 session_ids?: number[]
@@ -8205,7 +8214,7 @@ export interface operations {
             }
         }
     }
-    list_analysis_jobs_api_v1_analysis_jobs_get: {
+    list_analysis_jobs: {
         parameters: {
             query?: never
             header?: never
@@ -8225,7 +8234,7 @@ export interface operations {
             }
         }
     }
-    cancel_analysis_job_api_v1_analysis_jobs__job_id__delete: {
+    cancel_analysis_job: {
         parameters: {
             query?: never
             header?: never
@@ -8254,7 +8263,7 @@ export interface operations {
             }
         }
     }
-    list_analysis_sessions_api_v1_analysis_sessions_get: {
+    list_analysis_sessions: {
         parameters: {
             query?: {
                 analyzed_only?: boolean
@@ -8290,7 +8299,7 @@ export interface operations {
             }
         }
     }
-    set_active_profile_api_v1_auth_active_profile_post: {
+    set_active_profile: {
         parameters: {
             query?: never
             header?: never
@@ -8323,7 +8332,7 @@ export interface operations {
             }
         }
     }
-    demo_login_api_v1_auth_demo_login_post: {
+    demo_login: {
         parameters: {
             query?: never
             header?: never
@@ -8343,7 +8352,7 @@ export interface operations {
             }
         }
     }
-    list_device_tokens_api_v1_auth_device_tokens_get: {
+    list_device_tokens: {
         parameters: {
             query?: never
             header?: never
@@ -8363,7 +8372,7 @@ export interface operations {
             }
         }
     }
-    create_device_token_api_v1_auth_device_tokens_post: {
+    create_device_token: {
         parameters: {
             query?: never
             header?: never
@@ -8396,7 +8405,7 @@ export interface operations {
             }
         }
     }
-    create_connect_ticket_api_v1_auth_device_tokens_connect_ticket_post: {
+    create_connect_ticket: {
         parameters: {
             query?: never
             header?: never
@@ -8416,7 +8425,7 @@ export interface operations {
             }
         }
     }
-    set_sync_profile_api_v1_auth_device_tokens_current_sync_profile_put: {
+    set_sync_profile: {
         parameters: {
             query?: never
             header?: never
@@ -8449,7 +8458,7 @@ export interface operations {
             }
         }
     }
-    exchange_login_code_api_v1_auth_device_tokens_exchange_post: {
+    exchange_login_code: {
         parameters: {
             query?: never
             header?: never
@@ -8482,7 +8491,7 @@ export interface operations {
             }
         }
     }
-    create_web_session_api_v1_auth_device_tokens_web_session_post: {
+    create_web_session: {
         parameters: {
             query?: never
             header?: never
@@ -8502,7 +8511,7 @@ export interface operations {
             }
         }
     }
-    revoke_device_token_api_v1_auth_device_tokens__token_id__delete: {
+    revoke_device_token: {
         parameters: {
             query?: never
             header?: never
@@ -8533,7 +8542,7 @@ export interface operations {
             }
         }
     }
-    google_callback_api_v1_auth_google_callback_get: {
+    google_callback: {
         parameters: {
             query?: {
                 state?: string | null
@@ -8566,7 +8575,7 @@ export interface operations {
             }
         }
     }
-    google_connect_api_v1_auth_google_connect_get: {
+    google_connect: {
         parameters: {
             query?: {
                 ticket?: string | null
@@ -8597,7 +8606,7 @@ export interface operations {
             }
         }
     }
-    google_login_api_v1_auth_google_login_get: {
+    google_login: {
         parameters: {
             query?: {
                 client?: 'mobile' | null
@@ -8629,7 +8638,7 @@ export interface operations {
             }
         }
     }
-    google_invite_initiate_api_v1_auth_invites_google_post: {
+    google_invite_initiate: {
         parameters: {
             query?: never
             header?: never
@@ -8662,7 +8671,7 @@ export interface operations {
             }
         }
     }
-    lookup_invite_api_v1_auth_invites_lookup_post: {
+    lookup_invite: {
         parameters: {
             query?: never
             header?: never
@@ -8695,7 +8704,7 @@ export interface operations {
             }
         }
     }
-    redeem_invite_route_api_v1_auth_invites_redeem_post: {
+    redeem_invite_route: {
         parameters: {
             query?: never
             header?: never
@@ -8728,7 +8737,7 @@ export interface operations {
             }
         }
     }
-    login_api_v1_auth_login_post: {
+    login: {
         parameters: {
             query?: never
             header?: never
@@ -8761,7 +8770,7 @@ export interface operations {
             }
         }
     }
-    login_totp_api_v1_auth_login_totp_post: {
+    login_totp: {
         parameters: {
             query?: never
             header?: never
@@ -8794,7 +8803,7 @@ export interface operations {
             }
         }
     }
-    logout_api_v1_auth_logout_post: {
+    logout: {
         parameters: {
             query?: never
             header?: never
@@ -8814,7 +8823,7 @@ export interface operations {
             }
         }
     }
-    get_me_api_v1_auth_me_get: {
+    get_me: {
         parameters: {
             query?: never
             header?: never
@@ -8834,7 +8843,7 @@ export interface operations {
             }
         }
     }
-    delete_my_data_api_v1_auth_me_delete_data_post: {
+    delete_my_data: {
         parameters: {
             query?: never
             header?: never
@@ -8854,7 +8863,7 @@ export interface operations {
             }
         }
     }
-    update_display_name_api_v1_auth_me_display_name_patch: {
+    update_display_name: {
         parameters: {
             query?: never
             header?: never
@@ -8887,7 +8896,7 @@ export interface operations {
             }
         }
     }
-    unlink_google_api_v1_auth_me_identities_google_delete: {
+    unlink_google: {
         parameters: {
             query?: never
             header?: never
@@ -8907,7 +8916,7 @@ export interface operations {
             }
         }
     }
-    change_password_api_v1_auth_me_password_post: {
+    change_password: {
         parameters: {
             query?: never
             header?: never
@@ -8940,7 +8949,7 @@ export interface operations {
             }
         }
     }
-    get_preferences_api_v1_auth_me_preferences_get: {
+    get_preferences: {
         parameters: {
             query?: never
             header?: never
@@ -8960,7 +8969,7 @@ export interface operations {
             }
         }
     }
-    update_preferences_api_v1_auth_me_preferences_patch: {
+    update_preferences: {
         parameters: {
             query?: never
             header?: never
@@ -8993,7 +9002,7 @@ export interface operations {
             }
         }
     }
-    totp_status_api_v1_auth_me_totp_get: {
+    totp_status: {
         parameters: {
             query?: never
             header?: never
@@ -9013,7 +9022,7 @@ export interface operations {
             }
         }
     }
-    totp_disable_api_v1_auth_me_totp_delete: {
+    totp_disable: {
         parameters: {
             query?: never
             header?: never
@@ -9046,7 +9055,7 @@ export interface operations {
             }
         }
     }
-    totp_confirm_api_v1_auth_me_totp_confirm_post: {
+    totp_confirm: {
         parameters: {
             query?: never
             header?: never
@@ -9079,7 +9088,7 @@ export interface operations {
             }
         }
     }
-    totp_regenerate_recovery_codes_api_v1_auth_me_totp_recovery_codes_regenerate_post: {
+    totp_regenerate_recovery_codes: {
         parameters: {
             query?: never
             header?: never
@@ -9112,7 +9121,7 @@ export interface operations {
             }
         }
     }
-    totp_setup_api_v1_auth_me_totp_setup_post: {
+    totp_setup: {
         parameters: {
             query?: never
             header?: never
@@ -9132,7 +9141,7 @@ export interface operations {
             }
         }
     }
-    auth_status_api_v1_auth_status_get: {
+    auth_status: {
         parameters: {
             query?: never
             header?: never
@@ -9152,7 +9161,7 @@ export interface operations {
             }
         }
     }
-    list_days_api_v1_days__get: {
+    list_days: {
         parameters: {
             query?: {
                 device_id?: number | null
@@ -9187,7 +9196,7 @@ export interface operations {
             }
         }
     }
-    list_dates_api_v1_days_dates_get: {
+    list_dates: {
         parameters: {
             query?: never
             header?: never
@@ -9207,7 +9216,7 @@ export interface operations {
             }
         }
     }
-    get_day_api_v1_days__day_date__get: {
+    get_day: {
         parameters: {
             query?: {
                 device_id?: number | null
@@ -9240,7 +9249,7 @@ export interface operations {
             }
         }
     }
-    get_day_experimental_api_v1_days__day_date__experimental_get: {
+    get_day_experimental: {
         parameters: {
             query?: {
                 device_id?: number | null
@@ -9273,7 +9282,7 @@ export interface operations {
             }
         }
     }
-    get_night_timeline_api_v1_days__day_date__timeline_get: {
+    get_night_timeline: {
         parameters: {
             query?: {
                 device_id?: number | null
@@ -9306,7 +9315,7 @@ export interface operations {
             }
         }
     }
-    get_night_waveform_api_v1_days__day_date__waveforms__waveform_type__get: {
+    get_night_waveform: {
         parameters: {
             query?: {
                 device_id?: number | null
@@ -9359,7 +9368,7 @@ export interface operations {
             }
         }
     }
-    get_recompute_days_status_api_v1_db_recompute_days_get: {
+    get_recompute_days_status: {
         parameters: {
             query?: never
             header?: never
@@ -9379,7 +9388,7 @@ export interface operations {
             }
         }
     }
-    recompute_days_api_v1_db_recompute_days_post: {
+    recompute_days: {
         parameters: {
             query?: never
             header?: never
@@ -9399,7 +9408,7 @@ export interface operations {
             }
         }
     }
-    reset_db_api_v1_db_reset_post: {
+    reset_db: {
         parameters: {
             query?: never
             header?: never
@@ -9432,7 +9441,7 @@ export interface operations {
             }
         }
     }
-    get_reset_job_status_api_v1_db_reset_jobs_status_get: {
+    get_reset_job_status: {
         parameters: {
             query?: never
             header: {
@@ -9463,7 +9472,7 @@ export interface operations {
             }
         }
     }
-    get_stats_api_v1_db_stats_get: {
+    get_stats: {
         parameters: {
             query?: never
             header?: never
@@ -9483,7 +9492,7 @@ export interface operations {
             }
         }
     }
-    vacuum_db_api_v1_db_vacuum_post: {
+    vacuum_db: {
         parameters: {
             query?: never
             header?: never
@@ -9503,7 +9512,7 @@ export interface operations {
             }
         }
     }
-    list_devices_api_v1_devices__get: {
+    list_devices: {
         parameters: {
             query?: never
             header?: never
@@ -9523,7 +9532,7 @@ export interface operations {
             }
         }
     }
-    get_device_detail_api_v1_devices__device_id__get: {
+    get_device_detail: {
         parameters: {
             query?: never
             header?: never
@@ -9554,7 +9563,7 @@ export interface operations {
             }
         }
     }
-    list_mask_log_entries_api_v1_equipment_masks_get: {
+    list_mask_log_entries: {
         parameters: {
             query?: never
             header?: never
@@ -9574,7 +9583,7 @@ export interface operations {
             }
         }
     }
-    create_mask_log_entry_api_v1_equipment_masks_post: {
+    create_mask_log_entry: {
         parameters: {
             query?: never
             header?: never
@@ -9607,7 +9616,7 @@ export interface operations {
             }
         }
     }
-    list_mask_epochs_api_v1_equipment_masks_epochs_get: {
+    list_mask_epochs: {
         parameters: {
             query?: never
             header?: never
@@ -9627,7 +9636,7 @@ export interface operations {
             }
         }
     }
-    delete_mask_log_entry_api_v1_equipment_masks__entry_id__delete: {
+    delete_mask_log_entry: {
         parameters: {
             query?: never
             header?: never
@@ -9656,7 +9665,7 @@ export interface operations {
             }
         }
     }
-    update_mask_log_entry_api_v1_equipment_masks__entry_id__patch: {
+    update_mask_log_entry: {
         parameters: {
             query?: never
             header?: never
@@ -9691,7 +9700,7 @@ export interface operations {
             }
         }
     }
-    export_csv_api_v1_export_csv_get: {
+    export_csv: {
         parameters: {
             query?: {
                 from_date?: string | null
@@ -9725,7 +9734,7 @@ export interface operations {
             }
         }
     }
-    export_json_api_v1_export_json_get: {
+    export_json: {
         parameters: {
             query?: {
                 from_date?: string | null
@@ -9758,7 +9767,7 @@ export interface operations {
             }
         }
     }
-    export_raw_api_v1_export_raw_get: {
+    export_raw: {
         parameters: {
             query?: {
                 from_date?: string | null
@@ -9792,7 +9801,7 @@ export interface operations {
             }
         }
     }
-    list_nights_api_v1_health_nights_get: {
+    list_nights: {
         parameters: {
             query?: {
                 limit?: number
@@ -9826,7 +9835,7 @@ export interface operations {
             }
         }
     }
-    list_night_dates_api_v1_health_nights_dates_get: {
+    list_night_dates: {
         parameters: {
             query?: never
             header?: never
@@ -9846,7 +9855,7 @@ export interface operations {
             }
         }
     }
-    get_night_detail_api_v1_health_nights__night_date__get: {
+    get_night_detail: {
         parameters: {
             query?: never
             header?: never
@@ -9877,7 +9886,7 @@ export interface operations {
             }
         }
     }
-    get_night_samples_api_v1_health_nights__night_date__samples_get: {
+    get_night_samples: {
         parameters: {
             query?: {
                 source_name?: string | null
@@ -9910,7 +9919,7 @@ export interface operations {
             }
         }
     }
-    post_samples_api_v1_health_samples_post: {
+    post_samples: {
         parameters: {
             query?: never
             header?: never
@@ -9943,7 +9952,7 @@ export interface operations {
             }
         }
     }
-    import_files_api_v1_import__post: {
+    import_files: {
         parameters: {
             query?: never
             header?: never
@@ -9976,7 +9985,7 @@ export interface operations {
             }
         }
     }
-    list_pipeline_jobs_api_v1_import_jobs_get: {
+    list_pipeline_jobs: {
         parameters: {
             query?: never
             header?: never
@@ -9996,7 +10005,7 @@ export interface operations {
             }
         }
     }
-    precheck_upload_api_v1_import_precheck_post: {
+    precheck_upload: {
         parameters: {
             query?: never
             header?: never
@@ -10029,7 +10038,7 @@ export interface operations {
             }
         }
     }
-    rescan_archive_api_v1_import_rescan_post: {
+    rescan_archive: {
         parameters: {
             query?: never
             header?: never
@@ -10062,7 +10071,7 @@ export interface operations {
             }
         }
     }
-    cancel_import_api_v1_import__job_id__delete: {
+    cancel_import: {
         parameters: {
             query?: never
             header?: never
@@ -10091,7 +10100,7 @@ export interface operations {
             }
         }
     }
-    import_progress_api_v1_import__job_id__progress_get: {
+    import_progress: {
         parameters: {
             query?: never
             header?: never
@@ -10122,7 +10131,7 @@ export interface operations {
             }
         }
     }
-    list_profiles_api_v1_profiles__get: {
+    list_profiles: {
         parameters: {
             query?: never
             header?: never
@@ -10142,7 +10151,7 @@ export interface operations {
             }
         }
     }
-    create_profile_api_v1_profiles__post: {
+    create_profile: {
         parameters: {
             query?: never
             header?: never
@@ -10175,7 +10184,7 @@ export interface operations {
             }
         }
     }
-    update_profile_api_v1_profiles__profile_id__patch: {
+    update_profile: {
         parameters: {
             query?: never
             header?: never
@@ -10210,7 +10219,7 @@ export interface operations {
             }
         }
     }
-    get_comparison_report_api_v1_reports_comparison_get: {
+    get_comparison_report: {
         parameters: {
             query: {
                 from_a: string
@@ -10244,7 +10253,7 @@ export interface operations {
             }
         }
     }
-    get_summary_report_api_v1_reports_summary_get: {
+    get_summary_report: {
         parameters: {
             query: {
                 from_date: string
@@ -10276,7 +10285,7 @@ export interface operations {
             }
         }
     }
-    get_rx_all_api_v1_rx_all_get: {
+    get_rx_all: {
         parameters: {
             query?: {
                 min_days?: number
@@ -10307,7 +10316,7 @@ export interface operations {
             }
         }
     }
-    get_rx_changes_api_v1_rx_changes_get: {
+    get_rx_changes: {
         parameters: {
             query?: never
             header?: never
@@ -10327,7 +10336,7 @@ export interface operations {
             }
         }
     }
-    compare_rx_api_v1_rx_compare_get: {
+    compare_rx: {
         parameters: {
             query?: {
                 min_days?: number
@@ -10358,7 +10367,7 @@ export interface operations {
             }
         }
     }
-    get_rx_current_api_v1_rx_current_get: {
+    get_rx_current: {
         parameters: {
             query?: never
             header?: never
@@ -10385,7 +10394,7 @@ export interface operations {
             }
         }
     }
-    get_rx_history_api_v1_rx_history_get: {
+    get_rx_history: {
         parameters: {
             query?: never
             header?: never
@@ -10405,7 +10414,7 @@ export interface operations {
             }
         }
     }
-    list_sessions_api_v1_sessions__get: {
+    list_sessions: {
         parameters: {
             query?: {
                 device?: string | null
@@ -10442,7 +10451,7 @@ export interface operations {
             }
         }
     }
-    delete_sessions_api_v1_sessions__delete: {
+    delete_sessions: {
         parameters: {
             query?: never
             header?: never
@@ -10477,7 +10486,7 @@ export interface operations {
             }
         }
     }
-    bulk_delete_preview_api_v1_sessions_delete_preview_post: {
+    bulk_delete_preview: {
         parameters: {
             query?: never
             header?: never
@@ -10510,7 +10519,7 @@ export interface operations {
             }
         }
     }
-    get_session_api_v1_sessions__session_id__get: {
+    get_session: {
         parameters: {
             query?: {
                 include_settings?: boolean
@@ -10543,7 +10552,7 @@ export interface operations {
             }
         }
     }
-    update_session_api_v1_sessions__session_id__patch: {
+    update_session: {
         parameters: {
             query?: never
             header?: never
@@ -10578,7 +10587,7 @@ export interface operations {
             }
         }
     }
-    get_analysis_api_v1_sessions__session_id__analysis_get: {
+    get_analysis: {
         parameters: {
             query?: never
             header?: never
@@ -10609,7 +10618,7 @@ export interface operations {
             }
         }
     }
-    run_analysis_api_v1_sessions__session_id__analysis_post: {
+    run_analysis: {
         parameters: {
             query?: never
             header?: never
@@ -10644,7 +10653,7 @@ export interface operations {
             }
         }
     }
-    get_delete_preview_api_v1_sessions__session_id__delete_preview_get: {
+    get_delete_preview: {
         parameters: {
             query?: never
             header?: never
@@ -10675,7 +10684,7 @@ export interface operations {
             }
         }
     }
-    list_events_api_v1_sessions__session_id__events_get: {
+    list_events: {
         parameters: {
             query?: {
                 event_type?: string | null
@@ -10708,7 +10717,7 @@ export interface operations {
             }
         }
     }
-    list_waveforms_api_v1_sessions__session_id__waveforms_get: {
+    list_waveforms: {
         parameters: {
             query?: never
             header?: never
@@ -10739,7 +10748,7 @@ export interface operations {
             }
         }
     }
-    compare_waveform_events_api_v1_sessions__session_id__waveforms_compare_get: {
+    compare_waveform_events: {
         parameters: {
             query?: {
                 mode?: 'aasm' | 'aasm_relaxed' | 'resmed'
@@ -10772,7 +10781,7 @@ export interface operations {
             }
         }
     }
-    get_waveform_api_v1_sessions__session_id__waveforms__waveform_type__get: {
+    get_waveform: {
         parameters: {
             query?: {
                 max_points?: number
@@ -10824,7 +10833,7 @@ export interface operations {
             }
         }
     }
-    get_data_range_api_v1_stats_data_range_get: {
+    get_data_range: {
         parameters: {
             query?: never
             header?: never
@@ -10844,7 +10853,7 @@ export interface operations {
             }
         }
     }
-    get_experimental_stats_api_v1_stats_experimental_get: {
+    get_experimental_stats: {
         parameters: {
             query?: never
             header?: never
@@ -10864,7 +10873,7 @@ export interface operations {
             }
         }
     }
-    get_periods_api_v1_stats_periods_get: {
+    get_periods: {
         parameters: {
             query?: {
                 period_type?: 'day' | 'week' | 'month' | '6month' | 'year'
@@ -10896,7 +10905,7 @@ export interface operations {
             }
         }
     }
-    get_records_api_v1_stats_records_get: {
+    get_records: {
         parameters: {
             query?: {
                 days_limit?: number | null
@@ -10928,7 +10937,7 @@ export interface operations {
             }
         }
     }
-    get_summary_api_v1_stats_summary_get: {
+    get_summary: {
         parameters: {
             query?: {
                 days_limit?: number | null
@@ -10966,7 +10975,7 @@ export interface operations {
             }
         }
     }
-    get_trends_api_v1_stats_trends_get: {
+    get_trends: {
         parameters: {
             query?: {
                 period_type?: 'day' | 'week' | 'month' | '6month' | 'year'
@@ -10999,7 +11008,7 @@ export interface operations {
             }
         }
     }
-    run_validation_api_v1_validate__post: {
+    run_validation: {
         parameters: {
             query?: never
             header?: never
@@ -11032,7 +11041,7 @@ export interface operations {
             }
         }
     }
-    run_apple_cross_validation_api_v1_validate_apple_post: {
+    run_apple_cross_validation: {
         parameters: {
             query?: never
             header?: never
@@ -11065,7 +11074,7 @@ export interface operations {
             }
         }
     }
-    run_breath_trends_validation_api_v1_validate_breaths_post: {
+    run_breath_trends_validation: {
         parameters: {
             query?: never
             header?: never
@@ -11098,7 +11107,7 @@ export interface operations {
             }
         }
     }
-    run_fl_validation_api_v1_validate_fl_post: {
+    run_fl_validation: {
         parameters: {
             query?: never
             header?: never
@@ -11131,7 +11140,7 @@ export interface operations {
             }
         }
     }
-    run_rera_validation_api_v1_validate_rera_post: {
+    run_rera_validation: {
         parameters: {
             query?: never
             header?: never
@@ -11164,7 +11173,7 @@ export interface operations {
             }
         }
     }
-    list_validation_runs_api_v1_validate_runs_get: {
+    list_validation_runs: {
         parameters: {
             query?: {
                 validator_type?: ('events' | 'fl' | 'breaths' | 'rera' | 'apple') | null
@@ -11197,7 +11206,7 @@ export interface operations {
             }
         }
     }
-    create_validation_run_api_v1_validate_runs_post: {
+    create_validation_run: {
         parameters: {
             query?: never
             header?: never
@@ -11230,7 +11239,7 @@ export interface operations {
             }
         }
     }
-    get_validation_run_api_v1_validate_runs__run_id__get: {
+    get_validation_run: {
         parameters: {
             query?: never
             header?: never
@@ -11261,7 +11270,7 @@ export interface operations {
             }
         }
     }
-    delete_validation_run_api_v1_validate_runs__run_id__delete: {
+    delete_validation_run: {
         parameters: {
             query?: never
             header?: never

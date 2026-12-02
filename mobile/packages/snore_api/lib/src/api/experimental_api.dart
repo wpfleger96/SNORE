@@ -59,7 +59,7 @@ class ExperimentalApi {
   ///
   /// Returns a [Future]
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<void>> cancelAnalysisJobApiV1AnalysisJobsJobIdDelete({
+  Future<Response<void>> cancelAnalysisJob({
     required String jobId,
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
@@ -110,8 +110,7 @@ class ExperimentalApi {
   ///
   /// Returns a [Future] containing a [Response] with a [EventComparisonResult] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<EventComparisonResult>>
-      compareWaveformEventsApiV1SessionsSessionIdWaveformsCompareGet({
+  Future<Response<EventComparisonResult>> compareWaveformEvents({
     required int sessionId,
     String? mode = 'aasm',
     CancelToken? cancelToken,
@@ -198,8 +197,7 @@ class ExperimentalApi {
   ///
   /// Returns a [Future] containing a [Response] with a [ValidationRunStatus] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<ValidationRunStatus>>
-      createValidationRunApiV1ValidateRunsPost({
+  Future<Response<ValidationRunStatus>> createValidationRun({
     required ValidationRunRequest validationRunRequest,
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
@@ -295,7 +293,7 @@ class ExperimentalApi {
   ///
   /// Returns a [Future] containing a [Response] with a [BuiltMap<String, int>] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<BuiltMap<String, int>>> deleteAnalysisApiV1AnalysisDelete({
+  Future<Response<BuiltMap<String, int>>> deleteAnalysis({
     required AnalysisDeleteRequest analysisDeleteRequest,
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
@@ -392,7 +390,7 @@ class ExperimentalApi {
   ///
   /// Returns a [Future]
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<void>> deleteValidationRunApiV1ValidateRunsRunIdDelete({
+  Future<Response<void>> deleteValidationRun({
     required int runId,
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
@@ -442,8 +440,7 @@ class ExperimentalApi {
   ///
   /// Returns a [Future] containing a [Response] with a [AnalysisResult] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<AnalysisResult>>
-      getAnalysisApiV1SessionsSessionIdAnalysisGet({
+  Future<Response<AnalysisResult>> getAnalysis({
     required int sessionId,
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
@@ -523,8 +520,7 @@ class ExperimentalApi {
   ///
   /// Returns a [Future] containing a [Response] with a [AnalysisDeletePreview] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<AnalysisDeletePreview>>
-      getAnalysisDeletePreviewApiV1AnalysisDeletePreviewGet({
+  Future<Response<AnalysisDeletePreview>> getAnalysisDeletePreview({
     BuiltList<int>? sessionIds,
     bool? allVersions = false,
     CancelToken? cancelToken,
@@ -616,8 +612,7 @@ class ExperimentalApi {
   ///
   /// Returns a [Future] containing a [Response] with a [DayExperimentalMetrics] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<DayExperimentalMetrics>>
-      getDayExperimentalApiV1DaysDayDateExperimentalGet({
+  Future<Response<DayExperimentalMetrics>> getDayExperimental({
     required Date dayDate,
     int? deviceId,
     CancelToken? cancelToken,
@@ -702,8 +697,7 @@ class ExperimentalApi {
   ///
   /// Returns a [Future] containing a [Response] with a [ExperimentalStats] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<ExperimentalStats>>
-      getExperimentalStatsApiV1StatsExperimentalGet({
+  Future<Response<ExperimentalStats>> getExperimentalStats({
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
     Map<String, dynamic>? extra,
@@ -778,8 +772,7 @@ class ExperimentalApi {
   ///
   /// Returns a [Future] containing a [Response] with a [ValidationRunDetail] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<ValidationRunDetail>>
-      getValidationRunApiV1ValidateRunsRunIdGet({
+  Future<Response<ValidationRunDetail>> getValidationRun({
     required int runId,
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
@@ -857,8 +850,7 @@ class ExperimentalApi {
   ///
   /// Returns a [Future] containing a [Response] with a [AnalysisJobsListResponse] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<AnalysisJobsListResponse>>
-      listAnalysisJobsApiV1AnalysisJobsGet({
+  Future<Response<AnalysisJobsListResponse>> listAnalysisJobs({
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
     Map<String, dynamic>? extra,
@@ -938,8 +930,7 @@ class ExperimentalApi {
   ///
   /// Returns a [Future] containing a [Response] with a [PaginatedResponseAnalysisListItem] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<PaginatedResponseAnalysisListItem>>
-      listAnalysisSessionsApiV1AnalysisSessionsGet({
+  Future<Response<PaginatedResponseAnalysisListItem>> listAnalysisSessions({
     bool? analyzedOnly = false,
     String? sortBy = 'date-desc',
     int? limit = 20,
@@ -1042,8 +1033,7 @@ class ExperimentalApi {
   ///
   /// Returns a [Future] containing a [Response] with a [ValidationRunsListResponse] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<ValidationRunsListResponse>>
-      listValidationRunsApiV1ValidateRunsGet({
+  Future<Response<ValidationRunsListResponse>> listValidationRuns({
     String? validatorType,
     int? limit = 20,
     int? offset = 0,
@@ -1134,8 +1124,7 @@ class ExperimentalApi {
   ///
   /// Returns a [Future] containing a [Response] with a [AnalysisResult] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<AnalysisResult>>
-      runAnalysisApiV1SessionsSessionIdAnalysisPost({
+  Future<Response<AnalysisResult>> runAnalysis({
     required int sessionId,
     required AnalysisRunRequest analysisRunRequest,
     CancelToken? cancelToken,
@@ -1235,8 +1224,7 @@ class ExperimentalApi {
   ///
   /// Returns a [Future] containing a [Response] with a [AppleCrossValidationReport] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<AppleCrossValidationReport>>
-      runAppleCrossValidationApiV1ValidateApplePost({
+  Future<Response<AppleCrossValidationReport>> runAppleCrossValidation({
     required AppleCrossValidationRequest appleCrossValidationRequest,
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
@@ -1332,7 +1320,7 @@ class ExperimentalApi {
   ///
   /// Returns a [Future] containing a [Response] with a [AnalysisJobEnqueued] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<AnalysisJobEnqueued>> runBatchAnalysisApiV1AnalysisBatchPost({
+  Future<Response<AnalysisJobEnqueued>> runBatchAnalysis({
     required BatchAnalysisRequest batchAnalysisRequest,
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
@@ -1428,8 +1416,7 @@ class ExperimentalApi {
   ///
   /// Returns a [Future] containing a [Response] with a [BreathTrendsValidationReport] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<BreathTrendsValidationReport>>
-      runBreathTrendsValidationApiV1ValidateBreathsPost({
+  Future<Response<BreathTrendsValidationReport>> runBreathTrendsValidation({
     required BreathTrendsValidationRequest breathTrendsValidationRequest,
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
@@ -1525,7 +1512,7 @@ class ExperimentalApi {
   ///
   /// Returns a [Future] containing a [Response] with a [FlValidationReport] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<FlValidationReport>> runFlValidationApiV1ValidateFlPost({
+  Future<Response<FlValidationReport>> runFlValidation({
     required FlValidationRequest flValidationRequest,
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
@@ -1621,8 +1608,7 @@ class ExperimentalApi {
   ///
   /// Returns a [Future] containing a [Response] with a [ReraValidationReport] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<ReraValidationReport>>
-      runReraValidationApiV1ValidateReraPost({
+  Future<Response<ReraValidationReport>> runReraValidation({
     required ReraValidationRequest reraValidationRequest,
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
@@ -1718,7 +1704,7 @@ class ExperimentalApi {
   ///
   /// Returns a [Future] containing a [Response] with a [ValidationReport] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<ValidationReport>> runValidationApiV1ValidatePost({
+  Future<Response<ValidationReport>> runValidation({
     required ValidationRequest validationRequest,
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,

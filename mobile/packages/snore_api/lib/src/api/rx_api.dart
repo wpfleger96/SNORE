@@ -37,7 +37,7 @@ class RxApi {
   ///
   /// Returns a [Future] containing a [Response] with a [RxComparisonResponse] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<RxComparisonResponse>> compareRxApiV1RxCompareGet({
+  Future<Response<RxComparisonResponse>> compareRx({
     int? minDays = 7,
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
@@ -120,7 +120,7 @@ class RxApi {
   ///
   /// Returns a [Future] containing a [Response] with a [RxAllResponse] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<RxAllResponse>> getRxAllApiV1RxAllGet({
+  Future<Response<RxAllResponse>> getRxAll({
     int? minDays = 7,
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
@@ -202,7 +202,7 @@ class RxApi {
   ///
   /// Returns a [Future] containing a [Response] with a [RxChangesResponse] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<RxChangesResponse>> getRxChangesApiV1RxChangesGet({
+  Future<Response<RxChangesResponse>> getRxChanges({
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
     Map<String, dynamic>? extra,
@@ -276,7 +276,7 @@ class RxApi {
   ///
   /// Returns a [Future] containing a [Response] with a [RxPeriodResponse] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<RxPeriodResponse>> getRxCurrentApiV1RxCurrentGet({
+  Future<Response<RxPeriodResponse>> getRxCurrent({
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
     Map<String, dynamic>? extra,
@@ -350,7 +350,7 @@ class RxApi {
   ///
   /// Returns a [Future] containing a [Response] with a [BuiltList<RxPeriodResponse>] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<BuiltList<RxPeriodResponse>>> getRxHistoryApiV1RxHistoryGet({
+  Future<Response<BuiltList<RxPeriodResponse>>> getRxHistory({
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
     Map<String, dynamic>? extra,

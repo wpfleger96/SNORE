@@ -40,8 +40,7 @@ class SessionsApi {
   ///
   /// Returns a [Future] containing a [Response] with a [DeletePreview] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<DeletePreview>>
-      bulkDeletePreviewApiV1SessionsDeletePreviewPost({
+  Future<Response<DeletePreview>> bulkDeletePreview({
     required BulkDeletePreviewRequest bulkDeletePreviewRequest,
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
@@ -137,7 +136,7 @@ class SessionsApi {
   ///
   /// Returns a [Future] containing a [Response] with a [JsonObject] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<JsonObject>> deleteSessionsApiV1SessionsDelete({
+  Future<Response<JsonObject>> deleteSessions({
     required SessionDeleteRequest sessionDeleteRequest,
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
@@ -233,8 +232,7 @@ class SessionsApi {
   ///
   /// Returns a [Future] containing a [Response] with a [DeletePreview] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<DeletePreview>>
-      getDeletePreviewApiV1SessionsSessionIdDeletePreviewGet({
+  Future<Response<DeletePreview>> getDeletePreview({
     required int sessionId,
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
@@ -314,7 +312,7 @@ class SessionsApi {
   ///
   /// Returns a [Future] containing a [Response] with a [SessionDetail] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<SessionDetail>> getSessionApiV1SessionsSessionIdGet({
+  Future<Response<SessionDetail>> getSession({
     required int sessionId,
     bool? includeSettings = false,
     CancelToken? cancelToken,
@@ -407,8 +405,7 @@ class SessionsApi {
   ///
   /// Returns a [Future] containing a [Response] with a [PaginatedResponseSessionListItem] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<PaginatedResponseSessionListItem>>
-      listSessionsApiV1SessionsGet({
+  Future<Response<PaginatedResponseSessionListItem>> listSessions({
     String? device,
     String? sortBy = 'date-desc',
     bool? includeDisabled = false,
@@ -513,7 +510,7 @@ class SessionsApi {
   ///
   /// Returns a [Future] containing a [Response] with a [SessionDetail] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<SessionDetail>> updateSessionApiV1SessionsSessionIdPatch({
+  Future<Response<SessionDetail>> updateSession({
     required int sessionId,
     required SessionEnabledRequest sessionEnabledRequest,
     CancelToken? cancelToken,

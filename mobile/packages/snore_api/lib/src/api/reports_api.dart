@@ -37,7 +37,7 @@ class ReportsApi {
   ///
   /// Returns a [Future] containing a [Response] with a [JsonObject] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<JsonObject>> getComparisonReportApiV1ReportsComparisonGet({
+  Future<Response<JsonObject>> getComparisonReport({
     required Date fromA,
     required Date toA,
     required Date fromB,
@@ -127,7 +127,7 @@ class ReportsApi {
   ///
   /// Returns a [Future] containing a [Response] with a [JsonObject] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<JsonObject>> getSummaryReportApiV1ReportsSummaryGet({
+  Future<Response<JsonObject>> getSummaryReport({
     required Date fromDate,
     required Date toDate,
     CancelToken? cancelToken,

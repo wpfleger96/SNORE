@@ -40,7 +40,7 @@ class DaysApi {
   ///
   /// Returns a [Future] containing a [Response] with a [DayDetail] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<DayDetail>> getDayApiV1DaysDayDateGet({
+  Future<Response<DayDetail>> getDay({
     required Date dayDate,
     int? deviceId,
     CancelToken? cancelToken,
@@ -127,8 +127,7 @@ class DaysApi {
   ///
   /// Returns a [Future] containing a [Response] with a [DayExperimentalMetrics] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<DayExperimentalMetrics>>
-      getDayExperimentalApiV1DaysDayDateExperimentalGet({
+  Future<Response<DayExperimentalMetrics>> getDayExperimental({
     required Date dayDate,
     int? deviceId,
     CancelToken? cancelToken,
@@ -215,7 +214,7 @@ class DaysApi {
   ///
   /// Returns a [Future] containing a [Response] with a [NightTimeline] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<NightTimeline>> getNightTimelineApiV1DaysDayDateTimelineGet({
+  Future<Response<NightTimeline>> getNightTimeline({
     required Date dayDate,
     int? deviceId,
     CancelToken? cancelToken,
@@ -306,8 +305,7 @@ class DaysApi {
   ///
   /// Returns a [Future] containing a [Response] with a [NightChannel] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<NightChannel>>
-      getNightWaveformApiV1DaysDayDateWaveformsWaveformTypeGet({
+  Future<Response<NightChannel>> getNightWaveform({
     required Date dayDate,
     required String waveformType,
     int? deviceId,
@@ -409,7 +407,7 @@ class DaysApi {
   ///
   /// Returns a [Future] containing a [Response] with a [DateListResponse] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<DateListResponse>> listDatesApiV1DaysDatesGet({
+  Future<Response<DateListResponse>> listDates({
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
     Map<String, dynamic>? extra,
@@ -488,7 +486,7 @@ class DaysApi {
   ///
   /// Returns a [Future] containing a [Response] with a [PaginatedResponseDayListItem] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<PaginatedResponseDayListItem>> listDaysApiV1DaysGet({
+  Future<Response<PaginatedResponseDayListItem>> listDays({
     int? deviceId,
     int? limit = 20,
     int? offset = 0,

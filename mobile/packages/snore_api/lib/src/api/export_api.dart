@@ -37,7 +37,7 @@ class ExportApi {
   ///
   /// Returns a [Future] containing a [Response] with a [JsonObject] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<JsonObject>> exportCsvApiV1ExportCsvGet({
+  Future<Response<JsonObject>> exportCsv({
     Date? fromDate,
     Date? toDate,
     String? device,
@@ -131,7 +131,7 @@ class ExportApi {
   ///
   /// Returns a [Future] containing a [Response] with a [JsonObject] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<JsonObject>> exportJsonApiV1ExportJsonGet({
+  Future<Response<JsonObject>> exportJson({
     Date? fromDate,
     Date? toDate,
     String? device,
@@ -222,7 +222,7 @@ class ExportApi {
   ///
   /// Returns a [Future] containing a [Response] with a [JsonObject] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<JsonObject>> exportRawApiV1ExportRawGet({
+  Future<Response<JsonObject>> exportRaw({
     Date? fromDate,
     Date? toDate,
     String? device,

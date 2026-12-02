@@ -35,7 +35,7 @@ class DevicesApi {
   ///
   /// Returns a [Future] containing a [Response] with a [DeviceDetail] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<DeviceDetail>> getDeviceDetailApiV1DevicesDeviceIdGet({
+  Future<Response<DeviceDetail>> getDeviceDetail({
     required int deviceId,
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
@@ -113,7 +113,7 @@ class DevicesApi {
   ///
   /// Returns a [Future] containing a [Response] with a [BuiltList<DeviceInfo>] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<BuiltList<DeviceInfo>>> listDevicesApiV1DevicesGet({
+  Future<Response<BuiltList<DeviceInfo>>> listDevices({
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
     Map<String, dynamic>? extra,
