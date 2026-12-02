@@ -134,9 +134,10 @@
                 <template v-else>
                     <GoogleSignInButton
                         class="connect-google-btn"
-                        :href="isDemo ? undefined : '/api/v1/auth/google/connect'"
+                        :href="isDemo || embedded ? undefined : '/api/v1/auth/google/connect'"
                         :disabled="isDemo"
                         label="Connect Google"
+                        @click="embedded && postToApp({ type: 'connect_google' })"
                     />
                 </template>
 
@@ -566,6 +567,7 @@ import {
 import { getTotpStatus, disableTotp, regenerateRecoveryCodes } from '@/api/totp'
 import { listProfiles, setProfileTimezone } from '@/api/profiles'
 import { listDeviceTokens, revokeDeviceToken } from '@/api/deviceTokens'
+import { isEmbedded, postToApp } from '@/utils/embedded'
 import type { components } from '@/types/generated'
 
 type TotpStatusResponse = components['schemas']['TotpStatusResponse']
@@ -577,6 +579,7 @@ const router = useRouter()
 const route = useRoute()
 const { role, authMode, refreshStatus, clearAuth, activeProfileId, profiles } = useAuth()
 const isDemo = computed(() => role.value === 'demo')
+const embedded = isEmbedded()
 const { setDateFormat, formatDate } = useDateFormat()
 
 // ── Account ──────────────────────────────────────────────────────────────────

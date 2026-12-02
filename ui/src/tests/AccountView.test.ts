@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest'
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { ref, defineComponent } from 'vue'
+import { resetEmbeddedForTests } from '@/utils/embedded'
 
 vi.mock('@/composables/useAuth')
 vi.mock('@/composables/useDateFormat')
@@ -393,6 +394,29 @@ describe('AccountView — sign-in methods / Google unlink', () => {
 
         const unlinkBtn = wrapper.findAll('button').find((b) => b.text().trim() === 'Unlink Google')
         expect(unlinkBtn).toBeUndefined()
+    })
+
+    it('test_embedded_connect_google_asks_app_instead_of_linking', async () => {
+        sessionStorage.setItem('snore_embedded', '1')
+        resetEmbeddedForTests()
+        const postMessage = vi.fn()
+        window.SnoreApp = { postMessage }
+        try {
+            vi.mocked(getMe).mockResolvedValue(ME_NOT_LINKED)
+            const wrapper = await mountAndLoad()
+
+            const connect = wrapper
+                .findAll('button')
+                .find((b) => b.text().includes('Connect Google'))
+            expect(connect).toBeTruthy()
+            await connect!.trigger('click')
+
+            expect(postMessage).toHaveBeenCalledWith('{"type":"connect_google"}')
+        } finally {
+            sessionStorage.clear()
+            resetEmbeddedForTests()
+            delete window.SnoreApp
+        }
     })
 
     it('test_google_not_linked_demo_shows_disabled_connect_button', async () => {

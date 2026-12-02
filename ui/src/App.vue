@@ -1,5 +1,8 @@
 <template>
-    <div v-if="!route.meta.authFree" class="app-layout">
+    <main v-if="embedded" class="app-main embedded-main">
+        <RouterView :key="profileKey" />
+    </main>
+    <div v-else-if="!route.meta.authFree" class="app-layout">
         <AppSidebar />
         <main class="app-main">
             <RouterView :key="profileKey" />
@@ -8,8 +11,8 @@
     <main v-else class="auth-layout">
         <RouterView :key="profileKey" />
     </main>
-    <MobileTabBar v-if="!route.meta.authFree" @more="mobileMenuOpen = true" />
-    <Sheet v-if="!route.meta.authFree" v-model:open="mobileMenuOpen">
+    <MobileTabBar v-if="showNav" @more="mobileMenuOpen = true" />
+    <Sheet v-if="showNav" v-model:open="mobileMenuOpen">
         <SheetContent side="left" class="w-[220px] p-0">
             <SheetTitle class="sr-only">Navigation</SheetTitle>
             <AppSidebar />
@@ -18,18 +21,22 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
 import AppSidebar from '@/components/AppSidebar.vue'
 import MobileTabBar from '@/components/MobileTabBar.vue'
 import { useAuth } from '@/composables/useAuth'
 import { useIsMobile } from '@/composables/useIsMobile'
+import { isEmbedded } from '@/utils/embedded'
 
 const mobileMenuOpen = ref(false)
 const route = useRoute()
 const { profileKey } = useAuth()
 const { isMobile } = useIsMobile()
+// The app supplies its own navigation, so embedded mode drops the sidebar and tab bar.
+const embedded = isEmbedded()
+const showNav = computed(() => !embedded && !route.meta.authFree)
 
 watch(
     () => route.path,
@@ -83,5 +90,11 @@ watch(isMobile, (mobile) => {
         padding-right: max(1rem, env(safe-area-inset-right, 0px));
         overflow-x: clip;
     }
+}
+
+/* After the mobile rules: embedded mode has no tab bar to clear. */
+.embedded-main {
+    min-height: 100vh;
+    padding-bottom: max(1rem, env(safe-area-inset-bottom, 0px));
 }
 </style>

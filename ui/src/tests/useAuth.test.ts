@@ -2,9 +2,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/api/auth')
+vi.mock('@/utils/embedded')
 
 import { useAuth } from '@/composables/useAuth'
 import * as authApi from '@/api/auth'
+import { postToApp } from '@/utils/embedded'
 
 const mockLoginResponse = { message: 'Logged in', totp_required: false, pending_token: null }
 
@@ -262,6 +264,7 @@ describe('useAuth', () => {
         const before = profileKey.value
         await setActiveProfile(99)
         expect(profileKey.value).toBe(before + 1)
+        expect(postToApp).toHaveBeenCalledWith({ type: 'profile_changed', profile_id: 99 })
     })
 
     it('setActiveProfile_doesNotIncrementProfileKeyOnFailure', async () => {

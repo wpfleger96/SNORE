@@ -133,10 +133,23 @@ import { getDevices } from '@/api/devices'
 import { deviceFilterOptions } from '@/utils/deviceOptions'
 import { exportCsv, exportJson, exportRaw, downloadBlob } from '@/api/export'
 import type { CsvExportParams, RawExportParams, ExportParams } from '@/api/export'
+import { apiPath, isEmbedded, postToApp } from '@/utils/embedded'
 import { useApiLoad } from '@/composables/useApiLoad'
 import { useAvailableDates } from '@/composables/useAvailableDates'
 import DatePickerInput from '@/components/DatePickerInput.vue'
 import ErrorState from '@/components/ErrorState.vue'
+
+const EXPORT_FILENAMES: Record<string, string> = {
+    csv: 'snore-export-csv.zip',
+    json: 'snore-export.json',
+    raw: 'snore-export-raw.zip',
+}
+
+const EXPORTERS: Record<string, (params: ExportParams) => Promise<Blob>> = {
+    csv: exportCsv,
+    json: exportJson,
+    raw: exportRaw,
+}
 
 const { load: loadDates, isDateDisabled, minValue, maxValue } = useAvailableDates()
 
@@ -176,23 +189,25 @@ async function handleExport(): Promise<void> {
         if (toDate.value) baseParams.to_date = toDate.value
         if (device.value !== 'all') baseParams.device = device.value
 
-        let blob: Blob
-        let filename: string
-
-        if (format.value === 'csv') {
-            const params: CsvExportParams = { ...baseParams }
-            if (includeWaveforms.value) params.include_waveforms = true
-            blob = await exportCsv(params)
-            filename = 'snore-export-csv.zip'
-        } else if (format.value === 'json') {
-            blob = await exportJson(baseParams)
-            filename = 'snore-export.json'
-        } else {
-            const params: RawExportParams = { ...baseParams }
-            if (trimStr.value && fromDate.value && toDate.value) params.trim_str = true
-            blob = await exportRaw(params)
-            filename = 'snore-export-raw.zip'
+        let params: CsvExportParams | RawExportParams | ExportParams = baseParams
+        if (format.value === 'csv' && includeWaveforms.value) {
+            params = { ...baseParams, include_waveforms: true }
+        } else if (format.value === 'raw' && trimStr.value && fromDate.value && toDate.value) {
+            params = { ...baseParams, trim_str: true }
         }
+        const filename = EXPORT_FILENAMES[format.value]
+
+        // The app's web view can't save blob links, so the app downloads the file itself.
+        if (isEmbedded()) {
+            postToApp({
+                type: 'download',
+                path: apiPath(`/export/${format.value}`, params),
+                filename,
+            })
+            return
+        }
+
+        const blob = await EXPORTERS[format.value](params)
 
         downloadBlob(blob, filename)
         exportResult.value = { size: blob.size }

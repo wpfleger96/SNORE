@@ -1,5 +1,6 @@
 import axios from 'axios'
 import type { AxiosError, AxiosRequestConfig } from 'axios'
+import { postToApp } from '@/utils/embedded'
 
 // No default Content-Type: axios infers it per request (JSON for plain objects,
 // multipart with boundary for FormData). A global application/json default makes
@@ -46,8 +47,11 @@ api.interceptors.response.use(
             !sessionLossExpected
         ) {
             const { useAuth } = await import('@/composables/useAuth')
-            const { clearAuth } = useAuth()
+            const { isAuthenticated, clearAuth } = useAuth()
+            // Check and clear with no await between, so parallel 401s tell the app once.
+            const wasAuthed = isAuthenticated.value
             clearAuth()
+            if (wasAuthed) postToApp({ type: 'session_expired' })
             const routerModule = await import('@/router')
             routerModule.default.push('/')
         }
