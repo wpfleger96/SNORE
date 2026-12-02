@@ -46,8 +46,7 @@ class ValidationApi {
   ///
   /// Returns a [Future] containing a [Response] with a [ValidationRunStatus] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<ValidationRunStatus>>
-      createValidationRunApiV1ValidateRunsPost({
+  Future<Response<ValidationRunStatus>> createValidationRun({
     required ValidationRunRequest validationRunRequest,
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
@@ -143,7 +142,7 @@ class ValidationApi {
   ///
   /// Returns a [Future]
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<void>> deleteValidationRunApiV1ValidateRunsRunIdDelete({
+  Future<Response<void>> deleteValidationRun({
     required int runId,
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
@@ -193,8 +192,7 @@ class ValidationApi {
   ///
   /// Returns a [Future] containing a [Response] with a [ValidationRunDetail] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<ValidationRunDetail>>
-      getValidationRunApiV1ValidateRunsRunIdGet({
+  Future<Response<ValidationRunDetail>> getValidationRun({
     required int runId,
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
@@ -275,8 +273,7 @@ class ValidationApi {
   ///
   /// Returns a [Future] containing a [Response] with a [ValidationRunsListResponse] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<ValidationRunsListResponse>>
-      listValidationRunsApiV1ValidateRunsGet({
+  Future<Response<ValidationRunsListResponse>> listValidationRuns({
     String? validatorType,
     int? limit = 20,
     int? offset = 0,
@@ -366,8 +363,7 @@ class ValidationApi {
   ///
   /// Returns a [Future] containing a [Response] with a [AppleCrossValidationReport] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<AppleCrossValidationReport>>
-      runAppleCrossValidationApiV1ValidateApplePost({
+  Future<Response<AppleCrossValidationReport>> runAppleCrossValidation({
     required AppleCrossValidationRequest appleCrossValidationRequest,
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
@@ -463,8 +459,7 @@ class ValidationApi {
   ///
   /// Returns a [Future] containing a [Response] with a [BreathTrendsValidationReport] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<BreathTrendsValidationReport>>
-      runBreathTrendsValidationApiV1ValidateBreathsPost({
+  Future<Response<BreathTrendsValidationReport>> runBreathTrendsValidation({
     required BreathTrendsValidationRequest breathTrendsValidationRequest,
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
@@ -560,7 +555,7 @@ class ValidationApi {
   ///
   /// Returns a [Future] containing a [Response] with a [FlValidationReport] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<FlValidationReport>> runFlValidationApiV1ValidateFlPost({
+  Future<Response<FlValidationReport>> runFlValidation({
     required FlValidationRequest flValidationRequest,
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
@@ -656,8 +651,7 @@ class ValidationApi {
   ///
   /// Returns a [Future] containing a [Response] with a [ReraValidationReport] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<ReraValidationReport>>
-      runReraValidationApiV1ValidateReraPost({
+  Future<Response<ReraValidationReport>> runReraValidation({
     required ReraValidationRequest reraValidationRequest,
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
@@ -753,7 +747,7 @@ class ValidationApi {
   ///
   /// Returns a [Future] containing a [Response] with a [ValidationReport] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<ValidationReport>> runValidationApiV1ValidatePost({
+  Future<Response<ValidationReport>> runValidation({
     required ValidationRequest validationRequest,
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,

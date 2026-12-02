@@ -39,7 +39,7 @@ class ImportApi {
   ///
   /// Returns a [Future]
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<void>> cancelImportApiV1ImportJobIdDelete({
+  Future<Response<void>> cancelImport({
     required String jobId,
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
@@ -91,7 +91,7 @@ class ImportApi {
   ///
   /// Returns a [Future] containing a [Response] with a [JobResponse] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<JobResponse>> importFilesApiV1ImportPost({
+  Future<Response<JobResponse>> importFiles({
     required BuiltList<MultipartFile> files,
     String? importType,
     int? profileId,
@@ -195,7 +195,7 @@ class ImportApi {
   ///
   /// Returns a [Future] containing a [Response] with a [JsonObject] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<JsonObject>> importProgressApiV1ImportJobIdProgressGet({
+  Future<Response<JsonObject>> importProgress({
     required String jobId,
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
@@ -273,8 +273,7 @@ class ImportApi {
   ///
   /// Returns a [Future] containing a [Response] with a [PipelineJobsListResponse] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<PipelineJobsListResponse>>
-      listPipelineJobsApiV1ImportJobsGet({
+  Future<Response<PipelineJobsListResponse>> listPipelineJobs({
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
     Map<String, dynamic>? extra,
@@ -349,7 +348,7 @@ class ImportApi {
   ///
   /// Returns a [Future] containing a [Response] with a [PrecheckResponse] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<PrecheckResponse>> precheckUploadApiV1ImportPrecheckPost({
+  Future<Response<PrecheckResponse>> precheckUpload({
     required PrecheckRequest precheckRequest,
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
@@ -444,7 +443,7 @@ class ImportApi {
   ///
   /// Returns a [Future] containing a [Response] with a [JobResponse] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<JobResponse>> rescanArchiveApiV1ImportRescanPost({
+  Future<Response<JobResponse>> rescanArchive({
     required RescanRequest rescanRequest,
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,

@@ -42,7 +42,7 @@ class AnalysisApi {
   ///
   /// Returns a [Future]
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<void>> cancelAnalysisJobApiV1AnalysisJobsJobIdDelete({
+  Future<Response<void>> cancelAnalysisJob({
     required String jobId,
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
@@ -92,7 +92,7 @@ class AnalysisApi {
   ///
   /// Returns a [Future] containing a [Response] with a [BuiltMap<String, int>] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<BuiltMap<String, int>>> deleteAnalysisApiV1AnalysisDelete({
+  Future<Response<BuiltMap<String, int>>> deleteAnalysis({
     required AnalysisDeleteRequest analysisDeleteRequest,
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
@@ -189,8 +189,7 @@ class AnalysisApi {
   ///
   /// Returns a [Future] containing a [Response] with a [AnalysisResult] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<AnalysisResult>>
-      getAnalysisApiV1SessionsSessionIdAnalysisGet({
+  Future<Response<AnalysisResult>> getAnalysis({
     required int sessionId,
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
@@ -270,8 +269,7 @@ class AnalysisApi {
   ///
   /// Returns a [Future] containing a [Response] with a [AnalysisDeletePreview] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<AnalysisDeletePreview>>
-      getAnalysisDeletePreviewApiV1AnalysisDeletePreviewGet({
+  Future<Response<AnalysisDeletePreview>> getAnalysisDeletePreview({
     BuiltList<int>? sessionIds,
     bool? allVersions = false,
     CancelToken? cancelToken,
@@ -361,8 +359,7 @@ class AnalysisApi {
   ///
   /// Returns a [Future] containing a [Response] with a [AnalysisJobsListResponse] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<AnalysisJobsListResponse>>
-      listAnalysisJobsApiV1AnalysisJobsGet({
+  Future<Response<AnalysisJobsListResponse>> listAnalysisJobs({
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
     Map<String, dynamic>? extra,
@@ -442,8 +439,7 @@ class AnalysisApi {
   ///
   /// Returns a [Future] containing a [Response] with a [PaginatedResponseAnalysisListItem] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<PaginatedResponseAnalysisListItem>>
-      listAnalysisSessionsApiV1AnalysisSessionsGet({
+  Future<Response<PaginatedResponseAnalysisListItem>> listAnalysisSessions({
     bool? analyzedOnly = false,
     String? sortBy = 'date-desc',
     int? limit = 20,
@@ -545,8 +541,7 @@ class AnalysisApi {
   ///
   /// Returns a [Future] containing a [Response] with a [AnalysisResult] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<AnalysisResult>>
-      runAnalysisApiV1SessionsSessionIdAnalysisPost({
+  Future<Response<AnalysisResult>> runAnalysis({
     required int sessionId,
     required AnalysisRunRequest analysisRunRequest,
     CancelToken? cancelToken,
@@ -646,7 +641,7 @@ class AnalysisApi {
   ///
   /// Returns a [Future] containing a [Response] with a [AnalysisJobEnqueued] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<AnalysisJobEnqueued>> runBatchAnalysisApiV1AnalysisBatchPost({
+  Future<Response<AnalysisJobEnqueued>> runBatchAnalysis({
     required BatchAnalysisRequest batchAnalysisRequest,
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,

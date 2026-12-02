@@ -38,7 +38,7 @@ class StatsApi {
   ///
   /// Returns a [Future] containing a [Response] with a [DataRange] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<DataRange>> getDataRangeApiV1StatsDataRangeGet({
+  Future<Response<DataRange>> getDataRange({
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
     Map<String, dynamic>? extra,
@@ -112,8 +112,7 @@ class StatsApi {
   ///
   /// Returns a [Future] containing a [Response] with a [ExperimentalStats] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<ExperimentalStats>>
-      getExperimentalStatsApiV1StatsExperimentalGet({
+  Future<Response<ExperimentalStats>> getExperimentalStats({
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
     Map<String, dynamic>? extra,
@@ -189,7 +188,7 @@ class StatsApi {
   ///
   /// Returns a [Future] containing a [Response] with a [BuiltList<PeriodStatistics>] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<BuiltList<PeriodStatistics>>> getPeriodsApiV1StatsPeriodsGet({
+  Future<Response<BuiltList<PeriodStatistics>>> getPeriods({
     String? periodType = 'month',
     int? daysLimit,
     CancelToken? cancelToken,
@@ -277,7 +276,7 @@ class StatsApi {
   ///
   /// Returns a [Future] containing a [Response] with a [RecordsResponse] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<RecordsResponse>> getRecordsApiV1StatsRecordsGet({
+  Future<Response<RecordsResponse>> getRecords({
     int? daysLimit,
     int? topN = 5,
     CancelToken? cancelToken,
@@ -362,7 +361,7 @@ class StatsApi {
   ///
   /// Returns a [Future] containing a [Response] with a [TherapySummary] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<TherapySummary>> getSummaryApiV1StatsSummaryGet({
+  Future<Response<TherapySummary>> getSummary({
     int? daysLimit,
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
@@ -445,7 +444,7 @@ class StatsApi {
   ///
   /// Returns a [Future] containing a [Response] with a [TrendsResponse] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<TrendsResponse>> getTrendsApiV1StatsTrendsGet({
+  Future<Response<TrendsResponse>> getTrends({
     String? periodType = 'month',
     int? daysLimit,
     CancelToken? cancelToken,
