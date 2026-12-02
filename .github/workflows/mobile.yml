@@ -1,0 +1,154 @@
+name: Mobile
+
+# Runs on every PR so the `mobile` summary job can be a required check; the
+# Dart and iOS jobs run only when a path the app or its generated client
+# depends on changed.
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+concurrency:
+  group: mobile-${{ github.event_name == 'push' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'push' }}
+
+permissions:
+  contents: read
+
+env:
+  FLUTTER_VERSION: "3.44.6"
+
+jobs:
+  changes:
+    name: Detect mobile changes
+    runs-on: ubuntu-latest
+    outputs:
+      mobile: ${{ steps.diff.outputs.mobile }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Diff against the base
+        id: diff
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          # The generated API client tracks the server's OpenAPI schema, which
+          # dependency bumps (FastAPI, Pydantic) can change too.
+          paths=(mobile src/snore scripts/export_openapi.py pyproject.toml uv.lock
+            .python-version Justfile local.just .github/workflows/mobile.yml)
+          if [[ -z "$BASE" || "$BASE" =~ ^0+$ ]] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            echo "mobile=true" >> "$GITHUB_OUTPUT"
+          elif git diff --quiet "$BASE" HEAD -- "${paths[@]}"; then
+            echo "mobile=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "mobile=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  dart:
+    name: Dart (format, analyze, test, API client)
+    needs: changes
+    if: needs.changes.outputs.mobile == 'true'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version-file: .python-version
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.3.3
+        with:
+          version: "latest"
+          enable-cache: true
+
+      - name: Install just
+        uses: extractions/setup-just@v4
+
+      - name: Install dependencies
+        run: |
+          uv sync --locked
+          just mobile-install --enforce-lockfile
+
+      - name: Check
+        run: just mobile-check
+
+      - name: Test
+        run: just mobile-test
+
+      - name: Check the generated API client is current
+        run: |
+          just mobile-api
+          if [[ -n "$(git status --porcelain -- mobile/packages/snore_api)" ]]; then
+            git status --short -- mobile/packages/snore_api
+            echo "mobile/packages/snore_api is stale: run 'just mobile-api' and commit the result"
+            exit 1
+          fi
+
+  ios:
+    name: iOS (unsigned release build, Runner tests)
+    needs: changes
+    if: needs.changes.outputs.mobile == 'true'
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Install just
+        uses: extractions/setup-just@v4
+
+      - name: Install dependencies
+        run: just mobile-install --enforce-lockfile
+
+      - name: Build unsigned iOS release
+        run: just mobile-build-ios --no-codesign --no-pub
+
+      - name: Run Runner tests on a simulator
+        working-directory: mobile
+        run: |
+          flutter build ios --simulator --debug --no-pub --config-only
+          device=$(xcrun simctl create "Runner tests" "iPhone 16")
+          trap 'xcrun simctl delete "$device"' EXIT
+          xcodebuild -workspace ios/Runner.xcworkspace -scheme Runner \
+            -configuration Debug -destination "platform=iOS Simulator,id=$device" \
+            CODE_SIGNING_ALLOWED=NO -only-testing:RunnerTests test
+
+  mobile:
+    if: always()
+    needs: [changes, dart, ios]
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Verify all mobile jobs passed or were skipped
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          for result in $RESULTS; do
+            if [[ "$result" != "success" && "$result" != "skipped" ]]; then
+              echo "A mobile job did not pass: $RESULTS"
+              exit 1
+            fi
+          done

@@ -1,4 +1,4 @@
-# Local development overrides for SNORE.
+# Repo-specific recipes for SNORE (dev servers, mobile app, codegen).
 # Imported by the main justfile via `import? 'local.just'`.
 
 # Start the API in LOCAL auth mode (single-user, no login, identical to pre-multiuser UX).
@@ -62,3 +62,56 @@ docker-build:
 ui-generate-types:
     SNORE_AUTH_MODE=local uv run python scripts/export_openapi.py ui/openapi.json
     cd ui && pnpm run generate:types
+
+# Mobile app (Flutter, in mobile/)
+
+mobile_dir := "mobile"
+openapi_generator := "openapitools/openapi-generator-cli:v7.17.0"
+
+# Install mobile Flutter dependencies
+mobile-install *args:
+    cd {{mobile_dir}} && flutter pub get {{args}}
+
+# Check mobile formatting and run analysis
+mobile-check:
+    cd {{mobile_dir}} && dart format --output=none --set-exit-if-changed . && flutter analyze
+
+# Run mobile tests
+mobile-test:
+    cd {{mobile_dir}} && flutter test
+
+# Run the mobile app on a simulator or connected device
+mobile-dev:
+    cd {{mobile_dir}} && flutter run
+
+# Build the iOS app for release (pass --no-codesign for an unsigned build)
+mobile-build-ios *args:
+    cd {{mobile_dir}} && flutter build ios --release {{args}}
+
+# Build the Android app bundle for release (signing: see android/app/build.gradle.kts)
+mobile-build-android:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    : "${SNORE_ANDROID_KEYSTORE_PATH:?must be set for a release build}"
+    : "${SNORE_ANDROID_KEYSTORE_PASSWORD:?must be set for a release build}"
+    : "${SNORE_ANDROID_KEY_ALIAS:?must be set for a release build}"
+    : "${SNORE_ANDROID_KEY_PASSWORD:?must be set for a release build}"
+    cd {{mobile_dir}} && flutter build appbundle --release
+
+# Regenerate the Dart API client in mobile/packages/snore_api from the OpenAPI spec
+mobile-api:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    pkg="{{mobile_dir}}/packages/snore_api"
+    spec_dir="$(mktemp -d)"
+    trap 'rm -rf "$spec_dir"' EXIT
+    SNORE_AUTH_MODE=local uv run python scripts/export_openapi.py "$spec_dir/openapi.json"
+    rm -rf "$pkg/lib" "$pkg/.openapi-generator"
+    docker run --rm -u "$(id -u):$(id -g)" -v "$spec_dir:/spec:ro" -v "$PWD/$pkg:/out" \
+        {{openapi_generator}} generate -i /spec/openapi.json -g dart-dio -o /out \
+        --additional-properties=pubName=snore_api,pubDescription="SNORE API client",pubPublishTo=none
+    rm -rf "$pkg/.openapi-generator"
+    cd "$pkg"
+    dart pub get
+    dart run build_runner build --delete-conflicting-outputs
+    dart format lib
