@@ -204,15 +204,15 @@ wheels = [
 
 [[package]]
 name = "authlib"
-version = "1.9.10"
+version = "1.9.11"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "cryptography" },
     { name = "joserfc" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/a9/7c/e1963d10d1d7203ca913a20e377893ec27489db27f5115f25ff50ef7b5bd/authlib-1.9.10.tar.gz", hash = "sha256:f7453c4a3f5975f94cc55223c4d48ff9c7d8d3b4e3d727ed2549edaeb9b85d50", size = 184323, upload-time = "2026-11-20T09:31:59.097Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/fe/90/66bac4268b50e1c8add4ee9a3173aaf978d211c882db059feaa3cb3d7f3b/authlib-1.9.11.tar.gz", hash = "sha256:be5949a75d1b6c561098f2d4c79bba58ccfd162efdf94848331378c75de99636", size = 184519, upload-time = "2026-12-02T15:18:09.582Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/b9/93/a93953ac475b32552eed564d40632ff0ce1db4241a52d9cdcb16ae0480b7/authlib-1.9.10-py2.py3-none-any.whl", hash = "sha256:c62d10e1b23945c6d4c578a16170bfefe4879bd23d4be62edea494993dce70aa", size = 267693, upload-time = "2026-11-20T09:31:57.716Z" },
+    { url = "https://files.pythonhosted.org/packages/fc/76/ed78e62e0a85214b7f951c68491125581d6eca945c868e78f7e08e6ef5f8/authlib-1.9.11-py2.py3-none-any.whl", hash = "sha256:d1948a155562ffe4090ff68f3475d1708f141fc3774ae7d45ccfb3fdaa8fa5b0", size = 267900, upload-time = "2026-12-02T15:18:08.333Z" },
 ]
 
 [[package]]
@@ -2222,11 +2222,11 @@ crypto = [
 
 [[package]]
 name = "pyotp"
-version = "2.12.2"
+version = "2.12.3"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/22/d2/654ba3cfcae2adc662d6e8c0f584d072b0bd0d5b7feb4f2f78ada3350c69/pyotp-2.12.2.tar.gz", hash = "sha256:6d581512da252dfda3e9099b8d870469f181e736c2f6320d5253eb00d334dc09", size = 28008, upload-time = "2026-11-27T01:47:27.529Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/6b/02/a9398b934b6ecb404de92ba89c8580532dab522b1792362644194508c00a/pyotp-2.12.3.tar.gz", hash = "sha256:95d8c9b14185fea053f5ef3efa6d3269645ffe4e25a4575fcb9f684f43a4c236", size = 28504, upload-time = "2026-12-02T15:55:00.865Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/55/c0/20d57269e321ef88dea8e2013eecd16d4b626c4243ee348af68f1be68a0a/pyotp-2.12.2-py3-none-any.whl", hash = "sha256:1ab818c7b7c2d736af87e617fde7b83851b8e895d242c869db80ee96e98d5b81", size = 17186, upload-time = "2026-11-27T01:47:26.446Z" },
+    { url = "https://files.pythonhosted.org/packages/c1/d8/00f4196d4d7a423de7a22aee89bb8cd2aab9c9e43a4534b32954e3be96fb/pyotp-2.12.3-py3-none-any.whl", hash = "sha256:54ee3cade7d64d0dbc3a141a296b9a106c99066487a92e4af4151fc3999d4912", size = 17274, upload-time = "2026-12-02T15:54:59.474Z" },
 ]
 
 [[package]]
@@ -2897,11 +2897,11 @@ wheels = [
 
 [[package]]
 name = "uncalled-for"
-version = "0.6.3"
+version = "0.6.4"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/43/f0/c727ccc161894079aceed3828592e30fb8d73938eae38e41379652e1f466/uncalled_for-0.6.3.tar.gz", hash = "sha256:49aea6916e3f747e086e74694bf0e98dfb6919118fb91f79f9a7e1cdeac595c7", size = 53743, upload-time = "2026-11-29T12:45:00.1Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/e8/90/41a25dc6bc228bf718c18dac8a8ca9990ae7632ac54255ce596e7b168a2b/uncalled_for-0.6.4.tar.gz", hash = "sha256:c8ec1b04e44711f8ff3470ef145e99b9284226390310f88be5523c265e0540fd", size = 59214, upload-time = "2026-12-02T11:17:18.2Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/4e/f7/781c49ea0c299907f042e52608706a3b9080a0074fe14dcfc62efaada463/uncalled_for-0.6.3-py3-none-any.whl", hash = "sha256:d44a67be315946ff55e75f3dc44baae1ab26834458cbb3efec20f60721e5add4", size = 21183, upload-time = "2026-11-29T12:44:59.028Z" },
+    { url = "https://files.pythonhosted.org/packages/eb/cd/e1ebea64d24b2a487d1d5954299814be0385cea4b8bd8ac8da2fb086a7b5/uncalled_for-0.6.4-py3-none-any.whl", hash = "sha256:41967c9b51d67f50e98331fe137fe4d7d6143498c0da666c4b76e1f1a90fdcd4", size = 22778, upload-time = "2026-12-02T11:17:17.057Z" },
 ]
 
 [[package]]
