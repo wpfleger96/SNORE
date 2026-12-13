@@ -355,7 +355,7 @@ function createChart(): void {
                 ticks: { stroke: colors.axis },
             },
             {
-                label: `${props.label} (${props.unit})`,
+                label: props.unit ? `${props.label} (${props.unit})` : props.label,
                 size: Y_AXIS_SIZE,
                 labelSize: Y_AXIS_LABEL_SIZE,
                 ...(props.categorical ? { incrs: [1, 2, 5, 10] } : {}),
