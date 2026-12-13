@@ -69,6 +69,7 @@ function formatHoursMinutes(secs: number): string {
     background: var(--primary);
     color: var(--primary-foreground);
     border-right: 1px solid var(--background);
+    container-type: inline-size;
 }
 
 .segment.alt {
@@ -78,5 +79,12 @@ function formatHoursMinutes(secs: number): string {
 .label {
     font-size: 0.75rem;
     white-space: nowrap;
+}
+
+/* Like OSCAR, a segment too narrow for its length shows none rather than a clipped one. */
+@container (max-width: 3.5rem) {
+    .label {
+        display: none;
+    }
 }
 </style>
