@@ -1870,8 +1870,10 @@ class RecordsResponse(BaseModel):
     flow_limitation: RecordExtremes | None = Field(
         default=None,
         description=(
-            f"95th percentile of the {_FL_CHANNEL}, over the pooled samples of the"
-            " night's enabled sessions"
+            "Nightly flow limitation, as OSCAR ranks it: device-flagged FL events"
+            " per therapy hour when the night's enabled sessions have any, else the"
+            f" 95th percentile of the {_FL_CHANNEL} over their pooled samples. The"
+            " lists can mix both; each pair does not say which it holds"
         ),
     )
     spo2_min: RecordExtremes | None = Field(

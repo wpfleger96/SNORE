@@ -9,6 +9,7 @@ import pytest
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from snore.database.models import Statistics
 from snore.mcp.tools.records import get_records
 from snore.services.stats_service import StatsService
 from tests.integration.conftest import (
@@ -198,3 +199,26 @@ async def test_apple_night_without_device_night_ranks_in_total_sleep_hours(
     ]
     assert result.ahi is not None
     assert result.ahi.best == [(date(2026, 3, 1), 3.0)]
+
+
+async def test_flow_limitation_uses_fl_event_index_when_device_scored_events(
+    async_db_session: AsyncSession, async_test_profile: Any
+) -> None:
+    device = await _make_device(async_db_session, async_test_profile.id)
+    _, events_only = await _make_day_session(async_db_session, device, date(2026, 3, 1))
+    _, both = await _make_day_session(async_db_session, device, date(2026, 3, 2))
+    async_db_session.add_all(
+        [
+            Statistics(session_id=events_only.id, flow_limitations=8),
+            Statistics(session_id=both.id, flow_limitations=4),
+        ]
+    )
+    await _make_channel_waveform(async_db_session, both, "fl", [0.2])
+
+    result = await get_records(async_db_session, profile_id=async_test_profile.id)
+
+    assert result.flow_limitation is not None
+    assert result.flow_limitation.worst == [
+        (date(2026, 3, 1), 1.0),
+        (date(2026, 3, 2), 0.5),
+    ]

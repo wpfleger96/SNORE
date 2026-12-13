@@ -301,3 +301,30 @@ def test_records_rank_nights_by_flg_95th(
         "best": [["2025-03-02", 0.1], ["2025-03-01", 0.5]],
         "worst": [["2025-03-01", 0.5], ["2025-03-02", 0.1]],
     }
+
+
+def test_records_prefer_fl_event_index_over_flg(
+    api_client, db_session, test_device, test_session_factory, night
+):
+    """A night with device FL events ranks by events per hour, not its FLG 95th."""
+    day = Day(
+        device_id=test_device.id,
+        date=date(2025, 3, 2),
+        session_count=1,
+        total_therapy_hours=8.0,
+    )
+    db_session.add(day)
+    db_session.flush()
+    session = test_session_factory(
+        test_device.id, start_time=datetime(2025, 3, 2, 22, 0), flow_limitations=16
+    )
+    session.day_id = day.id
+    _add_channel(db_session, session, "fl", [0.0, 0.1])
+
+    response = api_client.get("/api/v1/stats/records")
+
+    assert response.status_code == 200
+    assert response.json()["flow_limitation"]["worst"] == [
+        ["2025-03-02", 2.0],
+        ["2025-03-01", 0.5],
+    ]
