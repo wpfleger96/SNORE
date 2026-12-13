@@ -150,7 +150,7 @@ _MV_CHANNEL = "device minute ventilation channel (L/min)"
 _TI_CHANNEL = (
     "device inspiratory time channel (seconds), excluding out-of-range samples"
 )
-_IE_CHANNEL = "device I:E ratio channel (%), excluding out-of-range samples"
+_IE_CHANNEL = "device I:E ratio channel (Ti/Te), excluding out-of-range samples"
 _PULSE_CHANNEL = "oximeter pulse channel (bpm), excluding invalid readings"
 
 

@@ -254,12 +254,12 @@ def test_series_histogram_drops_each_runs_computed_lead_in(channel: str) -> None
     first, second = np.arange(0.0, 24.0, 2.0), np.arange(600.0, 622.0, 2.0)
     offsets = np.concatenate([first, second])
     values = np.concatenate(
-        [np.zeros(10), _samples(3.0, 4.0), np.zeros(10), _samples(5.0)]
+        [np.zeros(10), _samples(1.5, 2.0), np.zeros(10), _samples(2.5)]
     ).astype(np.float32)
 
     histogram = channel_series_histogram(channel, offsets, values, 0.5)
 
-    assert _sample_values(histogram) == [3.0, 4.0, 5.0]
+    assert _sample_values(histogram) == [1.5, 2.0, 2.5]
 
 
 def test_series_histogram_keeps_a_run_already_trimmed_by_oscar() -> None:

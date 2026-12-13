@@ -3601,27 +3601,27 @@ export interface components {
             device_flg_min?: number | null
             /**
              * Ie Ratio 95Th
-             * @description 95th percentile of the device I:E ratio channel (%), excluding out-of-range samples, pooled; computed from the recorded waveform samples, unlike the same-named stored summary in session statistics (on ResMed, one STR value for the whole therapy day), so the two can differ in value and unit
+             * @description 95th percentile of the device I:E ratio channel (Ti/Te), excluding out-of-range samples, pooled; computed from the recorded waveform samples, unlike the same-named stored summary in session statistics (on ResMed, one STR value for the whole therapy day), so the two can differ in value and unit
              */
             ie_ratio_95th?: number | null
             /**
              * Ie Ratio 99 5Th
-             * @description 99.5th percentile of the device I:E ratio channel (%), excluding out-of-range samples, pooled; computed from the recorded waveform samples, unlike the same-named stored summary in session statistics (on ResMed, one STR value for the whole therapy day), so the two can differ in value and unit
+             * @description 99.5th percentile of the device I:E ratio channel (Ti/Te), excluding out-of-range samples, pooled; computed from the recorded waveform samples, unlike the same-named stored summary in session statistics (on ResMed, one STR value for the whole therapy day), so the two can differ in value and unit
              */
             ie_ratio_99_5th?: number | null
             /**
              * Ie Ratio Max
-             * @description Maximum of the device I:E ratio channel (%), excluding out-of-range samples, pooled; computed from the recorded waveform samples, unlike the same-named stored summary in session statistics (on ResMed, one STR value for the whole therapy day), so the two can differ in value and unit
+             * @description Maximum of the device I:E ratio channel (Ti/Te), excluding out-of-range samples, pooled; computed from the recorded waveform samples, unlike the same-named stored summary in session statistics (on ResMed, one STR value for the whole therapy day), so the two can differ in value and unit
              */
             ie_ratio_max?: number | null
             /**
              * Ie Ratio Median
-             * @description Median of the device I:E ratio channel (%), excluding out-of-range samples, pooled; computed from the recorded waveform samples, unlike the same-named stored summary in session statistics (on ResMed, one STR value for the whole therapy day), so the two can differ in value and unit
+             * @description Median of the device I:E ratio channel (Ti/Te), excluding out-of-range samples, pooled; computed from the recorded waveform samples, unlike the same-named stored summary in session statistics (on ResMed, one STR value for the whole therapy day), so the two can differ in value and unit
              */
             ie_ratio_median?: number | null
             /**
              * Ie Ratio Min
-             * @description Minimum of the device I:E ratio channel (%), excluding out-of-range samples, pooled; computed from the recorded waveform samples, unlike the same-named stored summary in session statistics (on ResMed, one STR value for the whole therapy day), so the two can differ in value and unit
+             * @description Minimum of the device I:E ratio channel (Ti/Te), excluding out-of-range samples, pooled; computed from the recorded waveform samples, unlike the same-named stored summary in session statistics (on ResMed, one STR value for the whole therapy day), so the two can differ in value and unit
              */
             ie_ratio_min?: number | null
             /**

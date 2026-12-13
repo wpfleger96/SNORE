@@ -66,7 +66,7 @@ const CHANNELS = [
     { glossaryKey: 'tidal_volume_device', field: 'tidal_volume', decimals: 0 },
     { glossaryKey: 'mv_device', field: 'minute_ventilation', decimals: 1 },
     { glossaryKey: 'ti_device', field: 'ti', decimals: 2 },
-    { glossaryKey: 'ie_ratio_device', field: 'ie_ratio', decimals: 1 },
+    { glossaryKey: 'ie_ratio_device', field: 'ie_ratio', decimals: 2 },
     { glossaryKey: 'pulse_device', field: 'pulse', decimals: 0 },
 ] as const
 const STATISTICS = [

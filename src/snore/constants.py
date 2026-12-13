@@ -103,7 +103,7 @@ PULSE_VALID_RANGE: tuple[float, float] = (40.0, 200.0)
 RESPIRATORY_RATE_VALID_RANGE: tuple[float, float] = (0.0, 90.0)  # breaths/min
 TIDAL_VOLUME_VALID_RANGE_ML: tuple[float, float] = (0.0, 4000.0)
 TI_VALID_RANGE_S: tuple[float, float] = (0.0, 10.0)
-IE_RATIO_VALID_RANGE: tuple[float, float] = (0.0, 400.0)  # %
+IE_RATIO_VALID_RANGE: tuple[float, float] = (0.0, 4.0)  # Ti/Te ratio
 
 
 # ============================================================================

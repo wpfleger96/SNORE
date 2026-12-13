@@ -71,7 +71,7 @@ class WaveformType(Enum):
     PULSE = "pulse"  # BPM
     FLOW_LIMITATION = "fl"  # arbitrary units
     SNORE = "snore"  # arbitrary units
-    IE_RATIO = "ie_ratio"  # % (inspiratory-to-expiratory ratio, VAuto)
+    IE_RATIO = "ie_ratio"  # Ti/Te ratio (inspiratory-to-expiratory, VAuto)
     TI = "ti"  # seconds (inspiratory time, VAuto)
     PRESSURE_HR = "pressure_hr"  # cmH2O (high-rate mask pressure from BRP, 25 Hz)
     TRIGGER_CYCLE = (

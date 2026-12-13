@@ -203,10 +203,10 @@ class TestVAutoOnlySignals:
     """Signals present only on AirCurve VAuto; absent on APAP devices → None."""
 
     def test_ie_ratio_imported(self, parser, tmp_path):
-        """IERatio.50/.95/.Max → ie_ratio_median/_95th/_max (VAuto-only)."""
+        """IERatio.50/.95/.Max percent → ie_ratio_median/_95th/_max as Ti/Te."""
         edf = _make_str_edf(
             tmp_path,
-            {"IERatio.50": 0.45, "IERatio.95": 0.55, "IERatio.Max": 0.62},
+            {"IERatio.50": 45.0, "IERatio.95": 55.0, "IERatio.Max": 62.0},
         )
         _, summaries = parser._preload_str_file(edf)
         assert summaries is not None
@@ -218,7 +218,7 @@ class TestVAutoOnlySignals:
         """'I:E Med'/'I:E 95'/'I:E Max' (OSCAR legacy labels) also decoded."""
         edf = _make_str_edf(
             tmp_path,
-            {"I:E Med": 0.40, "I:E 95": 0.52, "I:E Max": 0.60},
+            {"I:E Med": 40.0, "I:E 95": 52.0, "I:E Max": 60.0},
         )
         _, summaries = parser._preload_str_file(edf)
         assert summaries is not None

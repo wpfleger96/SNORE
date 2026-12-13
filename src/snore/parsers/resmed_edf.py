@@ -92,6 +92,10 @@ _STR_SUMMARY_SCALE: dict[str, float] = {
     "leak_95th": 60.0,
     "leak_max": 60.0,
     "leak_percentile_70": 60.0,
+    # STR records I:E in percent; stored as OSCAR's ratio (50 % -> 0.5).
+    "ie_ratio_median": 0.01,
+    "ie_ratio_95th": 0.01,
+    "ie_ratio_max": 0.01,
 }
 
 
@@ -2081,8 +2085,10 @@ class ResmedEDFParser(DeviceParser):
             "ie_ratio",
             ["IERatio.2s", "IERatio"],
             WaveformType.IE_RATIO,
-            UNIT_PERCENT,
+            "",
             valid_range=IE_RATIO_VALID_RANGE,
+            # Recorded in percent; OSCAR divides by 100 (resmed_loader.cpp:4161).
+            scale_factor=0.01,
         ),
         # R5Ti.2s preferred over Ti.2s where both appear (OSCAR
         # resmed_loader.cpp:4173); excludes the claimed TidVol signal only.

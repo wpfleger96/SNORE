@@ -465,10 +465,8 @@ class NightlyRow(NightlyChannelFields):
         description=(
             f"Median I:E ratio: {_NIGHT_RESPIRATORY_SOURCE}; ie_ratio_source says "
             f"which. When null, ie_ratio_reason is {_NIGHT_RESPIRATORY_REASONS}. "
-            "The STR header's physical dimension is '%' (gain 1, observed values "
-            "about 44-54) and OSCAR reads it unconverted; how the device defines "
-            "that percentage is unconfirmed, so do not compare this value to "
-            "segmented_ie_ratio."
+            "A Ti/Te ratio as OSCAR shows it (0.5 = 1:2); the device records "
+            "percent, divided by 100 at import."
         ),
     )
     ie_ratio_source: IndexSource | None = _respiratory_source("ie_ratio_median")

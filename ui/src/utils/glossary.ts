@@ -379,8 +379,8 @@ export const GLOSSARY: Record<string, GlossaryEntry> = {
         long: POOLED_CHANNEL_NOTE,
     },
     ie_ratio_device: {
-        label: 'I:E Ratio (%)',
-        short: "Inspiratory-to-expiratory time ratio from the device's recorded I:E ratio channel, shown as the device records it, in percent. How the device defines that percentage is unconfirmed.",
+        label: 'I:E Ratio',
+        short: "Inspiratory-to-expiratory time ratio from the device's recorded I:E ratio channel, as Ti/Te (0.5 = 1:2, 1.0 = 1:1).",
         long: POOLED_CHANNEL_NOTE,
     },
     pulse_device: {
@@ -390,7 +390,7 @@ export const GLOSSARY: Record<string, GlossaryEntry> = {
     },
     ie_ratio_waveform: {
         label: 'I:E Ratio',
-        short: 'Instantaneous inspiratory-to-expiratory time ratio (expressed as a percentage, where 100 = 1:1).',
+        short: 'Instantaneous inspiratory-to-expiratory time ratio, as Ti/Te (0.5 = 1:2, 1.0 = 1:1).',
     },
     ti_waveform: {
         label: 'Inspiratory Time',
@@ -435,8 +435,8 @@ export const GLOSSARY: Record<string, GlossaryEntry> = {
     },
     ie_ratio_stat: {
         label: 'I:E Ratio',
-        short: 'Daily I:E ratio percentile from the STR summary (percent; 100 = 1:1, 50 = 1:2). VAuto devices only.',
-        long: 'Values above 100 indicate inspiration longer than expiration (I > E), which is normal on bilevel and VAuto devices.',
+        short: 'Daily I:E ratio percentile from the STR summary, as Ti/Te (0.5 = 1:2, 1.0 = 1:1). VAuto devices only.',
+        long: 'Values above 1.0 indicate inspiration longer than expiration (I > E), which is normal on bilevel and VAuto devices.',
     },
     ti_stat: {
         label: 'Inspiratory Time (Ti)',

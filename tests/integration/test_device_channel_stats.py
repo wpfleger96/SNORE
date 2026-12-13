@@ -892,7 +892,7 @@ _AGREED_STATISTICS = {
     "tidal_volume_mean": 0.5,
     "minute_ventilation_mean": 7.5,
     "ti_median": 1.0,
-    "ie_ratio_median": 50.0,
+    "ie_ratio_median": 0.5,
 }
 
 
@@ -960,7 +960,7 @@ async def test_nightly_summary_agreeing_sessions_use_the_stored_value(
         night.mv_mean_lpm,
         night.ti_median_s,
         night.ie_ratio_median,
-    ) == (15.0, 500.0, 7.5, 1.0, 50.0)
+    ) == (15.0, 500.0, 7.5, 1.0, 0.5)
     assert _sources(night) == dict.fromkeys(_SOURCE_FIELDS, "device")
     assert night.ti_median_reason is None
     assert night.ie_ratio_reason is None
@@ -1017,8 +1017,8 @@ async def test_nightly_summary_disagreeing_sessions_without_waveforms_are_null(
     await _two_session_night(
         async_db_session,
         device,
-        {"respiratory_rate_mean": 14.0, "ti_median": 1.0, "ie_ratio_median": 40.0},
-        {"respiratory_rate_mean": 16.0, "ti_median": 2.0, "ie_ratio_median": 50.0},
+        {"respiratory_rate_mean": 14.0, "ti_median": 1.0, "ie_ratio_median": 0.4},
+        {"respiratory_rate_mean": 16.0, "ti_median": 2.0, "ie_ratio_median": 0.5},
     )
 
     night = await _nightly_row(async_db_session, profile_id)
@@ -1182,11 +1182,11 @@ async def test_nightly_fallback_median_equals_night_detail_channel_median(
     first, second = await _two_session_night(
         async_db_session,
         device,
-        {**_AGREED_STATISTICS, "ie_ratio_median": 40.0},
-        {**_AGREED_STATISTICS, "ie_ratio_median": 50.0},
+        {**_AGREED_STATISTICS, "ie_ratio_median": 0.4},
+        {**_AGREED_STATISTICS, "ie_ratio_median": 0.5},
     )
-    await _make_channel_waveform(async_db_session, first, "ie_ratio", [41.3, 47.1])
-    await _make_channel_waveform(async_db_session, second, "ie_ratio", [52.9, 44.4])
+    await _make_channel_waveform(async_db_session, first, "ie_ratio", [0.413, 0.471])
+    await _make_channel_waveform(async_db_session, second, "ie_ratio", [0.529, 0.444])
 
     night = await _nightly_row(async_db_session, profile_id)
     detail = await get_night_detail(async_db_session, _NIGHT, profile_id)
