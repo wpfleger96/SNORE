@@ -52,7 +52,8 @@ def register(mcp: FastMCP) -> None:
 
         Each list holds up to ``top_n`` ``[night date, value]`` pairs; a night can
         appear in both lists, and equal values have no guaranteed order. Lowest is best
-        for ``ahi`` and ``leak``; highest is best for ``therapy_hours``, ``spo2_min``
+        for ``ahi``, ``leak`` and ``flow_limitation`` (the night's 95th percentile of
+        the device flow limitation channel, 0-1); highest is best for ``therapy_hours``, ``spo2_min``
         and ``total_sleep_hours``. ``ahi`` is the nightly headline AHI: device-reported
         when trusted, else SNORE's recount; the lists can mix both. Device metrics rank
         device nights with at least 1 h of therapy from enabled sessions, all devices

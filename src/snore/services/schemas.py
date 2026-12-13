@@ -1867,6 +1867,13 @@ class RecordsResponse(BaseModel):
     therapy_hours: RecordExtremes | None = Field(
         default=None, description="Nightly therapy hours"
     )
+    flow_limitation: RecordExtremes | None = Field(
+        default=None,
+        description=(
+            f"95th percentile of the {_FL_CHANNEL}, over the pooled samples of the"
+            " night's enabled sessions"
+        ),
+    )
     spo2_min: RecordExtremes | None = Field(
         default=None, description="Nightly minimum SpO2 (%)"
     )

@@ -21,7 +21,7 @@ from snore.analysis.shared.types import ApneaEvent, HypopneaEvent, RERAEvent
 from snore.analysis.types import AnalysisEvent, AnalysisResult
 from snore.database.models import AnalysisResult as AnalysisResultRow
 from snore.database.models import Device, Profile, Session, User, Waveform
-from snore.exceptions import NotFoundError
+from snore.exceptions import NotFoundError, UnreadableWaveformError
 from snore.services import waveform_service as waveform_service_module
 from snore.services.schemas import EventComparisonResult
 from snore.services.session_service import SessionService
@@ -965,7 +965,7 @@ class TestWaveformArrayCache:
         await async_db_session.flush()
         service = WaveformService(async_db_session, profile_id=1)
 
-        with pytest.raises(ValueError, match="Invalid waveform blob data"):
+        with pytest.raises(UnreadableWaveformError):
             await service.get_waveform_data(session.id, "flow")
 
         assert not waveform_service_module._waveform_array_cache._entries

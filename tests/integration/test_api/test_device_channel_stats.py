@@ -271,3 +271,33 @@ def test_leak_with_unusable_sample_times_serializes_null(api_client, db_session,
     assert (session.status_code, day.status_code) == (200, 200)
     assert session.json()["leak_redline"] is None
     assert day.json()["leak_redline"] is None
+
+
+def test_records_rank_nights_by_flg_95th(
+    api_client, db_session, test_device, test_session_factory, night
+):
+    """A second night with a lower FLG 95th ranks best; disabled sessions are left out."""
+    day = Day(
+        device_id=test_device.id,
+        date=date(2025, 3, 2),
+        session_count=2,
+        total_therapy_hours=8.0,
+    )
+    db_session.add(day)
+    db_session.flush()
+    for start, enabled, values in [
+        (datetime(2025, 3, 2, 22, 0), True, [0.0, 0.1]),
+        (datetime(2025, 3, 3, 2, 0), False, [0.9]),
+    ]:
+        session = test_session_factory(test_device.id, start_time=start)
+        session.day_id = day.id
+        session.enabled = enabled
+        _add_channel(db_session, session, "fl", values)
+
+    response = api_client.get("/api/v1/stats/records")
+
+    assert response.status_code == 200
+    assert response.json()["flow_limitation"] == {
+        "best": [["2025-03-02", 0.1], ["2025-03-01", 0.5]],
+        "worst": [["2025-03-01", 0.5], ["2025-03-02", 0.1]],
+    }

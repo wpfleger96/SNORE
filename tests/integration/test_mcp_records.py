@@ -13,6 +13,7 @@ from snore.mcp.tools.records import get_records
 from snore.services.stats_service import StatsService
 from tests.integration.conftest import (
     _make_apple_night,
+    _make_channel_waveform,
     _make_day_session,
     _make_device,
     _make_profile,
@@ -23,15 +24,17 @@ pytestmark = pytest.mark.integration
 
 async def _seed_nights(db: AsyncSession, profile_id: int) -> None:
     device = await _make_device(db, profile_id)
-    for night, ahi, leak, hours in (
-        (date(2026, 3, 1), 4.0, 12.0, 6.0),
-        (date(2026, 3, 2), 1.0, 3.0, 8.0),
-        (date(2026, 3, 3), 2.5, 20.0, 7.0),
-        (date(2026, 3, 4), 0.2, 1.0, 0.5),  # under 1 h: never ranked
+    for night, ahi, leak, hours, flg in (
+        (date(2026, 3, 1), 4.0, 12.0, 6.0, [0.0, 0.25]),
+        (date(2026, 3, 2), 1.0, 3.0, 8.0, [0.5]),
+        (date(2026, 3, 3), 2.5, 20.0, 7.0, None),
+        (date(2026, 3, 4), 0.2, 1.0, 0.5, [0.0]),  # under 1 h: never ranked
     ):
-        await _make_day_session(
+        _, session = await _make_day_session(
             db, device, night, duration_hours=hours, ahi=ahi, leak_median=leak
         )
+        if flg is not None:
+            await _make_channel_waveform(db, session, "fl", flg)
     await _make_apple_night(db, profile_id, date(2026, 3, 2), 7.25 * 3600)
 
 
@@ -55,6 +58,11 @@ async def test_records_rank_qualifying_nights_like_the_stats_service(
     assert result.therapy_hours.worst[0] == (date(2026, 3, 1), 6.0)
     assert result.total_sleep_hours is not None
     assert result.total_sleep_hours.best == [(date(2026, 3, 2), 7.25)]
+    assert result.flow_limitation is not None
+    assert result.flow_limitation.best == [
+        (date(2026, 3, 1), 0.25),
+        (date(2026, 3, 2), 0.5),
+    ]
     assert result.spo2_min is None
 
 

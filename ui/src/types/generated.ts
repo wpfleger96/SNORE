@@ -5854,6 +5854,8 @@ export interface components {
         RecordsResponse: {
             /** @description Daily headline AHI (device-reported when trusted, else SNORE's recount; records can mix both) */
             ahi?: components['schemas']['RecordExtremes'] | null
+            /** @description 95th percentile of the device flow-limitation channel (0-1 unitless), excluding mask-off sentinels, over the pooled samples of the night's enabled sessions */
+            flow_limitation?: components['schemas']['RecordExtremes'] | null
             /** @description Nightly median leak (L/min) */
             leak?: components['schemas']['RecordExtremes'] | null
             /** @description Nightly minimum SpO2 (%) */
