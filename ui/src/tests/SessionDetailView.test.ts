@@ -45,7 +45,7 @@ vi.mock('@/composables/useAvailableDates', () => ({
 vi.mock('@/components/WaveformChart.vue', () => ({
     default: {
         name: 'WaveformChart',
-        props: ['window'],
+        props: ['window', 'categorical', 'resolution'],
         emits: ['zoom', 'reset'],
         template: '<div />',
     },
@@ -592,6 +592,28 @@ describe('SessionDetailView lanes zoom', () => {
             expect(chart().props('window')).toEqual(whole)
             expect(lanesChart(wrapper).props('window')).toEqual(whole)
             expect(loadWindow).toHaveBeenLastCalledWith()
+        } finally {
+            waveform.data = null
+        }
+    })
+
+    it('test_categorical_slice_draws_stepped_with_its_resolution', async () => {
+        vi.mocked(getNightTimeline).mockResolvedValue(TIMELINE as never)
+        waveform.data = {
+            timestamps: [0, 100],
+            values: [1, 2],
+            unit: '',
+            resolution: 'lossless',
+            categorical: true,
+        }
+        try {
+            const wrapper = await mountSession(null, { device_id: 4 })
+            const chart = wrapper.findComponent({ name: 'WaveformChart' })
+
+            expect([chart.props('categorical'), chart.props('resolution')]).toEqual([
+                true,
+                'lossless',
+            ])
         } finally {
             waveform.data = null
         }

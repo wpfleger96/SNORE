@@ -34,7 +34,7 @@ export interface WaveformSlice {
     values: (number | null)[] // null marks a recording gap
     unit: string
     resolution: WaveformResolution
-    categorical?: boolean // codes, drawn as steps; only the night endpoint reports it
+    categorical?: boolean // codes, drawn as steps
 }
 
 /** Fetch one window from whichever endpoint backs a chart (session or night). */
