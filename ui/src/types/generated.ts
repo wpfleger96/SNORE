@@ -5854,7 +5854,7 @@ export interface components {
         RecordsResponse: {
             /** @description Daily headline AHI (device-reported when trusted, else SNORE's recount; records can mix both) */
             ahi?: components['schemas']['RecordExtremes'] | null
-            /** @description 95th percentile of the device flow-limitation channel (0-1 unitless), excluding mask-off sentinels, over the pooled samples of the night's enabled sessions */
+            /** @description Nightly flow limitation, as OSCAR ranks it: device-flagged FL events per therapy hour when the night's enabled sessions have any, else the 95th percentile of the device flow-limitation channel (0-1 unitless), excluding mask-off sentinels over their pooled samples. The lists can mix both; each pair does not say which it holds */
             flow_limitation?: components['schemas']['RecordExtremes'] | null
             /** @description Nightly median leak (L/min) */
             leak?: components['schemas']['RecordExtremes'] | null
