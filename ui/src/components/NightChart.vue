@@ -171,7 +171,7 @@ async function loadOverlapping(start: number, end: number): Promise<void> {
         overlapCache.set(key, overlapData.value)
         const fullNight = `0:${props.durationSec}`
         const evictable = [...overlapCache.keys()].filter((k) => k !== fullNight)
-        for (const k of evictable.slice(0, evictable.length - MAX_CACHED_CHUNKS)) {
+        for (const k of evictable.slice(0, Math.max(0, evictable.length - MAX_CACHED_CHUNKS))) {
             overlapCache.delete(k)
         }
         overlapError.value = null

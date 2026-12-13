@@ -62,6 +62,7 @@ beforeEach(() => {
 import { getNightWaveform } from '@/api/days'
 import NightChartsView from '@/components/NightChartsView.vue'
 import { createWaveformCacheRegistry } from '@/utils/waveformCache'
+import { MAX_CACHED_CHUNKS } from '@/constants/waveform'
 
 function timeline(overrides: Partial<NightTimeline> = {}): NightTimeline {
     return {
@@ -381,8 +382,43 @@ describe('NightChartsView', () => {
         settleZoom(channel([{ session_id: 1, timestamps: [1000, 1001], values: [9, 9] }]))
         await flushPromises()
 
+        expect(getNightWaveform).toHaveBeenCalledTimes(2)
         expect(chart.props('timestamps')).toEqual([0, 1])
         expect(chart.props('values')).toEqual([1, 2])
+    })
+
+    it('test_overlap_cache_keeps_every_window_up_to_the_limit_then_evicts_the_oldest', async () => {
+        vi.mocked(getNightWaveform).mockResolvedValue(
+            channel([{ session_id: 1, timestamps: [0, 1], values: [1, 2] }]),
+        )
+        const wrapper = mountView(
+            timeline({
+                overlaps: [{ session_ids: [1, 2], offset_seconds: 1, duration_seconds: 3 }],
+            }),
+        )
+        reveal(0)
+        await flushPromises()
+        const chart = wrapper.findComponent({ name: 'WaveformChart' })
+        const zoomTo = async (i: number) => {
+            chart.vm.$emit('zoom', i * 100, i * 100 + 60)
+            await flushPromises()
+        }
+        for (let i = 1; i <= MAX_CACHED_CHUNKS; i++) await zoomTo(i)
+        const calls = () => vi.mocked(getNightWaveform).mock.calls.length
+        const atLimit = calls()
+
+        // Every window up to the limit is still cached, the full night included.
+        await zoomTo(1)
+        chart.vm.$emit('reset')
+        await flushPromises()
+        expect(calls()).toBe(atLimit)
+
+        // One window past the limit evicts the least recently used one, now window 2.
+        await zoomTo(MAX_CACHED_CHUNKS + 1)
+        await zoomTo(1)
+        expect(calls()).toBe(atLimit + 1)
+        await zoomTo(2)
+        expect(calls()).toBe(atLimit + 2)
     })
 
     it('test_categorical_drawing_follows_the_response_not_the_channel_name', async () => {
