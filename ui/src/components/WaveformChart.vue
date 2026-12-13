@@ -459,6 +459,12 @@ watch(
 )
 
 watch(isDark, () => createChart())
+// Step paths and integer ticks are fixed at creation; a reused chart switching to or from codes
+// (a cached channel switch) must rebuild.
+watch(
+    () => props.categorical,
+    () => createChart(),
+)
 // A new session's epoch makes the old viewport meaningless, so it is dropped rather than kept.
 watch(
     () => props.startEpoch,
