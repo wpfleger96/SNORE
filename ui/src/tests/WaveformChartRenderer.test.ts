@@ -136,6 +136,28 @@ describe('WaveformChart with the real uPlot', () => {
         expect(xRange()).toEqual([1010, 1020])
     })
 
+    it('test_codes_arriving_after_an_empty_unavailable_switch_draw_as_steps', async () => {
+        const window = { start: 10, end: 20 }
+        const wrapper = mount(WaveformChart, {
+            props: { ...BASE, timestamps: ts, values: [1, 2, 3, 4], window },
+        })
+        const continuous = latest().series[1]!.paths
+
+        await wrapper.setProps({
+            categorical: true,
+            resolution: 'unavailable',
+            timestamps: [],
+            values: [],
+        })
+        await flushPromises()
+        await wrapper.setProps({ resolution: 'lossless', timestamps: ts, values: [1, 3, 1, 3] })
+        await flushPromises()
+
+        expect(latest().series[1]!.paths).not.toBe(continuous)
+        expect(latest().data[1]).toEqual([1, 3, 1, 3])
+        expect(xRange()).toEqual([1010, 1020])
+    })
+
     it('test_extra_categorical_series_step_and_keep_gaps', () => {
         mount(WaveformChart, {
             props: {

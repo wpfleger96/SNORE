@@ -93,6 +93,8 @@ const zoom = createZoomControl({
 })
 // Series the live chart was built with; uPlot fixes this at creation.
 let seriesCount = 0
+// Whether the live chart was built with step paths; see the categorical watcher.
+let builtCategorical = false
 
 // Enforce the 5 s max-zoom floor for every zoom path (drag, wheel, programmatic
 // setScaleX). uPlot invokes the x scale's range fn on each setScale before
@@ -391,6 +393,7 @@ function createChart(): void {
 
     const data = seriesData()
     seriesCount = data.length
+    builtCategorical = !!props.categorical
     chart = new uPlot(opts, data, containerRef.value)
     if (keep) applyRange(...keep)
 }
@@ -430,7 +433,7 @@ watch(
             return
         }
         const data = seriesData()
-        if (data.length !== seriesCount) {
+        if (data.length !== seriesCount || builtCategorical !== !!props.categorical) {
             if (ts.length) createChart()
             else
                 chart.setData(
@@ -460,10 +463,13 @@ watch(
 
 watch(isDark, () => createChart())
 // Step paths and integer ticks are fixed at creation; a reused chart switching to or from codes
-// (a cached channel switch) must rebuild.
+// (a cached channel switch) must rebuild. An empty switch can't build, so the data watcher
+// rebuilds once samples arrive.
 watch(
     () => props.categorical,
-    () => createChart(),
+    (categorical) => {
+        if (chart && builtCategorical !== !!categorical) createChart()
+    },
 )
 // A new session's epoch makes the old viewport meaningless, so it is dropped rather than kept.
 watch(
