@@ -55,7 +55,7 @@ import { Loader2, X } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import WaveformChart from './WaveformChart.vue'
 import { getNightWaveform, UNREADABLE_CHANNEL } from '@/api/days'
-import { BASE_MAX_POINTS } from '@/constants/waveform'
+import { BASE_MAX_POINTS, MAX_CACHED_CHUNKS } from '@/constants/waveform'
 import { useWaveformWindow } from '@/composables/useWaveformWindow'
 import { WAVEFORM_LABELS, type ChartBand } from '@/types'
 import {
@@ -108,6 +108,9 @@ const overlapData = shallowRef<ChartData | null>(null)
 const overlapLoading = ref(false)
 const overlapError = ref<string | null>(null)
 let overlapAbort: AbortController | null = null
+// Joined overlap results by exact window. The shared cache can't hold them: it flattens every
+// segment into one series. Like it, the full night is never evicted; the rest evict LRU.
+const overlapCache = new Map<string, ChartData>()
 
 const data = computed<ChartData | null>(() =>
     props.overlapping ? overlapData.value : cached.data.value,
@@ -118,7 +121,19 @@ const error = computed(() => (props.overlapping ? overlapError.value : cached.er
 const unreadable = computed(() => error.value?.startsWith(UNREADABLE_CHANNEL) ?? false)
 
 async function loadOverlapping(start: number, end: number): Promise<void> {
+    // Supersede any pending request first, so it can't overwrite a cache hit when it settles.
     overlapAbort?.abort()
+    overlapAbort = null
+    const key = `${start}:${end}`
+    const hit = overlapCache.get(key)
+    if (hit) {
+        overlapCache.delete(key)
+        overlapCache.set(key, hit)
+        overlapData.value = hit
+        overlapError.value = null
+        overlapLoading.value = false
+        return
+    }
     const controller = new AbortController()
     overlapAbort = controller
     overlapLoading.value = true
@@ -153,6 +168,12 @@ async function loadOverlapping(start: number, end: number): Promise<void> {
             resolution: resolutionOf(r.thinning),
             categorical: r.categorical,
         }
+        overlapCache.set(key, overlapData.value)
+        const fullNight = `0:${props.durationSec}`
+        const evictable = [...overlapCache.keys()].filter((k) => k !== fullNight)
+        for (const k of evictable.slice(0, evictable.length - MAX_CACHED_CHUNKS)) {
+            overlapCache.delete(k)
+        }
         overlapError.value = null
     } catch (err: unknown) {
         if (overlapAbort !== controller) return
@@ -165,9 +186,13 @@ async function loadOverlapping(start: number, end: number): Promise<void> {
 const visible = ref(false)
 const rootRef = ref<HTMLElement>()
 let observer: IntersectionObserver | null = null
+// The window last dispatched; `undefined` until the first load. A zoom while off-screen leaves it
+// behind `props.view`, and the chart catches up once it scrolls back into view.
+let loadedView: ZoomWindow | null | undefined
 
 function load(): void {
     if (!visible.value) return
+    loadedView = props.view
     const start = props.view?.start ?? 0
     const end = props.view?.end ?? props.durationSec
     if (props.overlapping) void loadOverlapping(start, end)
@@ -176,10 +201,8 @@ function load(): void {
 
 onMounted(() => {
     observer = new IntersectionObserver((entries) => {
-        if (!entries.some((e) => e.isIntersecting)) return
-        visible.value = true
-        observer?.disconnect()
-        load()
+        visible.value = entries[entries.length - 1].isIntersecting
+        if (visible.value && loadedView !== props.view) load()
     })
     if (rootRef.value) observer.observe(rootRef.value)
 })
