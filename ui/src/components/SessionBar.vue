@@ -52,7 +52,7 @@ function formatHoursMinutes(secs: number): string {
 <style scoped>
 .session-bar {
     position: relative;
-    height: 2rem;
+    min-height: var(--tap-target);
     border: 1px solid var(--border);
     border-radius: 0.25rem;
     overflow: hidden;
