@@ -93,7 +93,7 @@ async def validate_breaths(
                 ("rr", agg.rr, "bpm"),
                 ("tv", agg.tv, "mL"),
                 ("ti", agg.ti, "s"),
-                ("ie_ratio", agg.ie_ratio, "pp"),
+                ("ie_ratio", agg.ie_ratio, "ratio"),
             ]
             for ch_name, ca, unit in ch_aggs:
                 console.print(

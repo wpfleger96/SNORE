@@ -24,14 +24,11 @@ Four device channels are compared against SNORE's per-breath segmentation:
     APAP sessions will report this channel as ``channel_not_recorded``.
     SNORE:  ``inspiration_time_s`` column (s).
 
-``ie_ratio`` (percentage points)
-    Device: I:E ratio assumed to be expressed as Ti/Te × 100 (e.g., a 1:2
-    inspiration-to-expiration ratio → ie_ratio = 50).  VAuto only.
-    SNORE:  100 × inspiration_time_s / expiration_time_s.
-    Note: observed device data shows a +40 pp mean bias relative to SNORE's
-    computation, suggesting the device may report the unitless Ti/Te ratio
-    directly rather than Ti/Te × 100.  The exact device convention is
-    unconfirmed; verification is future work.
+``ie_ratio`` (Ti/Te ratio)
+    Device: I:E ratio channel, recorded in percent and stored as Ti/Te at import
+    (e.g., a 1:2 inspiration-to-expiration ratio → ie_ratio = 0.5), as in
+    OSCAR.  VAuto only.
+    SNORE:  inspiration_time_s / expiration_time_s.
 
 Zero-average masking
 --------------------
@@ -70,7 +67,7 @@ class ChannelComparison(BaseModel):
         "p-value for spearman_r", default=None
     )
     median_abs_error: float | None = experimental_field(
-        "Median |SNORE − device| in native units (bpm / mL / s / pp); "
+        "Median |SNORE − device| in native units (bpm / mL / s / ratio); "
         "None if n_pairs == 0",
         default=None,
     )

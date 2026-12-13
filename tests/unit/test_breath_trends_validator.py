@@ -99,10 +99,10 @@ class TestSnoreTi:
 
 class TestSnoreIeRatio:
     def test_basic_ie_ratio(self):
-        """100 * Ti / Te: Ti=1, Te=2 → 50."""
+        """Ti / Te: Ti=1, Te=2 → 0.5."""
         b = _make_breath(ti_s=1.0, te_s=2.0)
         vals = _snore_ie_ratio([b])
-        np.testing.assert_allclose(vals[0], 50.0)
+        np.testing.assert_allclose(vals[0], 0.5)
 
     def test_te_zero_is_nan(self):
         """Guard against division by zero."""
@@ -121,10 +121,10 @@ class TestSnoreIeRatio:
         assert np.isnan(vals[0])
 
     def test_typical_bilevel_ratio(self):
-        """Ti=0.9, Te=2.1 → 100 × 0.9/2.1 ≈ 42.857."""
+        """Ti=0.9, Te=2.1 → 0.9/2.1 ≈ 0.4286."""
         b = _make_breath(ti_s=0.9, te_s=2.1)
         vals = _snore_ie_ratio([b])
-        np.testing.assert_allclose(vals[0], 100.0 * 0.9 / 2.1, rtol=1e-5)
+        np.testing.assert_allclose(vals[0], 0.9 / 2.1, rtol=1e-5)
 
 
 # ---------------------------------------------------------------------------
