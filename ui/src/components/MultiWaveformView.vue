@@ -56,6 +56,8 @@
                 :timestamps="chart.data.timestamps"
                 :values="chart.data.values"
                 :unit="chart.data.unit"
+                :categorical="chart.data.categorical"
+                :resolution="chart.data.resolution"
                 :label="WAVEFORM_LABELS[chart.type] ?? chart.type"
                 :waveform-type="chart.type"
                 :events="chart.type === 'flow' ? events : undefined"
@@ -96,7 +98,7 @@ import { sessionFetcher } from '@/utils/waveformSources'
 import { sameWindow, type ZoomWindow } from '@/utils/zoomMath'
 import { WAVEFORM_LABELS, WAVEFORM_GLOSSARY_MAP } from '@/types'
 import type { ChartBand, EventItem, WaveformType } from '@/types'
-import type { WaveformCacheRegistry, WaveformSlice } from '@/utils/waveformCache'
+import type { FetchWindow, WaveformCacheRegistry, WaveformSlice } from '@/utils/waveformCache'
 
 const props = defineProps<{
     sessionId: number
@@ -171,22 +173,24 @@ async function loadChart(chart: ChartState): Promise<void> {
 
     const thisController = new AbortController()
     chartAborts.set(chart.id, thisController)
-    const fetchWindow = resolved.fetchWindow
+    const fetch = sessionFetcher(props.sessionId, chart.type, props.durationSec)
+    let fetchWindow: FetchWindow | null = resolved.fetchWindow
 
     chart.loading = true
     try {
-        const response = await sessionFetcher(
-            props.sessionId,
-            chart.type,
-            props.durationSec,
-        )(fetchWindow, thisController.signal)
-        // Superseded (or unmounted) → never store: a stale response must not land a chunk into a
-        // cache the parent may have cleared on session change (matches useWaveformWindow.runFetch).
-        if (chartAborts.get(chart.id) === thisController) {
+        while (fetchWindow) {
+            const response = await fetch(fetchWindow, thisController.signal)
+            // Superseded (or unmounted) → never store: a stale response must not land a chunk into
+            // a cache the parent may have cleared on session change (matches useWaveformWindow).
+            if (chartAborts.get(chart.id) !== thisController) return
             cache.store(fetchWindow, response, props.durationSec)
-            chart.data = cache.resolve(start, end, props.durationSec).slice
-            kickChartPrefetch(chart, start, end)
+            const r = cache.resolve(start, end, props.durationSec)
+            if (r.slice) chart.data = r.slice
+            // Too dense only because of the padding: retry once with the visible window, as
+            // useWaveformWindow does; the cache then reports that window as settled.
+            fetchWindow = response.resolution === 'unavailable' ? r.fetchWindow : null
         }
+        kickChartPrefetch(chart, start, end)
     } catch (err: unknown) {
         if (err instanceof Error && err.name !== 'CanceledError') {
             chart.error = err.message

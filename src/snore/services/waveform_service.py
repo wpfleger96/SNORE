@@ -323,7 +323,9 @@ class WaveformService(ProfileScopedService):
         Args:
             session_id: Database session ID
             waveform_type: Type of waveform to load
-            max_points: If set, downsample to this many points using LTTB
+            max_points: If set, downsample to this many points: LTTB, or for a
+                categorical channel its run starts, or no samples when those
+                exceed it
             start_seconds: If set, filter timestamps >= this value
             end_seconds: If set, filter timestamps <= this value
 
@@ -411,10 +413,29 @@ class WaveformService(ProfileScopedService):
             timestamps = timestamps[lo:hi]
             values = values[lo:hi]
 
-        metadata["thinned"] = False
+        # Deferred: importing the breath package at module load closes an import
+        # cycle through snore.analysis.rx_tracker.
+        from snore.services.breath.algorithms import run_starts  # noqa: PLC0415
+        from snore.services.breath.dtos import (  # noqa: PLC0415
+            CATEGORICAL_WAVEFORM_CHANNELS,
+        )
+
+        metadata["categorical"] = waveform_type in CATEGORICAL_WAVEFORM_CHANNELS
+        metadata["thinning"] = "none"
         if max_points and len(timestamps) > max_points:
-            timestamps, values = lttb_downsample(timestamps, values, max_points)
-            metadata["thinned"] = True
+            if metadata["categorical"]:
+                timestamps, values = run_starts(
+                    timestamps, values, metadata.get("sample_rate") or 0.0
+                )
+                metadata["thinning"] = "run_starts"
+                if len(timestamps) > max_points:
+                    # Thinning further would invent a code sequence the device
+                    # never produced; the client zooms in instead.
+                    timestamps, values = timestamps[:0], values[:0]
+                    metadata["thinning"] = "unavailable"
+            else:
+                timestamps, values = lttb_downsample(timestamps, values, max_points)
+                metadata["thinning"] = "lttb"
 
         return timestamps, values, metadata
 

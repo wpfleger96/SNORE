@@ -66,5 +66,6 @@ async def get_waveform(
         total_samples=total_samples,
         downsampled=returned < total_samples,
         returned_samples=returned,
-        thinning="lttb" if metadata["thinned"] else "none",
+        thinning=metadata["thinning"],
+        categorical=metadata["categorical"],
     )

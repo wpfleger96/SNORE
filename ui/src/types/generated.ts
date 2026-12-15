@@ -7726,6 +7726,11 @@ export interface components {
         /** WaveformDataResponse */
         WaveformDataResponse: {
             /**
+             * Categorical
+             * @description Codes: draw as steps with integer ticks
+             */
+            categorical: boolean
+            /**
              * Downsampled
              * @description Fewer samples returned than the whole channel holds, including when a window was requested; see thinning for whether LTTB ran
              */
@@ -7739,10 +7744,10 @@ export interface components {
             sample_rate: number
             /**
              * Thinning
-             * @description lttb when this window was thinned, none when every sample in it was returned
+             * @description none: every sample in the window; lttb: thinned; run_starts: each code change kept (exact as steps); unavailable: too many code changes for max_points, no samples returned
              * @enum {string}
              */
-            thinning: 'none' | 'lttb'
+            thinning: 'none' | 'lttb' | 'run_starts' | 'unavailable'
             /** Timestamps */
             timestamps: number[]
             /** Total Samples */

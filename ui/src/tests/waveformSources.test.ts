@@ -2,9 +2,11 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 
 vi.mock('@/api/days')
+vi.mock('@/api/waveforms')
 
 import { getNightWaveform } from '@/api/days'
-import { flattenSegments, nightFetcher } from '@/utils/waveformSources'
+import { getWaveformData } from '@/api/waveforms'
+import { flattenSegments, nightFetcher, sessionFetcher } from '@/utils/waveformSources'
 import type { NightChannel } from '@/types'
 
 function channel(overrides: Partial<NightChannel> = {}): NightChannel {
@@ -80,5 +82,29 @@ describe('nightFetcher', () => {
         )({ startSec: 0, endSec: 1000, maxPoints: 2000 }, new AbortController().signal)
 
         expect(slice).toMatchObject({ resolution: 'unavailable', timestamps: [], values: [] })
+    })
+})
+
+describe('sessionFetcher', () => {
+    it('test_categorical_run_starts_response_is_lossless_and_categorical', async () => {
+        vi.mocked(getWaveformData).mockResolvedValue({
+            timestamps: [0, 4],
+            values: [1, 2],
+            unit: '',
+            sample_rate: 25,
+            total_samples: 200,
+            downsampled: true,
+            returned_samples: 2,
+            thinning: 'run_starts',
+            categorical: true,
+        })
+
+        const slice = await sessionFetcher(
+            9,
+            'trigger_cycle',
+            8,
+        )({ startSec: 0, endSec: 8, maxPoints: 2000 }, new AbortController().signal)
+
+        expect([slice.resolution, slice.categorical]).toEqual(['lossless', true])
     })
 })

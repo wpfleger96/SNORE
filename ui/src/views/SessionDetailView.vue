@@ -143,6 +143,8 @@
                     :timestamps="waveformData.timestamps"
                     :values="waveformData.values"
                     :unit="waveformData.unit"
+                    :categorical="waveformData.categorical"
+                    :resolution="waveformData.resolution"
                     :label="selectedType"
                     :waveform-type="selectedType"
                     :events="selectedType === 'flow' ? events : undefined"
