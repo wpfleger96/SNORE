@@ -298,6 +298,7 @@
         <DeviceChannelStatsTable :stats="data.channel_stats" />
         <TimeAtPressureChart :tap="data.time_at_pressure" />
         <RunningAhiChart :segments="data.running_ahi" />
+        <SessionBar :spans="data.mask_on_spans" />
         <MaskOnSpansTable :spans="data.mask_on_spans" />
         <MaskOnSpansTable
             title="Large Leak Spans"
@@ -418,6 +419,7 @@ import {
 import StatCard from '@/components/StatCard.vue'
 import DeviceChannelStatsTable from '@/components/DeviceChannelStatsTable.vue'
 import MaskOnSpansTable from '@/components/MaskOnSpansTable.vue'
+import SessionBar from '@/components/SessionBar.vue'
 import RunningAhiChart from '@/components/RunningAhiChart.vue'
 import TimeAtPressureChart from '@/components/TimeAtPressureChart.vue'
 import {

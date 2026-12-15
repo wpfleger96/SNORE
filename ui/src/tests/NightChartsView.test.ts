@@ -39,10 +39,10 @@ vi.mock('@/components/EventLanesChart.vue', () => ({
 
 // Controllable IntersectionObserver: tests decide which charts scroll into view.
 let observed: Array<{ el: Element; cb: IntersectionObserverCallback }> = []
-function reveal(index: number): void {
+function reveal(index: number, isIntersecting = true): void {
     const o = observed[index]!
     o.cb(
-        [{ isIntersecting: true, target: o.el } as IntersectionObserverEntry],
+        [{ isIntersecting, target: o.el } as IntersectionObserverEntry],
         {} as IntersectionObserver,
     )
 }
@@ -62,6 +62,7 @@ beforeEach(() => {
 import { getNightWaveform } from '@/api/days'
 import NightChartsView from '@/components/NightChartsView.vue'
 import { createWaveformCacheRegistry } from '@/utils/waveformCache'
+import { MAX_CACHED_CHUNKS } from '@/constants/waveform'
 
 function timeline(overrides: Partial<NightTimeline> = {}): NightTimeline {
     return {
@@ -286,6 +287,138 @@ describe('NightChartsView', () => {
         expect(extra).toHaveLength(2)
         expect(extra[0]).toEqual([undefined, 5, undefined, 6, undefined, undefined])
         expect(extra[1]).toEqual([undefined, undefined, 7, undefined, undefined, 8])
+    })
+
+    it('test_chart_zoomed_while_off_screen_loads_once_for_latest_window_on_return', async () => {
+        vi.mocked(getNightWaveform).mockResolvedValue(
+            channel([{ session_id: 1, timestamps: [0, 15000, 30000], values: [1, 2, 3] }], 'lttb'),
+        )
+        const wrapper = mountView(ONE_LANE)
+        reveal(0)
+        await flushPromises()
+        const flowCalls = () =>
+            vi.mocked(getNightWaveform).mock.calls.filter((c) => c[1] === 'flow')
+        const loadedBefore = flowCalls().length
+        reveal(0, false)
+        const lanes = wrapper.findComponent({ name: 'EventLanesChart' })
+        lanes.vm.$emit('zoom', 1000, 1060)
+        await flushPromises()
+        lanes.vm.$emit('zoom', 2000, 2060)
+        await flushPromises()
+
+        // Off screen, neither zoom loads or prefetches anything.
+        expect(flowCalls()).toHaveLength(loadedBefore)
+
+        reveal(0)
+        await flushPromises()
+        // Back in view: one load, for the latest window only (then its prefetch).
+        const back = flowCalls().slice(loadedBefore)
+        expect(back[0]![2]!.start_seconds).toBeLessThanOrEqual(2000)
+        expect(back[0]![2]!.end_seconds).toBeGreaterThanOrEqual(2060)
+        expect(
+            back.some(
+                (c) =>
+                    c[2]!.start_seconds! <= 1000 &&
+                    c[2]!.end_seconds! >= 1060 &&
+                    c[2]!.end_seconds! < 2000,
+            ),
+        ).toBe(false)
+
+        // Leaving and coming back with no zoom in between loads nothing.
+        const before = vi.mocked(getNightWaveform).mock.calls.length
+        reveal(0, false)
+        reveal(0)
+        await flushPromises()
+        expect(vi.mocked(getNightWaveform).mock.calls.length).toBe(before)
+    })
+
+    it('test_overlapping_night_reuses_joined_result_for_reset_and_repeated_windows', async () => {
+        vi.mocked(getNightWaveform).mockResolvedValue(
+            channel([
+                { session_id: 1, timestamps: [0, 2, 4], values: [1, null, 3] },
+                { session_id: 2, timestamps: [1, 3], values: [5, 6] },
+            ]),
+        )
+        const wrapper = mountView(
+            timeline({
+                overlaps: [{ session_ids: [1, 2], offset_seconds: 1, duration_seconds: 3 }],
+            }),
+        )
+        reveal(0)
+        await flushPromises()
+        const chart = wrapper.findComponent({ name: 'WaveformChart' })
+        chart.vm.$emit('zoom', 1000, 1060)
+        await flushPromises()
+        chart.vm.$emit('reset')
+        await flushPromises()
+        chart.vm.$emit('zoom', 1000, 1060)
+        await flushPromises()
+        chart.vm.$emit('reset')
+        await flushPromises()
+
+        expect(getNightWaveform).toHaveBeenCalledTimes(2)
+        expect(chart.props('values')).toEqual([1, undefined, null, undefined, 3])
+        expect(chart.props('extraValues')).toEqual([[undefined, 5, undefined, 6, undefined]])
+    })
+
+    it('test_overlap_request_settling_after_a_cache_hit_does_not_overwrite_it', async () => {
+        const night = channel([{ session_id: 1, timestamps: [0, 1], values: [1, 2] }])
+        let settleZoom!: (c: NightChannel) => void
+        vi.mocked(getNightWaveform)
+            .mockResolvedValueOnce(night)
+            .mockImplementationOnce(() => new Promise((resolve) => (settleZoom = resolve)))
+        const wrapper = mountView(
+            timeline({
+                overlaps: [{ session_ids: [1, 2], offset_seconds: 1, duration_seconds: 3 }],
+            }),
+        )
+        reveal(0)
+        await flushPromises()
+        const chart = wrapper.findComponent({ name: 'WaveformChart' })
+        chart.vm.$emit('zoom', 1000, 1060)
+        await flushPromises()
+        chart.vm.$emit('reset')
+        await flushPromises()
+        settleZoom(channel([{ session_id: 1, timestamps: [1000, 1001], values: [9, 9] }]))
+        await flushPromises()
+
+        expect(getNightWaveform).toHaveBeenCalledTimes(2)
+        expect(chart.props('timestamps')).toEqual([0, 1])
+        expect(chart.props('values')).toEqual([1, 2])
+    })
+
+    it('test_overlap_cache_keeps_every_window_up_to_the_limit_then_evicts_the_oldest', async () => {
+        vi.mocked(getNightWaveform).mockResolvedValue(
+            channel([{ session_id: 1, timestamps: [0, 1], values: [1, 2] }]),
+        )
+        const wrapper = mountView(
+            timeline({
+                overlaps: [{ session_ids: [1, 2], offset_seconds: 1, duration_seconds: 3 }],
+            }),
+        )
+        reveal(0)
+        await flushPromises()
+        const chart = wrapper.findComponent({ name: 'WaveformChart' })
+        const zoomTo = async (i: number) => {
+            chart.vm.$emit('zoom', i * 100, i * 100 + 60)
+            await flushPromises()
+        }
+        for (let i = 1; i <= MAX_CACHED_CHUNKS; i++) await zoomTo(i)
+        const calls = () => vi.mocked(getNightWaveform).mock.calls.length
+        const atLimit = calls()
+
+        // Every window up to the limit is still cached, the full night included.
+        await zoomTo(1)
+        chart.vm.$emit('reset')
+        await flushPromises()
+        expect(calls()).toBe(atLimit)
+
+        // One window past the limit evicts the least recently used one, now window 2.
+        await zoomTo(MAX_CACHED_CHUNKS + 1)
+        await zoomTo(1)
+        expect(calls()).toBe(atLimit + 1)
+        await zoomTo(2)
+        expect(calls()).toBe(atLimit + 2)
     })
 
     it('test_categorical_drawing_follows_the_response_not_the_channel_name', async () => {
