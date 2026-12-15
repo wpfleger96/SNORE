@@ -295,6 +295,23 @@ def test_oversized_session_id_returns_422(api_client, path):
     assert response.status_code == 422
 
 
+@pytest.mark.parametrize("blob", [b"\x00\x01\x02", b""], ids=["corrupt", "empty"])
+def test_unreadable_blob_returns_422(
+    api_client, db_session, test_device, test_session_factory, blob
+):
+    session = test_session_factory(
+        test_device.id, start_time=datetime(2024, 1, 1, 22, 0)
+    )
+    waveform = _seed_waveform(db_session, session.id)
+    waveform.data_blob = blob
+    db_session.flush()
+
+    response = api_client.get(f"/api/v1/sessions/{session.id}/waveforms/flow")
+
+    assert response.status_code == 422
+    assert response.json()["detail"] == f"flow data unreadable for session {session.id}"
+
+
 class TestWaveformThinning:
     def test_full_resolution_window_reports_no_thinning(
         self, api_client, db_session, test_device, test_session_factory

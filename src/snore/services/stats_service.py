@@ -635,6 +635,12 @@ class StatsService(ProfileScopedService):
             days_limit, from_date=from_date, to_date=to_date
         )
         records = calculate_records(day_records, top_n)
+        fl_pairs = await self._night_flg_95ths(day_records)
+        if fl_pairs:
+            records["flow_limitation"] = {
+                "best": sorted(fl_pairs, key=lambda x: x[1])[:top_n],
+                "worst": sorted(fl_pairs, key=lambda x: x[1], reverse=True)[:top_n],
+            }
 
         health_nights = await self._query_health_nights(
             days_limit, from_date=from_date, to_date=to_date
@@ -651,6 +657,53 @@ class StatsService(ProfileScopedService):
             }
 
         return RecordsResponse.model_validate(records)
+
+    async def _night_flg_95ths(
+        self, day_records: list[models.Day]
+    ) -> list[tuple[date, float]]:
+        """``(date, flow limitation)`` for each Records-qualifying day.
+
+        Like OSCAR's Records, a day with device-scored FL events ranks by their
+        index (events per hour); otherwise by the FLG 95th pooled over every
+        enabled session of the day.
+        """
+        days = {
+            day.id: day for day in day_records if (day.total_therapy_hours or 0) >= 1.0
+        }
+        sessions_by_day: dict[int, list[int]] = {}
+        fl_events: dict[int, int] = {}
+        for chunk in iter_id_chunks(list(days)):
+            rows = await self.db_session.execute(
+                select(
+                    models.Session.id,
+                    models.Day.id,
+                    models.Statistics.flow_limitations,
+                )
+                .join(models.Day, models.Session.day_id == models.Day.id)
+                .outerjoin(
+                    models.Statistics,
+                    models.Statistics.session_id == models.Session.id,
+                )
+                .where(models.Day.id.in_(chunk), models.Session.enabled.is_(True))
+            )
+            for session_id, day_id, flow_limitations in rows:
+                sessions_by_day.setdefault(day_id, []).append(session_id)
+                fl_events[day_id] = fl_events.get(day_id, 0) + (flow_limitations or 0)
+        histograms = await load_channel_histograms(
+            self.db_session,
+            [sid for sids in sessions_by_day.values() for sid in sids],
+            ("fl",),
+        )
+        pairs = []
+        for day_id, sids in sessions_by_day.items():
+            day = days[day_id]
+            if fl_events[day_id]:
+                pairs.append((day.date, fl_events[day_id] / day.total_therapy_hours))
+                continue
+            stats = pool_channel_stats(histograms, sids)
+            if stats is not None and stats.device_flg_95th is not None:
+                pairs.append((day.date, stats.device_flg_95th))
+        return pairs
 
     async def get_data_range(self) -> DataRange:
         """Return the profile's earliest and latest Day.date (all-time, ignores days_limit)."""

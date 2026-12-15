@@ -13,6 +13,7 @@ part 'records_response.g.dart';
 ///
 /// Properties:
 /// * [ahi]
+/// * [flowLimitation]
 /// * [leak]
 /// * [spo2Min]
 /// * [therapyHours]
@@ -22,6 +23,9 @@ abstract class RecordsResponse
     implements Built<RecordsResponse, RecordsResponseBuilder> {
   @BuiltValueField(wireName: r'ahi')
   RecordExtremes? get ahi;
+
+  @BuiltValueField(wireName: r'flow_limitation')
+  RecordExtremes? get flowLimitation;
 
   @BuiltValueField(wireName: r'leak')
   RecordExtremes? get leak;
@@ -65,6 +69,13 @@ class _$RecordsResponseSerializer
       yield r'ahi';
       yield serializers.serialize(
         object.ahi,
+        specifiedType: const FullType.nullable(RecordExtremes),
+      );
+    }
+    if (object.flowLimitation != null) {
+      yield r'flow_limitation';
+      yield serializers.serialize(
+        object.flowLimitation,
         specifiedType: const FullType.nullable(RecordExtremes),
       );
     }
@@ -128,6 +139,14 @@ class _$RecordsResponseSerializer
           ) as RecordExtremes?;
           if (valueDes == null) continue;
           result.ahi.replace(valueDes);
+          break;
+        case r'flow_limitation':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType.nullable(RecordExtremes),
+          ) as RecordExtremes?;
+          if (valueDes == null) continue;
+          result.flowLimitation.replace(valueDes);
           break;
         case r'leak':
           final valueDes = serializers.deserialize(
