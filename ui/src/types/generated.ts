@@ -3040,7 +3040,7 @@ export interface components {
             mean_bias?: number | null
             /**
              * Median Abs Error
-             * @description [EXPERIMENTAL] Median |SNORE − device| in native units (bpm / mL / s / pp); None if n_pairs == 0
+             * @description [EXPERIMENTAL] Median |SNORE − device| in native units (bpm / mL / s / ratio); None if n_pairs == 0
              */
             median_abs_error?: number | null
             /**

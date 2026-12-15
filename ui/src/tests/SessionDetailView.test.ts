@@ -45,7 +45,7 @@ vi.mock('@/composables/useAvailableDates', () => ({
 vi.mock('@/components/WaveformChart.vue', () => ({
     default: {
         name: 'WaveformChart',
-        props: ['window', 'categorical', 'resolution'],
+        props: ['window', 'categorical', 'resolution', 'label', 'waveformType'],
         emits: ['zoom', 'reset'],
         template: '<div />',
     },
@@ -592,6 +592,20 @@ describe('SessionDetailView lanes zoom', () => {
             expect(chart().props('window')).toEqual(whole)
             expect(lanesChart(wrapper).props('window')).toEqual(whole)
             expect(loadWindow).toHaveBeenLastCalledWith()
+        } finally {
+            waveform.data = null
+        }
+    })
+
+    it('test_single_chart_label_is_the_readable_channel_name', async () => {
+        vi.mocked(getNightTimeline).mockResolvedValue(TIMELINE as never)
+        waveform.data = { timestamps: [0, 100], values: [1, 2], unit: '', resolution: 'native' }
+        try {
+            const wrapper = await mountSession(null, { device_id: 4, waveform_types: ['ie_ratio'] })
+            const chart = wrapper.findComponent({ name: 'WaveformChart' })
+
+            expect(chart.props('waveformType')).toBe('ie_ratio')
+            expect(chart.props('label')).toBe('I:E Ratio')
         } finally {
             waveform.data = null
         }
