@@ -73,13 +73,13 @@ def _snore_ti(breaths: list[models.Breath]) -> np.ndarray:
 
 
 def _snore_ie_ratio(breaths: list[models.Breath]) -> np.ndarray:
-    """I:E ratio as 100 × Ti / Te; NaN when Ti/Te missing or Te ≤ 0."""
+    """I:E ratio as Ti / Te; NaN when Ti/Te missing or Te ≤ 0."""
     result = np.full(len(breaths), np.nan, dtype=np.float64)
     for i, b in enumerate(breaths):
         ti = b.inspiration_time_s
         te = b.expiration_time_s
         if ti is not None and te is not None and te > 0:
-            result[i] = 100.0 * ti / te
+            result[i] = ti / te
     return result
 
 

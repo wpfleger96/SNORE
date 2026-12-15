@@ -322,7 +322,7 @@ class TestResmedOnlyChannels:
         [
             ("pressure_hr", 25.0, "cmH2O", 9.5),
             ("ti", 0.5, "seconds", 1.25),
-            ("ie_ratio", 0.5, "%", 50.0),
+            ("ie_ratio", 0.5, "", 0.5),
             ("trigger_cycle", 25.0, "", 3.0),
         ],
     )

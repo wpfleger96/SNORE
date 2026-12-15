@@ -374,7 +374,7 @@ _CHANNELS = (
     ("Tidal Volume (mL)", "tidal_volume", 0),
     ("Minute Ventilation (L/min)", "minute_ventilation", 1),
     ("Inspiratory Time (s)", "ti", 2),
-    ("I:E Ratio (%)", "ie_ratio", 1),
+    ("I:E Ratio", "ie_ratio", 2),
     ("Pulse (bpm)", "pulse", 0),
 )
 

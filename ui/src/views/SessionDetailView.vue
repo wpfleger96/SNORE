@@ -145,7 +145,7 @@
                     :unit="waveformData.unit"
                     :categorical="waveformData.categorical"
                     :resolution="waveformData.resolution"
-                    :label="selectedType"
+                    :label="WAVEFORM_LABELS[selectedType] ?? selectedType"
                     :waveform-type="selectedType"
                     :events="selectedType === 'flow' ? events : undefined"
                     :bands="selectedType === 'leak' ? largeLeakBands : undefined"
@@ -805,23 +805,20 @@
                             v-if="session.statistics.ie_ratio_median != null"
                             label="I:E Ratio Median"
                             :value="session.statistics.ie_ratio_median"
-                            unit="%"
-                            :decimals="0"
+                            :decimals="2"
                             glossary-key="ie_ratio_stat"
                         />
                         <StatCard
                             v-if="session.statistics.ie_ratio_95th != null"
                             label="I:E Ratio 95th"
                             :value="session.statistics.ie_ratio_95th"
-                            unit="%"
-                            :decimals="0"
+                            :decimals="2"
                         />
                         <StatCard
                             v-if="session.statistics.ie_ratio_max != null"
                             label="I:E Ratio Max"
                             :value="session.statistics.ie_ratio_max"
-                            unit="%"
-                            :decimals="0"
+                            :decimals="2"
                         />
                         <StatCard
                             v-if="session.statistics.ti_median != null"
@@ -1144,6 +1141,7 @@ import type {
     NightTimeline,
     HealthNightDetailRead,
 } from '@/types'
+import { WAVEFORM_LABELS } from '@/types'
 
 const props = defineProps<{ sessionId: number }>()
 const route = useRoute()

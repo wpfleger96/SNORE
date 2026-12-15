@@ -178,6 +178,37 @@ class TestTidVolConversion:
         )
 
 
+def test_ie_ratio_percent_is_stored_as_ti_te_ratio(tmp_path):
+    """IERatio.2s records percent; it is stored as OSCAR's ratio (50 % -> 0.5)."""
+    signals = [
+        {
+            "label": "IERatio.2s",
+            "dimension": "%",
+            "data": np.array([40.0, 50.0, 60.0, 50.0]),
+            "physical_min": 0.0,
+            "physical_max": 400.0,
+        }
+    ]
+    pld_path = _make_edf(
+        tmp_path, "20240621_013454_PLD.edf", signals, n_records=1, record_duration=8
+    )
+    session = UnifiedSession(
+        device_session_id="20240621_013454",
+        device_info=_DEVICE,
+        start_time=datetime(2024, 6, 21, 1, 34, 54),
+        end_time=datetime(2024, 6, 21, 5, 30, 0),
+        import_source="resmed_edf",
+        parser_version="1.2.1",
+    )
+
+    ResmedEDFParser()._parse_pressure_leak(pld_path, session)
+
+    wf = session.waveforms[WaveformType.IE_RATIO]
+    assert wf.unit == ""
+    # pyedflib pads the record after the written samples.
+    np.testing.assert_allclose(wf.values[:4], [0.4, 0.5, 0.6, 0.5], atol=0.001)
+
+
 # ─────────────────────────────────────────────────────────────────────────────
 # valid_range sentinel exclusion
 # ─────────────────────────────────────────────────────────────────────────────

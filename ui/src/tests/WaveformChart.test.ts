@@ -440,6 +440,13 @@ describe('WaveformChart', () => {
         expect(chart.data[1]).toEqual([1, null, 3])
     })
 
+    it('test_axis_label_with_empty_unit_is_just_the_label', () => {
+        mount(WaveformChart, { props: { ...LONG_PROPS, label: 'I:E Ratio', unit: '' } })
+
+        const opts = mockState.lastOpts as unknown as { axes: Array<{ label?: string }> }
+        expect(opts.axes[1].label).toBe('I:E Ratio')
+    })
+
     it('test_categorical_draws_steps_with_integer_ticks', () => {
         mount(WaveformChart, { props: { ...LONG_PROPS, categorical: true } })
 

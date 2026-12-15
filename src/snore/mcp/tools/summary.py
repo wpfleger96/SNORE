@@ -414,9 +414,8 @@ def register(mcp: FastMCP) -> None:
         is in ``*_computed``. ``reras`` and ``unclassified_apneas`` are null, not zero,
         when the device never scored that type. Null channel values carry a
         ``*_reason``; ``leak_above_24_pct_reason`` is ``"channel_corrupt"`` when leak
-        data can't be decoded (no partial value). The device
-        ``ie_ratio_median`` scale is unconfirmed and not comparable to
-        ``segmented_ie_ratio``.
+        data can't be decoded (no partial value). ``ie_ratio_median`` is the
+        device's Ti/Te ratio (0.5 = 1:2).
 
         ``compliance`` is null only for a single-date request. ``days_total`` counts
         every calendar night requested, so nights without data count as non-compliant;
@@ -475,8 +474,8 @@ def register(mcp: FastMCP) -> None:
         modes or pressure-support levels). ``fl_class_ge4_pct`` counts leak-valid,
         rule-matched classified breaths with ``flow_class >= 4``; the confidence gate
         excludes fallback guesses. ``fl_*`` flattening is lower = more flow-limited,
-        opposite to ``device_flg_*``. ``segmented_ie_ratio`` is Ti/Te and not comparable
-        to the device ``ie_ratio_median``, whose scale is unconfirmed.
+        opposite to ``device_flg_*``. ``segmented_ie_ratio`` is SNORE's Ti/Te from
+        segmented breaths; the device ``ie_ratio_median`` is the device's own Ti/Te.
 
         Args:
             start: Start date (YYYY-MM-DD).

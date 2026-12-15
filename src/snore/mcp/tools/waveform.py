@@ -68,7 +68,7 @@ _CHANNEL_VOCAB_DOC = (
     "``pressure_hr``: mask pressure (cmH2O), 25 Hz; shows the instantaneous "
     "IPAP/EPAP swing.\n"
     "``ti``: inspiratory time (s), 0.5 Hz; VAuto/AirCurve only.\n"
-    "``ie_ratio``: I:E in % as recorded, 0.5 Hz; scale unconfirmed, not Ti/Te; "
+    "``ie_ratio``: device I:E as a Ti/Te ratio (0.5 = 1:2), 0.5 Hz; "
     "VAuto/AirCurve only.\n"
     "``trigger_cycle``: undecoded trigger/cycle codes 0–16, 25 Hz; VAuto only. "
     "Categorical: each value holds until the next offset. ``max_points`` keeps "

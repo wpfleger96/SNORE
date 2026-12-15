@@ -49,7 +49,7 @@ Backup/
   - Snore Index ("Snore.2s", "Snore") — dimensionless
   - Respiratory Rate ("RespRate.2s", "RespRate") — bpm
   - Tidal Volume ("TidVol.2s", "TidVol") — L on device, stored as mL
-  - I:E Ratio ("IERatio.2s", "IERatio") — % (VAuto only)
+  - I:E Ratio ("IERatio.2s", "IERatio") — % on device, stored as the Ti/Te ratio (50 % → 0.5, as in OSCAR) (VAuto only)
   - Inspiratory Time ("Ti.2s", "Ti") — seconds (VAuto only)
 - **Typical Rate**: 0.5 Hz (2-second intervals, noted by ".2s" suffix)
 
