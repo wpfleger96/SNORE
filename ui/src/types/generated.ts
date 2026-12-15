@@ -4525,6 +4525,8 @@ export interface components {
              */
             record_type:
                 | 'HKQuantityTypeIdentifierAppleSleepingBreathingDisturbances'
+                | 'HKQuantityTypeIdentifierBodyMass'
+                | 'HKQuantityTypeIdentifierHeight'
                 | 'HKQuantityTypeIdentifierOxygenSaturation'
                 | 'HKQuantityTypeIdentifierRespiratoryRate'
             /** Source Name */

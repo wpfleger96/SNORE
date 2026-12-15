@@ -734,3 +734,83 @@ class TestBodyLimit:
         assert len(body) > 6 * 1024 * 1024
         assert resp.status_code == 200, resp.text[:200]
         assert resp.json()["inserted"] == 2000
+
+
+_BODY_MASS = "HKQuantityTypeIdentifierBodyMass"
+_HEIGHT = "HKQuantityTypeIdentifierHeight"
+
+
+def _measurement(record_type: str, value: float, start_time: str) -> dict[str, Any]:
+    sample = _spo2(record_type=record_type, value_num=value)
+    sample.update(start_time=start_time, end_time=start_time)
+    return sample
+
+
+class TestBodyMeasurements:
+    @pytest.fixture
+    def web(self, async_db_session, test_profile):
+        actor = _device_actor(test_profile, via_bearer=False, device_token_id=None)
+        return make_test_client(async_db_session, actor=actor)
+
+    def test_weight_and_height_stored_in_metric(self, client, db_session, test_profile):
+        resp = client.post(
+            _URL,
+            json={
+                "profile_id": test_profile.id,
+                "samples": [
+                    _measurement(_BODY_MASS, 80.0, "2026-11-28T07:00:00"),
+                    _measurement(_HEIGHT, 180.0, "2026-11-28T07:00:00"),
+                ],
+            },
+        )
+
+        assert resp.status_code == 200, resp.text
+        rows = {r.record_type: r for r in _rows(db_session, test_profile.id)}
+        assert (rows[_BODY_MASS].value_num, rows[_BODY_MASS].unit) == (80.0, "kg")
+        assert (rows[_HEIGHT].value_num, rows[_HEIGHT].unit) == (180.0, "cm")
+        assert rows[_BODY_MASS].night_date == date(2026, 11, 27)
+
+    def test_clearing_typed_weight_falls_back_to_apple(self, client, web, test_profile):
+        client.post(
+            _URL,
+            json={
+                "profile_id": test_profile.id,
+                "samples": [
+                    _measurement(_BODY_MASS, 81.0, "2026-11-28T06:00:00"),
+                    _measurement(_BODY_MASS, 80.0, "2026-11-28T07:00:00"),
+                    _measurement(_HEIGHT, 180.0, "2026-11-28T07:00:00"),
+                ],
+            },
+        )
+        url = "/api/v1/journal/2026-11-27"
+
+        typed = web.patch(url, json={"weight_kg": 85.0}).json()
+        assert typed["weight"] == {"kg": 85.0, "source": "manual"}
+
+        cleared = web.patch(url, json={"weight_kg": None}).json()
+        assert cleared["weight"] == {"kg": 80.0, "source": "apple_health"}
+        assert cleared["bmi"] == 24.7
+
+    def test_deleting_latest_height_falls_back_to_previous(
+        self, client, web, test_profile
+    ):
+        older = _measurement(_HEIGHT, 178.0, "2026-10-01T07:00:00")
+        latest = _measurement(_HEIGHT, 180.0, "2026-11-28T07:00:00")
+        client.post(
+            _URL, json={"profile_id": test_profile.id, "samples": [older, latest]}
+        )
+        url = f"/api/v1/profiles/{test_profile.id}"
+        assert web.patch(url, json={"height_cm": None}).json()["height"] == {
+            "cm": 180.0,
+            "source": "apple_health",
+        }
+
+        client.post(
+            _URL,
+            json={"profile_id": test_profile.id, "deleted_uuids": [latest["uuid"]]},
+        )
+
+        (profile,) = web.get("/api/v1/profiles/").json()
+        assert profile["height"] == {"cm": 178.0, "source": "apple_health"}
+        typed = web.patch(url, json={"height_cm": 175.5}).json()
+        assert typed["height"] == {"cm": 175.5, "source": "manual"}

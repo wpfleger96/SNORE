@@ -5,6 +5,8 @@ The type registry and value normalisation live in ``normalize.py``.
 
 from __future__ import annotations
 
+import logging
+
 from datetime import datetime
 from xml.etree.ElementTree import Element
 
@@ -12,6 +14,7 @@ from snore.parsers.apple_health.models import RawHealthRecord
 from snore.parsers.apple_health.normalize import (
     QUANTITY_TYPES,
     SLEEP_TYPE,
+    UnknownUnitError,
     quantity_value,
 )
 from snore.parsers.base import session_night
@@ -27,6 +30,8 @@ XML_SLEEP_VALUE_MAP: dict[str, str] = {
     "HKCategoryValueSleepAnalysisAsleepDeep": "AsleepDeep",
     "HKCategoryValueSleepAnalysisAsleepREM": "AsleepREM",
 }
+
+logger = logging.getLogger(__name__)
 
 _HANDLED_TYPES: frozenset[str] = frozenset({SLEEP_TYPE} | set(QUANTITY_TYPES))
 
@@ -62,6 +67,7 @@ def parse_xml_record(elem: Element) -> RawHealthRecord | None:
     raw_value = elem.get("value", "")
     value_text: str | None = None
     value_num: float | None = None
+    unit = elem.get("unit") or None
 
     if hk_type == SLEEP_TYPE:
         value_text = XML_SLEEP_VALUE_MAP.get(raw_value)
@@ -69,11 +75,14 @@ def parse_xml_record(elem: Element) -> RawHealthRecord | None:
             return None  # unknown sleep value string — skip
     else:
         try:
-            value_num = quantity_value(hk_type, float(raw_value))
+            value_num, unit = quantity_value(hk_type, float(raw_value), unit)
+        except UnknownUnitError as exc:
+            logger.warning("Skipping Apple Health record: %s", exc)
+            return None
         except ValueError:
             return None
-        # Unit is stored as-is even if it mismatches the expected unit —
-        # preserving data fidelity over silent coercion.
+        # Other units are stored as-is even if they mismatch the expected
+        # unit — preserving data fidelity over silent coercion.
 
     return RawHealthRecord(
         record_type=hk_type,
@@ -84,7 +93,7 @@ def parse_xml_record(elem: Element) -> RawHealthRecord | None:
         end_time=end_time,
         value_text=value_text,
         value_num=value_num,
-        unit=elem.get("unit") or None,
+        unit=unit,
         utc_offset_seconds=utc_offset,
         night_date=session_night(start_time),
         ingest_channel="export_xml",

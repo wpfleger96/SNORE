@@ -340,3 +340,44 @@ class TestSkipCounter:
         """Passing skip_counter=None (default) works without errors."""
         records = list(iter_records(FIXTURE_XML))
         assert len(records) > 0
+
+
+class TestBodyMeasurements:
+    @pytest.mark.parametrize(
+        ("hk_type", "recorded", "unit", "stored", "stored_unit"),
+        [
+            ("HKQuantityTypeIdentifierBodyMass", "176.37", "lb", 80.0, "kg"),
+            ("HKQuantityTypeIdentifierBodyMass", "80", "kg", 80.0, "kg"),
+            ("HKQuantityTypeIdentifierHeight", "5.75", "ft", 175.26, "cm"),
+            ("HKQuantityTypeIdentifierHeight", "1.8", "m", 180.0, "cm"),
+            ("HKQuantityTypeIdentifierHeight", "70", "in", 177.8, "cm"),
+        ],
+    )
+    def test_body_measurement_converted_to_metric(
+        self, hk_type: str, recorded: str, unit: str, stored: float, stored_unit: str
+    ) -> None:
+        elem = ElementTree.fromstring(
+            f'<Record type="{hk_type}" sourceName="Health" '
+            'startDate="2024-01-16 07:00:00 -0500" '
+            f'endDate="2024-01-16 07:00:00 -0500" value="{recorded}" unit="{unit}"/>'
+        )
+
+        rec = parse_xml_record(elem)
+
+        assert rec is not None
+        assert rec.value_num == pytest.approx(stored, abs=0.01)
+        assert rec.unit == stored_unit
+        # A morning weigh-in belongs to the night before.
+        assert rec.night_date == date(2024, 1, 15)
+
+    def test_body_measurement_in_unknown_unit_skipped(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        elem = ElementTree.fromstring(
+            '<Record type="HKQuantityTypeIdentifierBodyMass" sourceName="Health" '
+            'startDate="2024-01-16 07:00:00 -0500" '
+            'endDate="2024-01-16 07:00:00 -0500" value="12" unit="oz"/>'
+        )
+
+        assert parse_xml_record(elem) is None
+        assert "unknown unit 'oz'" in caplog.text

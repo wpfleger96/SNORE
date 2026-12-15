@@ -33,7 +33,7 @@ abstract class HealthKitQuantitySample
 
   @BuiltValueField(wireName: r'record_type')
   HealthKitQuantitySampleRecordTypeEnum get recordType;
-  // enum recordTypeEnum {  HKQuantityTypeIdentifierOxygenSaturation,  HKQuantityTypeIdentifierRespiratoryRate,  HKQuantityTypeIdentifierAppleSleepingBreathingDisturbances,  };
+  // enum recordTypeEnum {  HKQuantityTypeIdentifierBodyMass,  HKQuantityTypeIdentifierHeight,  HKQuantityTypeIdentifierOxygenSaturation,  HKQuantityTypeIdentifierRespiratoryRate,  HKQuantityTypeIdentifierAppleSleepingBreathingDisturbances,  };
 
   @BuiltValueField(wireName: r'source_name')
   String get sourceName;
@@ -254,6 +254,14 @@ class _$HealthKitQuantitySampleSerializer
 }
 
 class HealthKitQuantitySampleRecordTypeEnum extends EnumClass {
+  @BuiltValueEnumConst(wireName: r'HKQuantityTypeIdentifierBodyMass')
+  static const HealthKitQuantitySampleRecordTypeEnum
+      hKQuantityTypeIdentifierBodyMass =
+      _$healthKitQuantitySampleRecordTypeEnum_hKQuantityTypeIdentifierBodyMass;
+  @BuiltValueEnumConst(wireName: r'HKQuantityTypeIdentifierHeight')
+  static const HealthKitQuantitySampleRecordTypeEnum
+      hKQuantityTypeIdentifierHeight =
+      _$healthKitQuantitySampleRecordTypeEnum_hKQuantityTypeIdentifierHeight;
   @BuiltValueEnumConst(wireName: r'HKQuantityTypeIdentifierOxygenSaturation')
   static const HealthKitQuantitySampleRecordTypeEnum
       hKQuantityTypeIdentifierOxygenSaturation =
