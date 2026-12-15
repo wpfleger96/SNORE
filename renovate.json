@@ -1,4 +1,14 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["github>wpfleger96/github-config//renovate-config/default"]
+  "extends": ["github>wpfleger96/github-config//renovate-config/default"],
+  "customManagers": [
+    {
+      "description": "Track the Flutter version CI pins, so lock files resolve under the same Flutter",
+      "customType": "regex",
+      "managerFilePatterns": ["/^\\.github/workflows/mobile\\.yml$/"],
+      "matchStrings": ["FLUTTER_VERSION: \"(?<currentValue>[^\"]+)\""],
+      "depNameTemplate": "flutter",
+      "datasourceTemplate": "flutter-version"
+    }
+  ]
 }

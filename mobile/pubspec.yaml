@@ -11,6 +11,7 @@ dependencies:
     sdk: flutter
   flutter_hooks: ^0.21.3
   hooks_riverpod: ^3.0.3
+  material_ui: ^1.14.0
   snore_api:
     path: packages/snore_api
 
