@@ -514,6 +514,7 @@ def display_session_detail(detail: SessionDetail, show_settings: bool) -> None:
         has_event_indices = any(
             [
                 stats.ahi is not None,
+                stats.ahi_device is not None,
                 stats.rei is not None,
                 stats.oai is not None,
                 stats.cai is not None,
@@ -524,6 +525,10 @@ def display_session_detail(detail: SessionDetail, show_settings: bool) -> None:
             console.print("\n    Event Indices:")
             if stats.ahi is not None:
                 console.print(f"      AHI: {stats.ahi:.1f}")
+            if stats.ahi_device is not None:
+                console.print(
+                    f"      Device-reported AHI (whole day): {stats.ahi_device:.1f}"
+                )
             if stats.rei is not None:
                 console.print(f"      REI: {stats.rei:.1f}")
             if stats.oai is not None:

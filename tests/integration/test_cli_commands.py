@@ -179,6 +179,7 @@ async def populated_test_db_full(temp_db):
                 models.Statistics(
                     session_id=sess.id,
                     ahi=5.2 + i * 0.3,
+                    ahi_device=4.9,
                     usage_hours=7.8,
                     rei=4.5,
                     obstructive_apneas=3,
@@ -1494,7 +1495,8 @@ class TestSessionShowExpanded:
         )
 
         assert result.exit_code == 0
-        assert "AHI:" in result.output
+        assert "AHI: 5.2" in result.output
+        assert "Device-reported AHI (whole day): 4.9" in result.output
         assert "REI:" in result.output
         assert "Pressure:" in result.output
         assert "Leak:" in result.output
