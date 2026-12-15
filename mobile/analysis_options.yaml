@@ -4,6 +4,8 @@ analyzer:
   exclude:
     - build/**
     - packages/snore_api/**
+    - android/**
+    - ios/**
 
 linter:
   rules:

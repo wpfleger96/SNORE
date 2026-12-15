@@ -22,7 +22,7 @@ Run from the repository root:
 | `just mobile-dev` | Run on a simulator or connected device |
 | `just mobile-build-ios` | Release iOS build (add `--no-codesign` for an unsigned one) |
 | `just mobile-build-android` | Release Android app bundle |
-| `just mobile-api` | Regenerate `packages/snore_api` (needs Docker; run with Flutter 3.44.6, the version CI uses) |
+| `just mobile-api` | Regenerate `packages/snore_api` (needs Docker; run with the Flutter version in `.github/workflows/mobile.yml`) |
 
 ## Signing
 
