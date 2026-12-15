@@ -477,6 +477,10 @@ class DatabaseService(ProfileScopedService):
             )
             devices_deleted += len(result.scalars().all())
 
+        # The journal is keyed by profile, not device, so it needs its own delete.
+        for table in (models.NightJournal, models.NightBookmark):
+            await db.execute(delete(table).where(table.profile_id.in_(profile_ids)))
+
         # Import records are potentially unbounded — use rowcount.
         import_cursor = await db.execute(
             delete(models.ImportJobRecord).where(

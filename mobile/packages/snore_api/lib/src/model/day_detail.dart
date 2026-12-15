@@ -9,6 +9,7 @@ import 'package:snore_api/src/model/running_ahi_segment.dart';
 import 'package:snore_api/src/model/time_at_pressure.dart';
 import 'package:built_collection/built_collection.dart';
 import 'package:snore_api/src/model/date.dart';
+import 'package:snore_api/src/model/night_journal_read.dart';
 import 'package:snore_api/src/model/index_source.dart';
 import 'package:snore_api/src/model/leak_redline_stats.dart';
 import 'package:snore_api/src/model/mask_on_span.dart';
@@ -37,11 +38,15 @@ part 'day_detail.g.dart';
 /// * [epapMean]
 /// * [epapMedian]
 /// * [epapMin]
+/// * [feeling]
+/// * [hasBookmarks] - The night has user bookmarks
+/// * [hasNotes] - The night has user notes
 /// * [healthSleep]
 /// * [hi]
 /// * [hiComputed]
 /// * [hypopneas] - Device-scored hypopnea count for the night
 /// * [indexSource]
+/// * [journal] - The user's own notes, feeling, weight, BMI and bookmarks for the night
 /// * [leak95th]
 /// * [leak995th]
 /// * [leakMax]
@@ -121,6 +126,17 @@ abstract class DayDetail implements Built<DayDetail, DayDetailBuilder> {
   @BuiltValueField(wireName: r'epap_min')
   num? get epapMin;
 
+  @BuiltValueField(wireName: r'feeling')
+  int? get feeling;
+
+  /// The night has user bookmarks
+  @BuiltValueField(wireName: r'has_bookmarks')
+  bool? get hasBookmarks;
+
+  /// The night has user notes
+  @BuiltValueField(wireName: r'has_notes')
+  bool? get hasNotes;
+
   @BuiltValueField(wireName: r'health_sleep')
   HealthNightSummaryRead? get healthSleep;
 
@@ -137,6 +153,10 @@ abstract class DayDetail implements Built<DayDetail, DayDetailBuilder> {
   @BuiltValueField(wireName: r'index_source')
   IndexSource? get indexSource;
   // enum indexSourceEnum {  device,  derived,  };
+
+  /// The user's own notes, feeling, weight, BMI and bookmarks for the night
+  @BuiltValueField(wireName: r'journal')
+  NightJournalRead? get journal;
 
   @BuiltValueField(wireName: r'leak_95th')
   num? get leak95th;
@@ -221,6 +241,8 @@ abstract class DayDetail implements Built<DayDetail, DayDetailBuilder> {
   @BuiltValueHook(initializeBuilder: true)
   static void _defaults(DayDetailBuilder b) => b
     ..centralApneas = 0
+    ..hasBookmarks = false
+    ..hasNotes = false
     ..hypopneas = 0
     ..obstructiveApneas = 0;
 
@@ -355,6 +377,27 @@ class _$DayDetailSerializer implements PrimitiveSerializer<DayDetail> {
         specifiedType: const FullType.nullable(num),
       );
     }
+    if (object.feeling != null) {
+      yield r'feeling';
+      yield serializers.serialize(
+        object.feeling,
+        specifiedType: const FullType.nullable(int),
+      );
+    }
+    if (object.hasBookmarks != null) {
+      yield r'has_bookmarks';
+      yield serializers.serialize(
+        object.hasBookmarks,
+        specifiedType: const FullType(bool),
+      );
+    }
+    if (object.hasNotes != null) {
+      yield r'has_notes';
+      yield serializers.serialize(
+        object.hasNotes,
+        specifiedType: const FullType(bool),
+      );
+    }
     if (object.healthSleep != null) {
       yield r'health_sleep';
       yield serializers.serialize(
@@ -388,6 +431,13 @@ class _$DayDetailSerializer implements PrimitiveSerializer<DayDetail> {
       yield serializers.serialize(
         object.indexSource,
         specifiedType: const FullType.nullable(IndexSource),
+      );
+    }
+    if (object.journal != null) {
+      yield r'journal';
+      yield serializers.serialize(
+        object.journal,
+        specifiedType: const FullType(NightJournalRead),
       );
     }
     if (object.leak95th != null) {
@@ -723,6 +773,28 @@ class _$DayDetailSerializer implements PrimitiveSerializer<DayDetail> {
           if (valueDes == null) continue;
           result.epapMin = valueDes;
           break;
+        case r'feeling':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType.nullable(int),
+          ) as int?;
+          if (valueDes == null) continue;
+          result.feeling = valueDes;
+          break;
+        case r'has_bookmarks':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType(bool),
+          ) as bool;
+          result.hasBookmarks = valueDes;
+          break;
+        case r'has_notes':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType(bool),
+          ) as bool;
+          result.hasNotes = valueDes;
+          break;
         case r'health_sleep':
           final valueDes = serializers.deserialize(
             value,
@@ -761,6 +833,13 @@ class _$DayDetailSerializer implements PrimitiveSerializer<DayDetail> {
           ) as IndexSource?;
           if (valueDes == null) continue;
           result.indexSource = valueDes;
+          break;
+        case r'journal':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType(NightJournalRead),
+          ) as NightJournalRead;
+          result.journal.replace(valueDes);
           break;
         case r'leak_95th':
           final valueDes = serializers.deserialize(

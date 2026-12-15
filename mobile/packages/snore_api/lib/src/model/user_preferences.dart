@@ -13,7 +13,9 @@ part 'user_preferences.g.dart';
 ///
 /// Properties:
 /// * [dateFormat]
+/// * [heightUnit]
 /// * [landingPage]
+/// * [weightUnit]
 @BuiltValue()
 abstract class UserPreferences
     implements Built<UserPreferences, UserPreferencesBuilder> {
@@ -21,9 +23,17 @@ abstract class UserPreferences
   UserPreferencesDateFormatEnum? get dateFormat;
   // enum dateFormatEnum {  iso,  locale,  short,  };
 
+  @BuiltValueField(wireName: r'height_unit')
+  UserPreferencesHeightUnitEnum? get heightUnit;
+  // enum heightUnitEnum {  cm,  in,  };
+
   @BuiltValueField(wireName: r'landing_page')
   UserPreferencesLandingPageEnum? get landingPage;
   // enum landingPageEnum {  dashboard,  sessions,  stats,  };
+
+  @BuiltValueField(wireName: r'weight_unit')
+  UserPreferencesWeightUnitEnum? get weightUnit;
+  // enum weightUnitEnum {  kg,  lb,  };
 
   UserPreferences._();
 
@@ -33,7 +43,9 @@ abstract class UserPreferences
   @BuiltValueHook(initializeBuilder: true)
   static void _defaults(UserPreferencesBuilder b) => b
     ..dateFormat = UserPreferencesDateFormatEnum.valueOf('iso')
-    ..landingPage = UserPreferencesLandingPageEnum.valueOf('dashboard');
+    ..heightUnit = UserPreferencesHeightUnitEnum.valueOf('cm')
+    ..landingPage = UserPreferencesLandingPageEnum.valueOf('dashboard')
+    ..weightUnit = UserPreferencesWeightUnitEnum.valueOf('kg');
 
   @BuiltValueSerializer(custom: true)
   static Serializer<UserPreferences> get serializer =>
@@ -60,11 +72,25 @@ class _$UserPreferencesSerializer
         specifiedType: const FullType(UserPreferencesDateFormatEnum),
       );
     }
+    if (object.heightUnit != null) {
+      yield r'height_unit';
+      yield serializers.serialize(
+        object.heightUnit,
+        specifiedType: const FullType(UserPreferencesHeightUnitEnum),
+      );
+    }
     if (object.landingPage != null) {
       yield r'landing_page';
       yield serializers.serialize(
         object.landingPage,
         specifiedType: const FullType(UserPreferencesLandingPageEnum),
+      );
+    }
+    if (object.weightUnit != null) {
+      yield r'weight_unit';
+      yield serializers.serialize(
+        object.weightUnit,
+        specifiedType: const FullType(UserPreferencesWeightUnitEnum),
       );
     }
   }
@@ -99,12 +125,26 @@ class _$UserPreferencesSerializer
           ) as UserPreferencesDateFormatEnum;
           result.dateFormat = valueDes;
           break;
+        case r'height_unit':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType(UserPreferencesHeightUnitEnum),
+          ) as UserPreferencesHeightUnitEnum;
+          result.heightUnit = valueDes;
+          break;
         case r'landing_page':
           final valueDes = serializers.deserialize(
             value,
             specifiedType: const FullType(UserPreferencesLandingPageEnum),
           ) as UserPreferencesLandingPageEnum;
           result.landingPage = valueDes;
+          break;
+        case r'weight_unit':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType(UserPreferencesWeightUnitEnum),
+          ) as UserPreferencesWeightUnitEnum;
+          result.weightUnit = valueDes;
           break;
         default:
           unhandled.add(key);
@@ -157,6 +197,25 @@ class UserPreferencesDateFormatEnum extends EnumClass {
       _$userPreferencesDateFormatEnumValueOf(name);
 }
 
+class UserPreferencesHeightUnitEnum extends EnumClass {
+  @BuiltValueEnumConst(wireName: r'cm')
+  static const UserPreferencesHeightUnitEnum cm =
+      _$userPreferencesHeightUnitEnum_cm;
+  @BuiltValueEnumConst(wireName: r'in')
+  static const UserPreferencesHeightUnitEnum in_ =
+      _$userPreferencesHeightUnitEnum_in_;
+
+  static Serializer<UserPreferencesHeightUnitEnum> get serializer =>
+      _$userPreferencesHeightUnitEnumSerializer;
+
+  const UserPreferencesHeightUnitEnum._(String name) : super(name);
+
+  static BuiltSet<UserPreferencesHeightUnitEnum> get values =>
+      _$userPreferencesHeightUnitEnumValues;
+  static UserPreferencesHeightUnitEnum valueOf(String name) =>
+      _$userPreferencesHeightUnitEnumValueOf(name);
+}
+
 class UserPreferencesLandingPageEnum extends EnumClass {
   @BuiltValueEnumConst(wireName: r'dashboard')
   static const UserPreferencesLandingPageEnum dashboard =
@@ -177,4 +236,23 @@ class UserPreferencesLandingPageEnum extends EnumClass {
       _$userPreferencesLandingPageEnumValues;
   static UserPreferencesLandingPageEnum valueOf(String name) =>
       _$userPreferencesLandingPageEnumValueOf(name);
+}
+
+class UserPreferencesWeightUnitEnum extends EnumClass {
+  @BuiltValueEnumConst(wireName: r'kg')
+  static const UserPreferencesWeightUnitEnum kg =
+      _$userPreferencesWeightUnitEnum_kg;
+  @BuiltValueEnumConst(wireName: r'lb')
+  static const UserPreferencesWeightUnitEnum lb =
+      _$userPreferencesWeightUnitEnum_lb;
+
+  static Serializer<UserPreferencesWeightUnitEnum> get serializer =>
+      _$userPreferencesWeightUnitEnumSerializer;
+
+  const UserPreferencesWeightUnitEnum._(String name) : super(name);
+
+  static BuiltSet<UserPreferencesWeightUnitEnum> get values =>
+      _$userPreferencesWeightUnitEnumValues;
+  static UserPreferencesWeightUnitEnum valueOf(String name) =>
+      _$userPreferencesWeightUnitEnumValueOf(name);
 }

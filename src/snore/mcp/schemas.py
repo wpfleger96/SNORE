@@ -421,6 +421,16 @@ class NightlyRow(NightlyChannelFields):
         default=None,
         description=pooled_percentile_description("95th percentile", "leak", "L/min"),
     )
+    feeling: int | None = Field(
+        default=None, description="User-entered feeling, 0-100 (shown as 0-10.0)"
+    )
+    weight_kg: float | None = Field(default=None, description="The night's weight (kg)")
+    bmi: float | None = Field(
+        default=None, description="Weight over the profile's height squared"
+    )
+    has_notes: bool = Field(
+        default=False, description="The night has user notes (see get_night_detail)"
+    )
     rr_mean_bpm: float | None = Field(
         default=None,
         description=(

@@ -21,6 +21,7 @@ import 'package:snore_api/src/api/experimental_api.dart';
 import 'package:snore_api/src/api/export_api.dart';
 import 'package:snore_api/src/api/health_api.dart';
 import 'package:snore_api/src/api/import_api.dart';
+import 'package:snore_api/src/api/journal_api.dart';
 import 'package:snore_api/src/api/profiles_api.dart';
 import 'package:snore_api/src/api/reports_api.dart';
 import 'package:snore_api/src/api/rx_api.dart';
@@ -164,6 +165,12 @@ class SnoreApi {
   /// by doing that all interceptors will not be executed
   ImportApi getImportApi() {
     return ImportApi(dio, serializers);
+  }
+
+  /// Get JournalApi instance, base route and serializer can be overridden by a given but be careful,
+  /// by doing that all interceptors will not be executed
+  JournalApi getJournalApi() {
+    return JournalApi(dio, serializers);
   }
 
   /// Get ProfilesApi instance, base route and serializer can be overridden by a given but be careful,

@@ -12,6 +12,7 @@ part 'profile_response.g.dart';
 ///
 /// Properties:
 /// * [createdAt]
+/// * [heightCm]
 /// * [id]
 /// * [isDefault]
 /// * [name]
@@ -22,6 +23,9 @@ abstract class ProfileResponse
     implements Built<ProfileResponse, ProfileResponseBuilder> {
   @BuiltValueField(wireName: r'created_at')
   DateTime get createdAt;
+
+  @BuiltValueField(wireName: r'height_cm')
+  num? get heightCm;
 
   @BuiltValueField(wireName: r'id')
   int get id;
@@ -69,6 +73,13 @@ class _$ProfileResponseSerializer
       object.createdAt,
       specifiedType: const FullType(DateTime),
     );
+    if (object.heightCm != null) {
+      yield r'height_cm';
+      yield serializers.serialize(
+        object.heightCm,
+        specifiedType: const FullType.nullable(num),
+      );
+    }
     yield r'id';
     yield serializers.serialize(
       object.id,
@@ -127,6 +138,14 @@ class _$ProfileResponseSerializer
             specifiedType: const FullType(DateTime),
           ) as DateTime;
           result.createdAt = valueDes;
+          break;
+        case r'height_cm':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType.nullable(num),
+          ) as num?;
+          if (valueDes == null) continue;
+          result.heightCm = valueDes;
           break;
         case r'id':
           final valueDes = serializers.deserialize(

@@ -10,6 +10,8 @@ class _$RenameProfileRequest extends RenameProfileRequest {
   @override
   final bool? default_;
   @override
+  final num? heightCm;
+  @override
   final String? name;
   @override
   final String? timezone;
@@ -18,7 +20,8 @@ class _$RenameProfileRequest extends RenameProfileRequest {
           [void Function(RenameProfileRequestBuilder)? updates]) =>
       (RenameProfileRequestBuilder()..update(updates))._build();
 
-  _$RenameProfileRequest._({this.default_, this.name, this.timezone})
+  _$RenameProfileRequest._(
+      {this.default_, this.heightCm, this.name, this.timezone})
       : super._();
   @override
   RenameProfileRequest rebuild(
@@ -34,6 +37,7 @@ class _$RenameProfileRequest extends RenameProfileRequest {
     if (identical(other, this)) return true;
     return other is RenameProfileRequest &&
         default_ == other.default_ &&
+        heightCm == other.heightCm &&
         name == other.name &&
         timezone == other.timezone;
   }
@@ -42,6 +46,7 @@ class _$RenameProfileRequest extends RenameProfileRequest {
   int get hashCode {
     var _$hash = 0;
     _$hash = $jc(_$hash, default_.hashCode);
+    _$hash = $jc(_$hash, heightCm.hashCode);
     _$hash = $jc(_$hash, name.hashCode);
     _$hash = $jc(_$hash, timezone.hashCode);
     _$hash = $jf(_$hash);
@@ -52,6 +57,7 @@ class _$RenameProfileRequest extends RenameProfileRequest {
   String toString() {
     return (newBuiltValueToStringHelper(r'RenameProfileRequest')
           ..add('default_', default_)
+          ..add('heightCm', heightCm)
           ..add('name', name)
           ..add('timezone', timezone))
         .toString();
@@ -65,6 +71,10 @@ class RenameProfileRequestBuilder
   bool? _default_;
   bool? get default_ => _$this._default_;
   set default_(bool? default_) => _$this._default_ = default_;
+
+  num? _heightCm;
+  num? get heightCm => _$this._heightCm;
+  set heightCm(num? heightCm) => _$this._heightCm = heightCm;
 
   String? _name;
   String? get name => _$this._name;
@@ -82,6 +92,7 @@ class RenameProfileRequestBuilder
     final $v = _$v;
     if ($v != null) {
       _default_ = $v.default_;
+      _heightCm = $v.heightCm;
       _name = $v.name;
       _timezone = $v.timezone;
       _$v = null;
@@ -106,6 +117,7 @@ class RenameProfileRequestBuilder
     final _$result = _$v ??
         _$RenameProfileRequest._(
           default_: default_,
+          heightCm: heightCm,
           name: name,
           timezone: timezone,
         );

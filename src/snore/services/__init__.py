@@ -13,6 +13,7 @@ from snore.services.event_service import EventService
 from snore.services.export_service import ExportService
 from snore.services.health_service import HealthService
 from snore.services.import_service import ImportService
+from snore.services.journal_service import JournalService
 from snore.services.mask_epoch_service import MaskEpochService
 from snore.services.mask_log_service import MaskLogService
 from snore.services.profile_service import ProfileService
@@ -32,6 +33,7 @@ __all__ = [
     "HealthService",
     "ImportService",
     "MaskEpochService",
+    "JournalService",
     "MaskLogService",
     "ProfileService",
     "ReportService",

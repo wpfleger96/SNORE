@@ -847,7 +847,7 @@ watch(prefs, (val) => {
     if (val) {
         prefLandingPage.value = val.landing_page
         prefDateFormat.value = val.date_format
-        prefBaseline.value = { landing_page: val.landing_page, date_format: val.date_format }
+        prefBaseline.value = { ...val }
     }
 })
 
@@ -871,7 +871,7 @@ async function savePreferences() {
     prefSaving.value = true
     try {
         const result = await updatePreferences(update)
-        prefBaseline.value = { landing_page: result.landing_page, date_format: result.date_format }
+        prefBaseline.value = { ...result }
         prefLandingPage.value = result.landing_page
         prefDateFormat.value = result.date_format
         if (update.date_format !== undefined) {

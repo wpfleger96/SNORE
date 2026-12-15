@@ -61,6 +61,9 @@ __all__ = [
     "DeviceDetail",
     # Mask equipment log schemas (consumed by MaskLogService and API routers)
     "MaskLogEntryResponse",
+    "JournalWeight",
+    "NightBookmarkRead",
+    "NightJournalRead",
     "MaskEpochResponse",
     # RX / Day / Event schemas (consumed by RxService, DayService, and API routers)
     "DayListItem",
@@ -675,6 +678,40 @@ class MaskLogEntryResponse(BaseModel):
     style: str | None = None
     start_date: date | None = None
     notes: str | None = None
+
+
+class NightBookmarkRead(BaseModel):
+    """A user-marked time range in one night."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    night_date: date
+    start_time: datetime = Field(description="Device wall-clock start")
+    end_time: datetime = Field(description="Device wall-clock end")
+    note: str | None = None
+
+
+class JournalWeight(BaseModel):
+    """The night's weight and where it came from."""
+
+    kg: float
+    source: Literal["manual", "apple_health"]
+
+
+class NightJournalRead(BaseModel):
+    """The user's own data for one night."""
+
+    notes: str | None = None
+    feeling: int | None = Field(
+        default=None, description="How the user felt, 0-100 (shown as 0-10.0)"
+    )
+    weight: JournalWeight | None = None
+    bmi: float | None = Field(
+        default=None,
+        description="Weight over the profile's height squared; null without both",
+    )
+    bookmarks: list[NightBookmarkRead] = Field(default_factory=list)
 
 
 class MaskEpochResponse(BaseModel):
@@ -1309,6 +1346,13 @@ class DayListItem(BaseModel):
             "or no session statistics"
         ),
     )
+    has_notes: bool = Field(default=False, description="The night has user notes")
+    has_bookmarks: bool = Field(
+        default=False, description="The night has user bookmarks"
+    )
+    feeling: int | None = Field(
+        default=None, description="How the user felt, 0-100 (shown as 0-10.0)"
+    )
 
 
 class DayDetail(DayListItem):
@@ -1456,6 +1500,11 @@ class DayDetail(DayListItem):
         description="Mask-on spans of the day's enabled sessions, ascending by "
         "start; null when any of them has unknown segments, empty when the day "
         "has no enabled session",
+    )
+    journal: NightJournalRead = Field(
+        default_factory=NightJournalRead,
+        description="The user's own notes, feeling, weight, BMI and bookmarks "
+        "for the night",
     )
 
 

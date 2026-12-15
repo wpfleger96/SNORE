@@ -612,7 +612,12 @@ class TestPreferences:
         resp = client.get("/api/v1/auth/me/preferences")
 
         assert resp.status_code == 200
-        assert resp.json() == {"landing_page": "dashboard", "date_format": "iso"}
+        assert resp.json() == {
+            "landing_page": "dashboard",
+            "date_format": "iso",
+            "weight_unit": "kg",
+            "height_unit": "cm",
+        }
 
     def test_patch_preferences_merges_fields(self, async_db_session, db_session):
         """Patching one field leaves the other at its default; re-GET confirms the merge."""
@@ -621,7 +626,7 @@ class TestPreferences:
 
         patch_resp = client.patch(
             "/api/v1/auth/me/preferences",
-            json={"landing_page": "sessions"},
+            json={"landing_page": "sessions", "weight_unit": "lb"},
         )
         assert patch_resp.status_code == 200
 
@@ -629,6 +634,7 @@ class TestPreferences:
         assert get_resp.status_code == 200
         data = get_resp.json()
         assert data["landing_page"] == "sessions"
+        assert data["weight_unit"] == "lb"
         assert data["date_format"] == "iso"  # default unchanged
 
     def test_patch_unknown_key_422(self, async_db_session, db_session):
@@ -683,7 +689,12 @@ class TestPreferences:
 
         assert resp.status_code == 200
         data = resp.json()
-        assert data == {"landing_page": "dashboard", "date_format": "iso"}
+        assert data == {
+            "landing_page": "dashboard",
+            "date_format": "iso",
+            "weight_unit": "kg",
+            "height_unit": "cm",
+        }
 
 
 # ---------------------------------------------------------------------------

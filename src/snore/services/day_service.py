@@ -27,6 +27,7 @@ from snore.services.event_service import (
     device_reported_types,
     reported_counts,
 )
+from snore.services.journal_service import JournalService, NightJournalSummary
 from snore.services.leak_redline import LeakSource, load_leak_redline
 from snore.services.pressure_views import PressureSource, load_pressure_views
 from snore.services.running_ahi import RunningAhiSource, running_ahi
@@ -101,6 +102,19 @@ def _day_mask_on_spans(
     return sorted(spans, key=lambda span: span.start)
 
 
+def _day_list_item(day: models.Day, journal: NightJournalSummary | None) -> DayListItem:
+    item = DayListItem.model_validate(day)
+    if journal is None:
+        return item
+    return item.model_copy(
+        update={
+            "has_notes": journal.has_notes,
+            "has_bookmarks": journal.has_bookmarks,
+            "feeling": journal.feeling,
+        }
+    )
+
+
 class DayService(ProfileScopedService):
     async def list_days(
         self,
@@ -131,7 +145,11 @@ class DayService(ProfileScopedService):
             limit=limit,
             offset=offset,
         )
-        items = [DayListItem.model_validate(d) for d in result.scalars().all()]
+        days = result.scalars().all()
+        journal = await JournalService(self.db_session, self.profile_id).summaries(
+            {d.date for d in days}
+        )
+        items = [_day_list_item(d, journal.get(d.date)) for d in days]
         return items, total
 
     async def list_dates(self) -> list[date]:
@@ -274,6 +292,9 @@ class DayService(ProfileScopedService):
             else None
         )
 
+        journal = await JournalService(self.db_session, self.profile_id).get_journal(
+            day_date
+        )
         reported = await device_reported_types(self.db_session, day.device_id)
         identity = {name: getattr(day, name) for name in _DAY_DETAIL_IDENTITY_FIELDS}
         return DayDetail.model_validate(
@@ -296,6 +317,10 @@ class DayService(ProfileScopedService):
                 **pressure_views.model_dump(),
                 "running_ahi": running,
                 "mask_on_spans": spans,
+                "journal": journal,
+                "has_notes": journal.notes is not None,
+                "has_bookmarks": bool(journal.bookmarks),
+                "feeling": journal.feeling,
             }
         )
 

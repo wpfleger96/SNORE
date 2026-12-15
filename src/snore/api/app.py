@@ -53,6 +53,7 @@ from snore.api.routers import (
     events,
     export,
     import_data,
+    journal,
     profiles,
     reports,
     rx,
@@ -915,6 +916,9 @@ def create_app() -> FastAPI:
     app.include_router(rx.router, prefix=f"{API_V1_PREFIX}/rx", tags=["rx"])
     app.include_router(
         equipment.router, prefix=f"{API_V1_PREFIX}/equipment", tags=["equipment"]
+    )
+    app.include_router(
+        journal.router, prefix=f"{API_V1_PREFIX}/journal", tags=["journal"]
     )
 
     # /import/detect and /import/path are local-mode-only (server-path import).

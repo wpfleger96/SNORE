@@ -1723,6 +1723,59 @@ export interface paths {
         patch?: never
         trace?: never
     }
+    '/api/v1/journal/bookmarks/{bookmark_id}': {
+        parameters: {
+            query?: never
+            header?: never
+            path?: never
+            cookie?: never
+        }
+        get?: never
+        put?: never
+        post?: never
+        /** Delete Bookmark */
+        delete: operations['delete_bookmark']
+        options?: never
+        head?: never
+        /** Update Bookmark */
+        patch: operations['update_bookmark']
+        trace?: never
+    }
+    '/api/v1/journal/{night_date}': {
+        parameters: {
+            query?: never
+            header?: never
+            path?: never
+            cookie?: never
+        }
+        /** Get Journal */
+        get: operations['get_journal']
+        put?: never
+        post?: never
+        delete?: never
+        options?: never
+        head?: never
+        /** Update Journal */
+        patch: operations['update_journal']
+        trace?: never
+    }
+    '/api/v1/journal/{night_date}/bookmarks': {
+        parameters: {
+            query?: never
+            header?: never
+            path?: never
+            cookie?: never
+        }
+        get?: never
+        put?: never
+        /** Create Bookmark */
+        post: operations['create_bookmark']
+        delete?: never
+        options?: never
+        head?: never
+        patch?: never
+        trace?: never
+    }
     '/api/v1/profiles/': {
         parameters: {
             query?: never
@@ -3040,7 +3093,7 @@ export interface components {
             mean_bias?: number | null
             /**
              * Median Abs Error
-             * @description [EXPERIMENTAL] Median |SNORE − device| in native units (bpm / mL / s / pp); None if n_pairs == 0
+             * @description [EXPERIMENTAL] Median |SNORE − device| in native units (bpm / mL / s / ratio); None if n_pairs == 0
              */
             median_abs_error?: number | null
             /**
@@ -3298,6 +3351,23 @@ export interface components {
              * @description Min EPAP (cmH2O)
              */
             epap_min?: number | null
+            /**
+             * Feeling
+             * @description How the user felt, 0-100 (shown as 0-10.0)
+             */
+            feeling?: number | null
+            /**
+             * Has Bookmarks
+             * @description The night has user bookmarks
+             * @default false
+             */
+            has_bookmarks: boolean
+            /**
+             * Has Notes
+             * @description The night has user notes
+             * @default false
+             */
+            has_notes: boolean
             health_sleep?: components['schemas']['HealthNightSummaryRead'] | null
             /**
              * Hi
@@ -3317,6 +3387,8 @@ export interface components {
             hypopneas: number
             /** @description Source of the headline ahi/oai/cai/hi: 'device' (device-reported daily value) or 'derived' (SNORE's recount); null when the day has no index */
             index_source?: components['schemas']['IndexSource'] | null
+            /** @description The user's own notes, feeling, weight, BMI and bookmarks for the night */
+            journal?: components['schemas']['NightJournalRead']
             /**
              * Leak 95Th
              * @description 95th percentile leak over the night's pooled samples (L/min); a usage-weighted mean of session 95th percentiles when a session has no usable stored waveform
@@ -3494,6 +3566,23 @@ export interface components {
             date: string
             /** Device Id */
             device_id: number
+            /**
+             * Feeling
+             * @description How the user felt, 0-100 (shown as 0-10.0)
+             */
+            feeling?: number | null
+            /**
+             * Has Bookmarks
+             * @description The night has user bookmarks
+             * @default false
+             */
+            has_bookmarks: boolean
+            /**
+             * Has Notes
+             * @description The night has user notes
+             * @default false
+             */
+            has_notes: boolean
             /** @description Source of the headline ahi/oai/cai/hi: 'device' (device-reported daily value) or 'derived' (SNORE's recount); null when the day has no index */
             index_source?: components['schemas']['IndexSource'] | null
             /** Session Count */
@@ -4884,6 +4973,19 @@ export interface components {
             /** Job Id */
             job_id: string
         }
+        /**
+         * JournalWeight
+         * @description The night's weight and where it came from.
+         */
+        JournalWeight: {
+            /** Kg */
+            kg: number
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: 'manual' | 'apple_health'
+        }
         /** LaneCompleteness */
         LaneCompleteness: {
             /**
@@ -5233,6 +5335,62 @@ export interface components {
              */
             reras?: components['schemas']['RERAEvent'][]
         }
+        /** NightBookmarkCreateRequest */
+        NightBookmarkCreateRequest: {
+            /**
+             * End Time
+             * Format: date-time
+             * @description Device wall-clock end
+             */
+            end_time: string
+            /** Note */
+            note?: string | null
+            /**
+             * Start Time
+             * Format: date-time
+             * @description Device wall-clock start
+             */
+            start_time: string
+        }
+        /**
+         * NightBookmarkRead
+         * @description A user-marked time range in one night.
+         */
+        NightBookmarkRead: {
+            /**
+             * End Time
+             * Format: date-time
+             * @description Device wall-clock end
+             */
+            end_time: string
+            /** Id */
+            id: number
+            /**
+             * Night Date
+             * Format: date
+             */
+            night_date: string
+            /** Note */
+            note?: string | null
+            /**
+             * Start Time
+             * Format: date-time
+             * @description Device wall-clock start
+             */
+            start_time: string
+        }
+        /**
+         * NightBookmarkUpdateRequest
+         * @description PATCH body: omitted fields are unchanged; explicit null clears the note.
+         */
+        NightBookmarkUpdateRequest: {
+            /** End Time */
+            end_time?: string | null
+            /** Note */
+            note?: string | null
+            /** Start Time */
+            start_time?: string | null
+        }
         /**
          * NightChannel
          * @description One channel across a night's enabled sessions.
@@ -5272,6 +5430,39 @@ export interface components {
             total_samples: number
             /** Unit */
             unit: string
+        }
+        /**
+         * NightJournalRead
+         * @description The user's own data for one night.
+         */
+        NightJournalRead: {
+            /**
+             * Bmi
+             * @description Weight over the profile's height squared; null without both
+             */
+            bmi?: number | null
+            /** Bookmarks */
+            bookmarks?: components['schemas']['NightBookmarkRead'][]
+            /**
+             * Feeling
+             * @description How the user felt, 0-100 (shown as 0-10.0)
+             */
+            feeling?: number | null
+            /** Notes */
+            notes?: string | null
+            weight?: components['schemas']['JournalWeight'] | null
+        }
+        /**
+         * NightJournalUpdateRequest
+         * @description PATCH body: omitted fields are unchanged; explicit null clears a field.
+         */
+        NightJournalUpdateRequest: {
+            /** Feeling */
+            feeling?: number | null
+            /** Notes */
+            notes?: string | null
+            /** Weight Kg */
+            weight_kg?: number | null
         }
         /**
          * NightOverlap
@@ -5721,6 +5912,8 @@ export interface components {
              * Format: date-time
              */
             created_at: string
+            /** Height Cm */
+            height_cm?: number | null
             /** Id */
             id: number
             /** Is Default */
@@ -5874,6 +6067,8 @@ export interface components {
         RenameProfileRequest: {
             /** Default */
             default?: boolean | null
+            /** Height Cm */
+            height_cm?: number | null
             /** Name */
             name?: string | null
             /** Timezone */
@@ -7499,18 +7694,34 @@ export interface components {
              */
             date_format: 'iso' | 'locale' | 'short'
             /**
+             * Height Unit
+             * @default cm
+             * @enum {string}
+             */
+            height_unit: 'cm' | 'in'
+            /**
              * Landing Page
              * @default dashboard
              * @enum {string}
              */
             landing_page: 'dashboard' | 'sessions' | 'stats'
+            /**
+             * Weight Unit
+             * @default kg
+             * @enum {string}
+             */
+            weight_unit: 'kg' | 'lb'
         }
         /** UserPreferencesUpdate */
         UserPreferencesUpdate: {
             /** Date Format */
             date_format?: ('iso' | 'locale' | 'short') | null
+            /** Height Unit */
+            height_unit?: ('cm' | 'in') | null
             /** Landing Page */
             landing_page?: ('dashboard' | 'sessions' | 'stats') | null
+            /** Weight Unit */
+            weight_unit?: ('kg' | 'lb') | null
         }
         /**
          * VacuumResult
@@ -10125,6 +10336,171 @@ export interface operations {
                 }
                 content: {
                     'application/json': unknown
+                }
+            }
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown
+                }
+                content: {
+                    'application/json': components['schemas']['HTTPValidationError']
+                }
+            }
+        }
+    }
+    delete_bookmark: {
+        parameters: {
+            query?: never
+            header?: never
+            path: {
+                bookmark_id: number
+            }
+            cookie?: never
+        }
+        requestBody?: never
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown
+                }
+                content?: never
+            }
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown
+                }
+                content: {
+                    'application/json': components['schemas']['HTTPValidationError']
+                }
+            }
+        }
+    }
+    update_bookmark: {
+        parameters: {
+            query?: never
+            header?: never
+            path: {
+                bookmark_id: number
+            }
+            cookie?: never
+        }
+        requestBody: {
+            content: {
+                'application/json': components['schemas']['NightBookmarkUpdateRequest']
+            }
+        }
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown
+                }
+                content: {
+                    'application/json': components['schemas']['NightBookmarkRead']
+                }
+            }
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown
+                }
+                content: {
+                    'application/json': components['schemas']['HTTPValidationError']
+                }
+            }
+        }
+    }
+    get_journal: {
+        parameters: {
+            query?: never
+            header?: never
+            path: {
+                night_date: string
+            }
+            cookie?: never
+        }
+        requestBody?: never
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown
+                }
+                content: {
+                    'application/json': components['schemas']['NightJournalRead']
+                }
+            }
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown
+                }
+                content: {
+                    'application/json': components['schemas']['HTTPValidationError']
+                }
+            }
+        }
+    }
+    update_journal: {
+        parameters: {
+            query?: never
+            header?: never
+            path: {
+                night_date: string
+            }
+            cookie?: never
+        }
+        requestBody: {
+            content: {
+                'application/json': components['schemas']['NightJournalUpdateRequest']
+            }
+        }
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown
+                }
+                content: {
+                    'application/json': components['schemas']['NightJournalRead']
+                }
+            }
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown
+                }
+                content: {
+                    'application/json': components['schemas']['HTTPValidationError']
+                }
+            }
+        }
+    }
+    create_bookmark: {
+        parameters: {
+            query?: never
+            header?: never
+            path: {
+                night_date: string
+            }
+            cookie?: never
+        }
+        requestBody: {
+            content: {
+                'application/json': components['schemas']['NightBookmarkCreateRequest']
+            }
+        }
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown
+                }
+                content: {
+                    'application/json': components['schemas']['NightBookmarkRead']
                 }
             }
             /** @description Validation Error */

@@ -8,9 +8,10 @@ holds it shared — do not add a DELETE route here, ever).
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Annotated
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -33,6 +34,7 @@ class ProfileResponse(BaseModel):
     created_at: datetime
     is_default: bool
     timezone: str | None = None
+    height_cm: float | None = None
 
     model_config = {"from_attributes": True}
 
@@ -45,6 +47,7 @@ class RenameProfileRequest(BaseModel):
     name: str | None = None
     default: bool | None = None
     timezone: str | None = None
+    height_cm: Annotated[float, Field(gt=0, lt=300, allow_inf_nan=False)] | None = None
 
 
 async def _get_default_profile_id(db: AsyncSession, user_id: int) -> int | None:
@@ -71,6 +74,7 @@ async def list_profiles(actor: RequireAuth, db: DbDep) -> list[ProfileResponse]:
             created_at=p.created_at,
             is_default=(p.id == default_id),
             timezone=p.timezone,
+            height_cm=p.height_cm,
         )
         for p in profiles
     ]
@@ -95,6 +99,7 @@ async def create_profile(
         created_at=profile.created_at,
         is_default=(profile.id == default_id),
         timezone=profile.timezone,
+        height_cm=profile.height_cm,
     )
 
 
@@ -111,9 +116,12 @@ async def update_profile(
             profile = await svc.set_default_profile(actor.user_id, profile_id)
         if "timezone" in body.model_fields_set:
             profile = await svc.set_timezone(actor.user_id, profile_id, body.timezone)
+        if "height_cm" in body.model_fields_set:
+            profile = await svc.set_height(actor.user_id, profile_id, body.height_cm)
         if profile is None:
             raise HTTPException(
-                status_code=422, detail="Provide 'name', 'default: true', or 'timezone'"
+                status_code=422,
+                detail="Provide 'name', 'default: true', 'timezone' or 'height_cm'",
             )
     except ProfileNotFoundError as exc:
         raise HTTPException(status_code=404, detail="Profile not found") from exc
@@ -132,4 +140,5 @@ async def update_profile(
         created_at=profile.created_at,
         is_default=(profile.id == default_id),
         timezone=profile.timezone,
+        height_cm=profile.height_cm,
     )
