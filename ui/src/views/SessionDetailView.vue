@@ -145,7 +145,7 @@
                     :unit="waveformData.unit"
                     :categorical="waveformData.categorical"
                     :resolution="waveformData.resolution"
-                    :label="selectedType"
+                    :label="WAVEFORM_LABELS[selectedType] ?? selectedType"
                     :waveform-type="selectedType"
                     :events="selectedType === 'flow' ? events : undefined"
                     :bands="selectedType === 'leak' ? largeLeakBands : undefined"
@@ -1141,6 +1141,7 @@ import type {
     NightTimeline,
     HealthNightDetailRead,
 } from '@/types'
+import { WAVEFORM_LABELS } from '@/types'
 
 const props = defineProps<{ sessionId: number }>()
 const route = useRoute()
