@@ -5,7 +5,7 @@ WORKDIR /app/ui
 
 # Node >= 25 no longer bundles corepack; install it from npm. pnpm's version
 # comes from "packageManager" in ui/package.json.
-RUN npm install -g corepack@0.36.0 && corepack enable
+RUN npm install -g corepack@0.37.0 && corepack enable
 
 COPY ui/package.json ui/pnpm-lock.yaml ui/pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
@@ -18,7 +18,7 @@ FROM python:3.14 AS python-builder
 
 WORKDIR /app
 
-COPY --from=ghcr.io/astral-sh/uv:0.13.11 /uv /uvx /usr/local/bin/
+COPY --from=ghcr.io/astral-sh/uv:0.13.15 /uv /uvx /usr/local/bin/
 
 COPY pyproject.toml uv.lock ./
 RUN --mount=type=cache,target=/root/.cache/uv \
