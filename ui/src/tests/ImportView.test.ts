@@ -636,13 +636,15 @@ describe('ImportView archive re-import', () => {
     })
 
     it('test_archive_card_shown_without_selecting_a_folder', async () => {
-        const wrapper = mount(ImportView)
+        // jsdom >= 31 computes no styles for detached elements, so isVisible() needs an attached mount.
+        const wrapper = mount(ImportView, { attachTo: document.body })
         await flushPromises()
 
         const card = wrapper.findComponent({ name: 'ArchiveRescanCard' })
         expect(card.exists()).toBe(true)
         expect(card.isVisible()).toBe(true)
         expect(card.props('profileId')).toBe(1)
+        wrapper.unmount()
     })
 
     it('test_archive_card_targets_the_selected_profile', async () => {
@@ -655,13 +657,14 @@ describe('ImportView archive re-import', () => {
     })
 
     it('test_archive_card_hidden_on_health_tab', async () => {
-        const wrapper = mount(ImportView)
+        const wrapper = mount(ImportView, { attachTo: document.body })
         await flushPromises()
 
         ;(wrapper.vm as unknown as { activeTab: string }).activeTab = 'health'
         await flushPromises()
 
         expect(wrapper.findComponent({ name: 'ArchiveRescanCard' }).isVisible()).toBe(false)
+        wrapper.unmount()
     })
 
     it('test_started_rescan_refreshes_jobs', async () => {
