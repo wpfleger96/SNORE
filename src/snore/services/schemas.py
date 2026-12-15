@@ -62,6 +62,8 @@ __all__ = [
     # Mask equipment log schemas (consumed by MaskLogService and API routers)
     "MaskLogEntryResponse",
     "JournalWeight",
+    "NightJournalSummary",
+    "ProfileHeight",
     "NightBookmarkRead",
     "NightJournalRead",
     "MaskEpochResponse",
@@ -690,6 +692,23 @@ class NightBookmarkRead(BaseModel):
     start_time: datetime = Field(description="Device wall-clock start")
     end_time: datetime = Field(description="Device wall-clock end")
     note: str | None = None
+
+
+class ProfileHeight(BaseModel):
+    """The profile height BMI uses and where it came from."""
+
+    cm: float
+    source: Literal["manual", "apple_health"]
+
+
+class NightJournalSummary(BaseModel):
+    """The per-night journal values shown in night lists."""
+
+    feeling: int | None = None
+    weight_kg: float | None = None
+    bmi: float | None = None
+    has_notes: bool = False
+    has_bookmarks: bool = False
 
 
 class JournalWeight(BaseModel):

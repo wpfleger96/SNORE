@@ -38,6 +38,26 @@ def _execute(db_path: str, sql: str) -> list[tuple]:
         con.close()
 
 
+def _height_type(db_path: str) -> str:
+    rows = _execute(db_path, "PRAGMA table_info(profiles)")
+    return next(r[2] for r in rows if r[1] == "height_cm")
+
+
+def _make_height_integer(db_path: str) -> None:
+    """Give profiles the pre-029 INTEGER height column, as legacy installs have."""
+    con = sqlite3.connect(db_path)
+    try:
+        con.execute("PRAGMA writable_schema=ON")
+        con.execute(
+            "UPDATE sqlite_master SET sql = replace(sql, 'height_cm FLOAT', "
+            "'height_cm INTEGER') WHERE type='table' AND name='profiles'"
+        )
+        con.commit()
+    finally:
+        con.close()
+    assert _height_type(db_path) == "INTEGER"
+
+
 async def _db_at_head(tmp_path: Path) -> tuple[str, Config]:
     db_path = str(tmp_path / "snore.db")
     cfg = _build_alembic_config(f"sqlite:///{db_path}")
@@ -58,6 +78,7 @@ async def test_populated_upgrade_keeps_profiles_and_stores_fractional_height(
     db_path, cfg = await _db_at_head(tmp_path)
     alembic_command.downgrade(cfg, _PREVIOUS)
     assert not _NEW_TABLES & _tables(db_path)
+    _make_height_integer(db_path)
     _execute(
         db_path,
         "INSERT INTO users (id, canonical_email, role, session_version, preferences, "
@@ -71,12 +92,24 @@ async def test_populated_upgrade_keeps_profiles_and_stores_fractional_height(
         "'2025-01-01 00:00:00')",
     )
 
+    _execute(
+        db_path,
+        "INSERT INTO devices (id, profile_id, manufacturer, model, serial_number, "
+        "first_seen) "
+        "VALUES (3, 7, 'ResMed', 'AirSense', 'SN1', '2025-01-01 00:00:00')",
+    )
+
     alembic_command.upgrade(cfg, "head")
 
     assert _NEW_TABLES <= _tables(db_path)
+    assert _height_type(db_path) == "INTEGER"
     assert _execute(db_path, "SELECT id, height_cm FROM profiles") == [(7, 180)]
+    assert _execute(db_path, "SELECT id, profile_id FROM devices") == [(3, 7)]
     _execute(db_path, "UPDATE profiles SET height_cm = 175.5 WHERE id = 7")
-    assert _execute(db_path, "SELECT height_cm FROM profiles") == [(175.5,)]
+    assert _execute(db_path, "SELECT height_cm, typeof(height_cm) FROM profiles") == [
+        (175.5, "real")
+    ]
+    assert _execute(db_path, "PRAGMA foreign_key_check") == []
 
 
 async def test_downgrade_drops_journal_tables(tmp_path):

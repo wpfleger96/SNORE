@@ -9,7 +9,6 @@ night's weight and the profile's height, as OSCAR does
 from __future__ import annotations
 
 from collections.abc import Collection, Mapping
-from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any
 
@@ -18,9 +17,20 @@ from sqlalchemy import select
 from snore.database import models
 from snore.exceptions import NotFoundError
 from snore.services._base import ProfileScopedService
-from snore.services.schemas import JournalWeight, NightBookmarkRead, NightJournalRead
+from snore.services.schemas import (
+    JournalWeight,
+    NightBookmarkRead,
+    NightJournalRead,
+    NightJournalSummary,
+    ProfileHeight,
+)
 
-__all__ = ["JournalService", "NightJournalSummary", "calculate_bmi"]
+__all__ = [
+    "JournalService",
+    "NightJournalSummary",
+    "calculate_bmi",
+    "resolve_height",
+]
 
 _JOURNAL_FIELDS = frozenset({"notes", "feeling", "weight_kg"})
 _BOOKMARK_FIELDS = frozenset({"start_time", "end_time", "note"})
@@ -34,15 +44,11 @@ def calculate_bmi(weight_kg: float | None, height_cm: float | None) -> float | N
     return round(weight_kg / (height_m * height_m), 1)
 
 
-@dataclass(frozen=True)
-class NightJournalSummary:
-    """The per-night journal values shown in night lists."""
-
-    feeling: int | None = None
-    weight_kg: float | None = None
-    bmi: float | None = None
-    has_notes: bool = False
-    has_bookmarks: bool = False
+def resolve_height(profile: models.Profile) -> ProfileHeight | None:
+    """The height BMI uses: the hand-entered one (Apple Health fallback comes later)."""
+    if profile.height_cm is None:
+        return None
+    return ProfileHeight(cm=profile.height_cm, source="manual")
 
 
 class JournalService(ProfileScopedService):
@@ -195,13 +201,10 @@ class JournalService(ProfileScopedService):
         ).scalar_one_or_none()
 
     async def _height_cm(self) -> float | None:
-        return (
-            await self.db_session.execute(
-                select(models.Profile.height_cm).where(
-                    models.Profile.id == self.profile_id
-                )
-            )
-        ).scalar_one_or_none()
+        """The resolved height BMI uses, as the profile endpoints report it."""
+        profile = await self.db_session.get(models.Profile, self.profile_id)
+        height = resolve_height(profile) if profile else None
+        return height.cm if height else None
 
     async def _owned_bookmark(self, bookmark_id: int) -> models.NightBookmark:
         """Foreign id → NotFoundError, not 403, matching MaskLogService."""

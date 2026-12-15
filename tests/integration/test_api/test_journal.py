@@ -148,13 +148,15 @@ class TestJournalOnDays:
 class TestProfileHeight:
     def test_height_set_and_cleared(self, api_client, test_profile):
         url = f"/api/v1/profiles/{test_profile.id}"
-        assert (
-            api_client.patch(url, json={"height_cm": 175.5}).json()["height_cm"]
-            == 175.5
-        )
-        assert (
-            api_client.patch(url, json={"height_cm": None}).json()["height_cm"] is None
-        )
+
+        updated = api_client.patch(url, json={"height_cm": 175.5}).json()
+        assert updated["height_cm"] == 175.5
+        assert updated["height"] == {"cm": 175.5, "source": "manual"}
+        (listed,) = api_client.get("/api/v1/profiles/").json()
+        assert listed["height"] == {"cm": 175.5, "source": "manual"}
+
+        cleared = api_client.patch(url, json={"height_cm": None}).json()
+        assert cleared["height_cm"] is None and cleared["height"] is None
         assert api_client.patch(url, json={"height_cm": 0}).status_code == 422
 
 

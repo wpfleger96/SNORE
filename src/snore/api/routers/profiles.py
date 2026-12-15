@@ -18,11 +18,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from snore.api.deps import DbDep
 from snore.api.guards import RequireAuth, RequireWritable
 from snore.database import models
+from snore.services.journal_service import resolve_height
 from snore.services.profile_service import (
     InvalidTimezoneError,
     ProfileNotFoundError,
     ProfileService,
 )
+from snore.services.schemas import ProfileHeight
 
 router = APIRouter()
 
@@ -34,7 +36,12 @@ class ProfileResponse(BaseModel):
     created_at: datetime
     is_default: bool
     timezone: str | None = None
-    height_cm: float | None = None
+    height_cm: float | None = Field(
+        default=None, description="Hand-entered height; null when not typed"
+    )
+    height: ProfileHeight | None = Field(
+        default=None, description="The height BMI uses, and where it came from"
+    )
 
     model_config = {"from_attributes": True}
 
@@ -75,6 +82,7 @@ async def list_profiles(actor: RequireAuth, db: DbDep) -> list[ProfileResponse]:
             is_default=(p.id == default_id),
             timezone=p.timezone,
             height_cm=p.height_cm,
+            height=resolve_height(p),
         )
         for p in profiles
     ]
@@ -100,6 +108,7 @@ async def create_profile(
         is_default=(profile.id == default_id),
         timezone=profile.timezone,
         height_cm=profile.height_cm,
+        height=resolve_height(profile),
     )
 
 
@@ -141,4 +150,5 @@ async def update_profile(
         is_default=(profile.id == default_id),
         timezone=profile.timezone,
         height_cm=profile.height_cm,
+        height=resolve_height(profile),
     )

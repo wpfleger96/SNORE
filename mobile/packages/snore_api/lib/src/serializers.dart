@@ -138,6 +138,7 @@ import 'package:snore_api/src/model/pipeline_jobs_list_response.dart';
 import 'package:snore_api/src/model/precheck_file_entry.dart';
 import 'package:snore_api/src/model/precheck_request.dart';
 import 'package:snore_api/src/model/precheck_response.dart';
+import 'package:snore_api/src/model/profile_height.dart';
 import 'package:snore_api/src/model/profile_info.dart';
 import 'package:snore_api/src/model/profile_response.dart';
 import 'package:snore_api/src/model/rera_event.dart';
@@ -327,6 +328,7 @@ part 'serializers.g.dart';
   PrecheckFileEntry,
   PrecheckRequest,
   PrecheckResponse,
+  ProfileHeight,
   ProfileInfo,
   ProfileResponse,
   RERAEvent,

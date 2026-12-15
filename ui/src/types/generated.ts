@@ -5898,6 +5898,19 @@ export interface components {
             /** Skippable */
             skippable: string[]
         }
+        /**
+         * ProfileHeight
+         * @description The profile height BMI uses and where it came from.
+         */
+        ProfileHeight: {
+            /** Cm */
+            cm: number
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: 'manual' | 'apple_health'
+        }
         /** ProfileInfo */
         ProfileInfo: {
             /** Id */
@@ -5912,7 +5925,12 @@ export interface components {
              * Format: date-time
              */
             created_at: string
-            /** Height Cm */
+            /** @description The height BMI uses, and where it came from */
+            height?: components['schemas']['ProfileHeight'] | null
+            /**
+             * Height Cm
+             * @description Hand-entered height; null when not typed
+             */
             height_cm?: number | null
             /** Id */
             id: number

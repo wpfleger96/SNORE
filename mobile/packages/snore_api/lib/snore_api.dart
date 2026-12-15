@@ -155,6 +155,7 @@ export 'package:snore_api/src/model/pipeline_jobs_list_response.dart';
 export 'package:snore_api/src/model/precheck_file_entry.dart';
 export 'package:snore_api/src/model/precheck_request.dart';
 export 'package:snore_api/src/model/precheck_response.dart';
+export 'package:snore_api/src/model/profile_height.dart';
 export 'package:snore_api/src/model/profile_info.dart';
 export 'package:snore_api/src/model/profile_response.dart';
 export 'package:snore_api/src/model/rera_event.dart';
