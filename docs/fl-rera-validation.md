@@ -19,7 +19,7 @@ No default REST operation returns an experimental-tagged field either. REST clie
 
 MCP clients read these metrics from the `experimental_*` tools:
 
-- **`experimental_get_nightly_metrics`:** `fl_median`, `fl_5th`, `fl_min`, `fl_class_ge4_pct`, `rera_index`, `rera_proxy_count`, `rera_proxy_version`, `rdi` and `periodic_breathing_pct`, plus the segmented-breath values `segmented_ti_median_s` and `segmented_ie_ratio`. `segmented_ie_ratio` is unitless Ti/Te and is not comparable to the device `ie_ratio_median`, whose scale is unconfirmed.
+- **`experimental_get_nightly_metrics`:** `fl_median`, `fl_5th`, `fl_min`, `fl_class_ge4_pct`, `rera_index`, `rera_proxy_count`, `rera_proxy_version`, `rdi` and `periodic_breathing_pct`, plus the segmented-breath values `segmented_ti_median_s` and `segmented_ie_ratio`. `segmented_ie_ratio` is SNORE's Ti/Te from segmented breaths; the device `ie_ratio_median` is the device's own Ti/Te on the same scale (0.5 = 1:2).
 - **`experimental_compare_epochs`:** `flow_class_distribution`, `flow_class_distribution_fallback`, `rera_proxy_count`, and the breath-feature distributions.
 - **`experimental_get_breath_table`, `experimental_find_windows`:** per-breath rows and bins, and window search over them.
 
