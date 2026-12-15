@@ -20,7 +20,7 @@ from snore.database.waveform_blobs import (
     WAVEFORM_BLOB_BYTES_PER_SAMPLE,
     deserialize_waveform_blob,
 )
-from snore.exceptions import NotFoundError
+from snore.exceptions import NotFoundError, UnreadableWaveformError
 from snore.services._base import (
     ProfileScopedService,
     require_owned_session,
@@ -331,7 +331,8 @@ class WaveformService(ProfileScopedService):
             Tuple of (timestamps, values, metadata)
 
         Raises:
-            ValueError: If waveform not found
+            NotFoundError: If the session or waveform is not found
+            UnreadableWaveformError: If the stored blob is corrupt or empty
         """
         # --- I/O phase: DB access only ---
         # Ownership check stays FIRST: the cache must never serve a row to a
@@ -372,9 +373,14 @@ class WaveformService(ProfileScopedService):
                     f"Waveform not found: session_id={session_id}, type={waveform_type}"
                 )
             blob, stored_sample_count = blob_row
-            timestamps, values = deserialize_waveform_blob(
-                blob, stored_sample_count or 0
-            )
+            try:
+                timestamps, values = deserialize_waveform_blob(
+                    blob, stored_sample_count or 0
+                )
+            except ValueError as exc:
+                raise UnreadableWaveformError(
+                    f"{waveform_type} data unreadable for session {session_id}"
+                ) from exc
             # Freeze so a caller (or a windowing view, which shares this buffer)
             # can never mutate the shared cached arrays.
             timestamps.flags.writeable = False
