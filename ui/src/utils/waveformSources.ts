@@ -25,6 +25,7 @@ export function sessionFetcher(
             values: r.values,
             unit: r.unit,
             resolution: resolutionOf(r.thinning),
+            categorical: r.categorical,
         }
     }
 }

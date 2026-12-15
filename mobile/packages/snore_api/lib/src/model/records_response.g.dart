@@ -10,6 +10,8 @@ class _$RecordsResponse extends RecordsResponse {
   @override
   final RecordExtremes? ahi;
   @override
+  final RecordExtremes? flowLimitation;
+  @override
   final RecordExtremes? leak;
   @override
   final RecordExtremes? spo2Min;
@@ -23,6 +25,7 @@ class _$RecordsResponse extends RecordsResponse {
 
   _$RecordsResponse._(
       {this.ahi,
+      this.flowLimitation,
       this.leak,
       this.spo2Min,
       this.therapyHours,
@@ -40,6 +43,7 @@ class _$RecordsResponse extends RecordsResponse {
     if (identical(other, this)) return true;
     return other is RecordsResponse &&
         ahi == other.ahi &&
+        flowLimitation == other.flowLimitation &&
         leak == other.leak &&
         spo2Min == other.spo2Min &&
         therapyHours == other.therapyHours &&
@@ -50,6 +54,7 @@ class _$RecordsResponse extends RecordsResponse {
   int get hashCode {
     var _$hash = 0;
     _$hash = $jc(_$hash, ahi.hashCode);
+    _$hash = $jc(_$hash, flowLimitation.hashCode);
     _$hash = $jc(_$hash, leak.hashCode);
     _$hash = $jc(_$hash, spo2Min.hashCode);
     _$hash = $jc(_$hash, therapyHours.hashCode);
@@ -62,6 +67,7 @@ class _$RecordsResponse extends RecordsResponse {
   String toString() {
     return (newBuiltValueToStringHelper(r'RecordsResponse')
           ..add('ahi', ahi)
+          ..add('flowLimitation', flowLimitation)
           ..add('leak', leak)
           ..add('spo2Min', spo2Min)
           ..add('therapyHours', therapyHours)
@@ -77,6 +83,12 @@ class RecordsResponseBuilder
   RecordExtremesBuilder? _ahi;
   RecordExtremesBuilder get ahi => _$this._ahi ??= RecordExtremesBuilder();
   set ahi(RecordExtremesBuilder? ahi) => _$this._ahi = ahi;
+
+  RecordExtremesBuilder? _flowLimitation;
+  RecordExtremesBuilder get flowLimitation =>
+      _$this._flowLimitation ??= RecordExtremesBuilder();
+  set flowLimitation(RecordExtremesBuilder? flowLimitation) =>
+      _$this._flowLimitation = flowLimitation;
 
   RecordExtremesBuilder? _leak;
   RecordExtremesBuilder get leak => _$this._leak ??= RecordExtremesBuilder();
@@ -107,6 +119,7 @@ class RecordsResponseBuilder
     final $v = _$v;
     if ($v != null) {
       _ahi = $v.ahi?.toBuilder();
+      _flowLimitation = $v.flowLimitation?.toBuilder();
       _leak = $v.leak?.toBuilder();
       _spo2Min = $v.spo2Min?.toBuilder();
       _therapyHours = $v.therapyHours?.toBuilder();
@@ -135,6 +148,7 @@ class RecordsResponseBuilder
       _$result = _$v ??
           _$RecordsResponse._(
             ahi: _ahi?.build(),
+            flowLimitation: _flowLimitation?.build(),
             leak: _leak?.build(),
             spo2Min: _spo2Min?.build(),
             therapyHours: _therapyHours?.build(),
@@ -145,6 +159,8 @@ class RecordsResponseBuilder
       try {
         _$failedField = 'ahi';
         _ahi?.build();
+        _$failedField = 'flowLimitation';
+        _flowLimitation?.build();
         _$failedField = 'leak';
         _leak?.build();
         _$failedField = 'spo2Min';

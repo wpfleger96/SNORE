@@ -295,6 +295,23 @@ def test_oversized_session_id_returns_422(api_client, path):
     assert response.status_code == 422
 
 
+@pytest.mark.parametrize("blob", [b"\x00\x01\x02", b""], ids=["corrupt", "empty"])
+def test_unreadable_blob_returns_422(
+    api_client, db_session, test_device, test_session_factory, blob
+):
+    session = test_session_factory(
+        test_device.id, start_time=datetime(2024, 1, 1, 22, 0)
+    )
+    waveform = _seed_waveform(db_session, session.id)
+    waveform.data_blob = blob
+    db_session.flush()
+
+    response = api_client.get(f"/api/v1/sessions/{session.id}/waveforms/flow")
+
+    assert response.status_code == 422
+    assert response.json()["detail"] == f"flow data unreadable for session {session.id}"
+
+
 class TestWaveformThinning:
     def test_full_resolution_window_reports_no_thinning(
         self, api_client, db_session, test_device, test_session_factory
@@ -325,3 +342,58 @@ class TestWaveformThinning:
         ).json()
 
         assert (body["thinning"], body["returned_samples"]) == ("lttb", 100)
+
+    @staticmethod
+    def _seed_codes(db_session: Session, session_id: int, values: np.ndarray) -> None:
+        timestamps = np.arange(values.size, dtype=np.float32) * 0.04
+        db_session.add(
+            Waveform(
+                session_id=session_id,
+                waveform_type="trigger_cycle",
+                sample_rate=25.0,
+                unit="",
+                data_blob=np.column_stack([timestamps, values])
+                .astype(np.float32)
+                .tobytes(),
+                sample_count=values.size,
+            )
+        )
+        db_session.flush()
+
+    def test_trigger_cycle_keeps_every_short_code(
+        self, api_client, db_session, test_device, test_session_factory
+    ):
+        session = test_session_factory(
+            test_device.id, start_time=datetime(2024, 1, 1, 22, 0)
+        )
+        values = np.zeros(10_000, dtype=np.float32)
+        values[5000] = 3.0  # one-sample code LTTB could drop
+        self._seed_codes(db_session, session.id, values)
+
+        body = api_client.get(
+            f"/api/v1/sessions/{session.id}/waveforms/trigger_cycle?max_points=100"
+        ).json()
+
+        assert (body["thinning"], body["categorical"]) == ("run_starts", True)
+        assert body["values"] == [0.0, 3.0, 0.0, 0.0]
+        assert body["timestamps"][1] == pytest.approx(200.0)
+
+    def test_trigger_cycle_over_budget_is_unavailable(
+        self, api_client, db_session, test_device, test_session_factory
+    ):
+        session = test_session_factory(
+            test_device.id, start_time=datetime(2024, 1, 1, 22, 0)
+        )
+        values = (np.arange(1000) % 2).astype(np.float32)  # 1000 code changes
+        self._seed_codes(db_session, session.id, values)
+
+        body = api_client.get(
+            f"/api/v1/sessions/{session.id}/waveforms/trigger_cycle?max_points=100"
+        ).json()
+
+        assert body["thinning"] == "unavailable"
+        assert (body["timestamps"], body["values"], body["returned_samples"]) == (
+            [],
+            [],
+            0,
+        )

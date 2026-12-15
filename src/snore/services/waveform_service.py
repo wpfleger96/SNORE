@@ -20,7 +20,7 @@ from snore.database.waveform_blobs import (
     WAVEFORM_BLOB_BYTES_PER_SAMPLE,
     deserialize_waveform_blob,
 )
-from snore.exceptions import NotFoundError
+from snore.exceptions import NotFoundError, UnreadableWaveformError
 from snore.services._base import (
     ProfileScopedService,
     require_owned_session,
@@ -323,7 +323,9 @@ class WaveformService(ProfileScopedService):
         Args:
             session_id: Database session ID
             waveform_type: Type of waveform to load
-            max_points: If set, downsample to this many points using LTTB
+            max_points: If set, downsample to this many points: LTTB, or for a
+                categorical channel its run starts, or no samples when those
+                exceed it
             start_seconds: If set, filter timestamps >= this value
             end_seconds: If set, filter timestamps <= this value
 
@@ -331,7 +333,8 @@ class WaveformService(ProfileScopedService):
             Tuple of (timestamps, values, metadata)
 
         Raises:
-            ValueError: If waveform not found
+            NotFoundError: If the session or waveform is not found
+            UnreadableWaveformError: If the stored blob is corrupt or empty
         """
         # --- I/O phase: DB access only ---
         # Ownership check stays FIRST: the cache must never serve a row to a
@@ -372,9 +375,14 @@ class WaveformService(ProfileScopedService):
                     f"Waveform not found: session_id={session_id}, type={waveform_type}"
                 )
             blob, stored_sample_count = blob_row
-            timestamps, values = deserialize_waveform_blob(
-                blob, stored_sample_count or 0
-            )
+            try:
+                timestamps, values = deserialize_waveform_blob(
+                    blob, stored_sample_count or 0
+                )
+            except ValueError as exc:
+                raise UnreadableWaveformError(
+                    f"{waveform_type} data unreadable for session {session_id}"
+                ) from exc
             # Freeze so a caller (or a windowing view, which shares this buffer)
             # can never mutate the shared cached arrays.
             timestamps.flags.writeable = False
@@ -405,10 +413,29 @@ class WaveformService(ProfileScopedService):
             timestamps = timestamps[lo:hi]
             values = values[lo:hi]
 
-        metadata["thinned"] = False
+        # Deferred: importing the breath package at module load closes an import
+        # cycle through snore.analysis.rx_tracker.
+        from snore.services.breath.algorithms import run_starts  # noqa: PLC0415
+        from snore.services.breath.dtos import (  # noqa: PLC0415
+            CATEGORICAL_WAVEFORM_CHANNELS,
+        )
+
+        metadata["categorical"] = waveform_type in CATEGORICAL_WAVEFORM_CHANNELS
+        metadata["thinning"] = "none"
         if max_points and len(timestamps) > max_points:
-            timestamps, values = lttb_downsample(timestamps, values, max_points)
-            metadata["thinned"] = True
+            if metadata["categorical"]:
+                timestamps, values = run_starts(
+                    timestamps, values, metadata.get("sample_rate") or 0.0
+                )
+                metadata["thinning"] = "run_starts"
+                if len(timestamps) > max_points:
+                    # Thinning further would invent a code sequence the device
+                    # never produced; the client zooms in instead.
+                    timestamps, values = timestamps[:0], values[:0]
+                    metadata["thinning"] = "unavailable"
+            else:
+                timestamps, values = lttb_downsample(timestamps, values, max_points)
+                metadata["thinning"] = "lttb"
 
         return timestamps, values, metadata
 

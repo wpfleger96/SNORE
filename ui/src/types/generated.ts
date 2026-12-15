@@ -5854,6 +5854,8 @@ export interface components {
         RecordsResponse: {
             /** @description Daily headline AHI (device-reported when trusted, else SNORE's recount; records can mix both) */
             ahi?: components['schemas']['RecordExtremes'] | null
+            /** @description Nightly flow limitation, as OSCAR ranks it: device-flagged FL events per therapy hour when the night's enabled sessions have any, else the 95th percentile of the device flow-limitation channel (0-1 unitless), excluding mask-off sentinels over their pooled samples. The lists can mix both; each pair does not say which it holds */
+            flow_limitation?: components['schemas']['RecordExtremes'] | null
             /** @description Nightly median leak (L/min) */
             leak?: components['schemas']['RecordExtremes'] | null
             /** @description Nightly minimum SpO2 (%) */
@@ -7724,6 +7726,11 @@ export interface components {
         /** WaveformDataResponse */
         WaveformDataResponse: {
             /**
+             * Categorical
+             * @description Codes: draw as steps with integer ticks
+             */
+            categorical: boolean
+            /**
              * Downsampled
              * @description Fewer samples returned than the whole channel holds, including when a window was requested; see thinning for whether LTTB ran
              */
@@ -7737,10 +7744,10 @@ export interface components {
             sample_rate: number
             /**
              * Thinning
-             * @description lttb when this window was thinned, none when every sample in it was returned
+             * @description none: every sample in the window; lttb: thinned; run_starts: each code change kept (exact as steps); unavailable: too many code changes for max_points, no samples returned
              * @enum {string}
              */
-            thinning: 'none' | 'lttb'
+            thinning: 'none' | 'lttb' | 'run_starts' | 'unavailable'
             /** Timestamps */
             timestamps: number[]
             /** Total Samples */

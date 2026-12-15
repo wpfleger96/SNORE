@@ -1,9 +1,10 @@
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from snore.api.deps import BoundedPathId, service_dep
 from snore.api.schemas import WaveformDataResponse, WaveformType
+from snore.exceptions import UnreadableWaveformError
 from snore.services import WaveformService
 from snore.services.schemas import EventComparisonResult, WaveformInfo
 
@@ -43,13 +44,16 @@ async def get_waveform(
     start_seconds: float | None = Query(default=None, ge=0, allow_inf_nan=False),
     end_seconds: float | None = Query(default=None, ge=0, allow_inf_nan=False),
 ) -> WaveformDataResponse:
-    timestamps, values, metadata = await service.get_waveform_data(
-        session_id=session_id,
-        waveform_type=waveform_type,
-        max_points=max_points,
-        start_seconds=start_seconds,
-        end_seconds=end_seconds,
-    )
+    try:
+        timestamps, values, metadata = await service.get_waveform_data(
+            session_id=session_id,
+            waveform_type=waveform_type,
+            max_points=max_points,
+            start_seconds=start_seconds,
+            end_seconds=end_seconds,
+        )
+    except UnreadableWaveformError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
 
     total_samples = metadata["sample_count"]
     returned = len(timestamps)
@@ -62,5 +66,6 @@ async def get_waveform(
         total_samples=total_samples,
         downsampled=returned < total_samples,
         returned_samples=returned,
-        thinning="lttb" if metadata["thinned"] else "none",
+        thinning=metadata["thinning"],
+        categorical=metadata["categorical"],
     )

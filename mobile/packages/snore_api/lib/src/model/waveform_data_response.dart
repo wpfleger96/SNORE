@@ -12,10 +12,11 @@ part 'waveform_data_response.g.dart';
 /// WaveformDataResponse
 ///
 /// Properties:
+/// * [categorical] - Codes: draw as steps with integer ticks
 /// * [downsampled] - Fewer samples returned than the whole channel holds, including when a window was requested; see thinning for whether LTTB ran
 /// * [returnedSamples]
 /// * [sampleRate] - Sample rate (Hz)
-/// * [thinning] - lttb when this window was thinned, none when every sample in it was returned
+/// * [thinning] - none: every sample in the window; lttb: thinned; run_starts: each code change kept (exact as steps); unavailable: too many code changes for max_points, no samples returned
 /// * [timestamps]
 /// * [totalSamples]
 /// * [unit]
@@ -23,6 +24,10 @@ part 'waveform_data_response.g.dart';
 @BuiltValue()
 abstract class WaveformDataResponse
     implements Built<WaveformDataResponse, WaveformDataResponseBuilder> {
+  /// Codes: draw as steps with integer ticks
+  @BuiltValueField(wireName: r'categorical')
+  bool get categorical;
+
   /// Fewer samples returned than the whole channel holds, including when a window was requested; see thinning for whether LTTB ran
   @BuiltValueField(wireName: r'downsampled')
   bool get downsampled;
@@ -34,10 +39,10 @@ abstract class WaveformDataResponse
   @BuiltValueField(wireName: r'sample_rate')
   num get sampleRate;
 
-  /// lttb when this window was thinned, none when every sample in it was returned
+  /// none: every sample in the window; lttb: thinned; run_starts: each code change kept (exact as steps); unavailable: too many code changes for max_points, no samples returned
   @BuiltValueField(wireName: r'thinning')
   WaveformDataResponseThinningEnum get thinning;
-  // enum thinningEnum {  none,  lttb,  };
+  // enum thinningEnum {  none,  lttb,  run_starts,  unavailable,  };
 
   @BuiltValueField(wireName: r'timestamps')
   BuiltList<num> get timestamps;
@@ -81,6 +86,11 @@ class _$WaveformDataResponseSerializer
     WaveformDataResponse object, {
     FullType specifiedType = FullType.unspecified,
   }) sync* {
+    yield r'categorical';
+    yield serializers.serialize(
+      object.categorical,
+      specifiedType: const FullType(bool),
+    );
     yield r'downsampled';
     yield serializers.serialize(
       object.downsampled,
@@ -146,6 +156,13 @@ class _$WaveformDataResponseSerializer
       final key = serializedList[i] as String;
       final value = serializedList[i + 1];
       switch (key) {
+        case r'categorical':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType(bool),
+          ) as bool;
+          result.categorical = valueDes;
+          break;
         case r'downsampled':
           final valueDes = serializers.deserialize(
             value,
@@ -232,15 +249,25 @@ class _$WaveformDataResponseSerializer
 }
 
 class WaveformDataResponseThinningEnum extends EnumClass {
-  /// lttb when this window was thinned, none when every sample in it was returned
+  /// none: every sample in the window; lttb: thinned; run_starts: each code change kept (exact as steps); unavailable: too many code changes for max_points, no samples returned
   @BuiltValueEnumConst(wireName: r'none')
   static const WaveformDataResponseThinningEnum none =
       _$waveformDataResponseThinningEnum_none;
 
-  /// lttb when this window was thinned, none when every sample in it was returned
+  /// none: every sample in the window; lttb: thinned; run_starts: each code change kept (exact as steps); unavailable: too many code changes for max_points, no samples returned
   @BuiltValueEnumConst(wireName: r'lttb')
   static const WaveformDataResponseThinningEnum lttb =
       _$waveformDataResponseThinningEnum_lttb;
+
+  /// none: every sample in the window; lttb: thinned; run_starts: each code change kept (exact as steps); unavailable: too many code changes for max_points, no samples returned
+  @BuiltValueEnumConst(wireName: r'run_starts')
+  static const WaveformDataResponseThinningEnum runStarts =
+      _$waveformDataResponseThinningEnum_runStarts;
+
+  /// none: every sample in the window; lttb: thinned; run_starts: each code change kept (exact as steps); unavailable: too many code changes for max_points, no samples returned
+  @BuiltValueEnumConst(wireName: r'unavailable')
+  static const WaveformDataResponseThinningEnum unavailable =
+      _$waveformDataResponseThinningEnum_unavailable;
 
   static Serializer<WaveformDataResponseThinningEnum> get serializer =>
       _$waveformDataResponseThinningEnumSerializer;

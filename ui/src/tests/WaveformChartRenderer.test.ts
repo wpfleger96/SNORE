@@ -116,6 +116,48 @@ describe('WaveformChart with the real uPlot', () => {
         expect(xRange()).toEqual([1010, 1020])
     })
 
+    it('test_switching_to_and_from_codes_rebuilds_the_paths_and_keeps_the_window', async () => {
+        const window = { start: 10, end: 20 }
+        const wrapper = mount(WaveformChart, {
+            props: { ...BASE, timestamps: ts, values: [1, 2, 3, 4], window },
+        })
+        const continuous = latest().series[1]!.paths
+
+        await wrapper.setProps({ categorical: true, values: [1, 3, 1, 3] })
+        await flushPromises()
+        expect(live.charts).toHaveLength(2)
+        expect(latest().series[1]!.paths).not.toBe(continuous)
+        expect(xRange()).toEqual([1010, 1020])
+
+        await wrapper.setProps({ categorical: false, values: [1, 2, 3, 4] })
+        await flushPromises()
+        expect(live.charts).toHaveLength(3)
+        expect(latest().series[1]!.paths).toBe(continuous)
+        expect(xRange()).toEqual([1010, 1020])
+    })
+
+    it('test_codes_arriving_after_an_empty_unavailable_switch_draw_as_steps', async () => {
+        const window = { start: 10, end: 20 }
+        const wrapper = mount(WaveformChart, {
+            props: { ...BASE, timestamps: ts, values: [1, 2, 3, 4], window },
+        })
+        const continuous = latest().series[1]!.paths
+
+        await wrapper.setProps({
+            categorical: true,
+            resolution: 'unavailable',
+            timestamps: [],
+            values: [],
+        })
+        await flushPromises()
+        await wrapper.setProps({ resolution: 'lossless', timestamps: ts, values: [1, 3, 1, 3] })
+        await flushPromises()
+
+        expect(latest().series[1]!.paths).not.toBe(continuous)
+        expect(latest().data[1]).toEqual([1, 3, 1, 3])
+        expect(xRange()).toEqual([1010, 1020])
+    })
+
     it('test_extra_categorical_series_step_and_keep_gaps', () => {
         mount(WaveformChart, {
             props: {

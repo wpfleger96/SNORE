@@ -10,6 +10,12 @@ const WaveformDataResponseThinningEnum _$waveformDataResponseThinningEnum_none =
     const WaveformDataResponseThinningEnum._('none');
 const WaveformDataResponseThinningEnum _$waveformDataResponseThinningEnum_lttb =
     const WaveformDataResponseThinningEnum._('lttb');
+const WaveformDataResponseThinningEnum
+    _$waveformDataResponseThinningEnum_runStarts =
+    const WaveformDataResponseThinningEnum._('runStarts');
+const WaveformDataResponseThinningEnum
+    _$waveformDataResponseThinningEnum_unavailable =
+    const WaveformDataResponseThinningEnum._('unavailable');
 
 WaveformDataResponseThinningEnum _$waveformDataResponseThinningEnumValueOf(
     String name) {
@@ -18,6 +24,10 @@ WaveformDataResponseThinningEnum _$waveformDataResponseThinningEnumValueOf(
       return _$waveformDataResponseThinningEnum_none;
     case 'lttb':
       return _$waveformDataResponseThinningEnum_lttb;
+    case 'runStarts':
+      return _$waveformDataResponseThinningEnum_runStarts;
+    case 'unavailable':
+      return _$waveformDataResponseThinningEnum_unavailable;
     default:
       throw ArgumentError(name);
   }
@@ -28,6 +38,8 @@ final BuiltSet<WaveformDataResponseThinningEnum>
         WaveformDataResponseThinningEnum>(const <WaveformDataResponseThinningEnum>[
   _$waveformDataResponseThinningEnum_none,
   _$waveformDataResponseThinningEnum_lttb,
+  _$waveformDataResponseThinningEnum_runStarts,
+  _$waveformDataResponseThinningEnum_unavailable,
 ]);
 
 Serializer<WaveformDataResponseThinningEnum>
@@ -39,10 +51,14 @@ class _$WaveformDataResponseThinningEnumSerializer
   static const Map<String, Object> _toWire = const <String, Object>{
     'none': 'none',
     'lttb': 'lttb',
+    'runStarts': 'run_starts',
+    'unavailable': 'unavailable',
   };
   static const Map<Object, String> _fromWire = const <Object, String>{
     'none': 'none',
     'lttb': 'lttb',
+    'run_starts': 'runStarts',
+    'unavailable': 'unavailable',
   };
 
   @override
@@ -66,6 +82,8 @@ class _$WaveformDataResponseThinningEnumSerializer
 
 class _$WaveformDataResponse extends WaveformDataResponse {
   @override
+  final bool categorical;
+  @override
   final bool downsampled;
   @override
   final int returnedSamples;
@@ -87,7 +105,8 @@ class _$WaveformDataResponse extends WaveformDataResponse {
       (WaveformDataResponseBuilder()..update(updates))._build();
 
   _$WaveformDataResponse._(
-      {required this.downsampled,
+      {required this.categorical,
+      required this.downsampled,
       required this.returnedSamples,
       required this.sampleRate,
       required this.thinning,
@@ -109,6 +128,7 @@ class _$WaveformDataResponse extends WaveformDataResponse {
   bool operator ==(Object other) {
     if (identical(other, this)) return true;
     return other is WaveformDataResponse &&
+        categorical == other.categorical &&
         downsampled == other.downsampled &&
         returnedSamples == other.returnedSamples &&
         sampleRate == other.sampleRate &&
@@ -122,6 +142,7 @@ class _$WaveformDataResponse extends WaveformDataResponse {
   @override
   int get hashCode {
     var _$hash = 0;
+    _$hash = $jc(_$hash, categorical.hashCode);
     _$hash = $jc(_$hash, downsampled.hashCode);
     _$hash = $jc(_$hash, returnedSamples.hashCode);
     _$hash = $jc(_$hash, sampleRate.hashCode);
@@ -137,6 +158,7 @@ class _$WaveformDataResponse extends WaveformDataResponse {
   @override
   String toString() {
     return (newBuiltValueToStringHelper(r'WaveformDataResponse')
+          ..add('categorical', categorical)
           ..add('downsampled', downsampled)
           ..add('returnedSamples', returnedSamples)
           ..add('sampleRate', sampleRate)
@@ -152,6 +174,10 @@ class _$WaveformDataResponse extends WaveformDataResponse {
 class WaveformDataResponseBuilder
     implements Builder<WaveformDataResponse, WaveformDataResponseBuilder> {
   _$WaveformDataResponse? _$v;
+
+  bool? _categorical;
+  bool? get categorical => _$this._categorical;
+  set categorical(bool? categorical) => _$this._categorical = categorical;
 
   bool? _downsampled;
   bool? get downsampled => _$this._downsampled;
@@ -195,6 +221,7 @@ class WaveformDataResponseBuilder
   WaveformDataResponseBuilder get _$this {
     final $v = _$v;
     if ($v != null) {
+      _categorical = $v.categorical;
       _downsampled = $v.downsampled;
       _returnedSamples = $v.returnedSamples;
       _sampleRate = $v.sampleRate;
@@ -226,6 +253,8 @@ class WaveformDataResponseBuilder
     try {
       _$result = _$v ??
           _$WaveformDataResponse._(
+            categorical: BuiltValueNullFieldError.checkNotNull(
+                categorical, r'WaveformDataResponse', 'categorical'),
             downsampled: BuiltValueNullFieldError.checkNotNull(
                 downsampled, r'WaveformDataResponse', 'downsampled'),
             returnedSamples: BuiltValueNullFieldError.checkNotNull(

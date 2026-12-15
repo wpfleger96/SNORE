@@ -42,6 +42,8 @@ vi.mock('@/components/WaveformChart.vue', () => ({
             'events',
             'bands',
             'window',
+            'categorical',
+            'resolution',
         ],
         emits: ['zoom', 'reset'],
         // Viewport methods the parent drives via chartRefs (no-ops for the stub).
@@ -95,6 +97,7 @@ function makeResponse(overrides: Partial<WaveformDataResponse> = {}): WaveformDa
         downsampled: false,
         returned_samples: 3,
         thinning: 'none',
+        categorical: false,
         sample_rate: 1,
         total_samples: 3,
         ...overrides,
@@ -499,5 +502,62 @@ describe('MultiWaveformView', () => {
             charts.map((c) => [c.props('waveformType'), c.props('bands')]),
         )
         expect(bandsByType).toEqual({ flow: undefined, leak: bands })
+    })
+
+    describe('categorical channel too dense for the point budget', () => {
+        const unavailable = () =>
+            makeResponse({
+                timestamps: [],
+                values: [],
+                returned_samples: 0,
+                thinning: 'unavailable',
+                categorical: true,
+            })
+        const runStarts = makeResponse({
+            timestamps: [1000, 1050],
+            values: [2, 3],
+            returned_samples: 2,
+            thinning: 'run_starts',
+            categorical: true,
+        })
+
+        it('test_padded_window_unavailable_retries_visible_window_and_draws_steps', async () => {
+            // Only the visible 100 s fits the budget; the whole session and the padded zoom don't.
+            mockGetWaveformData.mockImplementation((_s, _t, params) =>
+                Promise.resolve(
+                    params?.start_seconds === 1000 && params?.end_seconds === 1100
+                        ? runStarts
+                        : unavailable(),
+                ),
+            )
+            const wrapper = mountOwned({ initialTypes: ['trigger_cycle'] })
+            await flushPromises()
+
+            await wrapper.setProps({ window: { start: 1000, end: 1100 } })
+            await flushPromises()
+
+            const chart = wrapper.findComponent({ name: 'WaveformChart' })
+            expect(chart.props('timestamps')).toEqual([1000, 1050])
+            expect(chart.props('categorical')).toBe(true)
+            expect(chart.props('resolution')).toBe('lossless')
+            const windows = mockGetWaveformData.mock.calls.map(([, , p]) => [
+                p?.start_seconds,
+                p?.end_seconds,
+            ])
+            expect(windows).toContainEqual([1000, 1100])
+        })
+
+        it('test_visible_window_still_unavailable_shows_too_many_changes', async () => {
+            mockGetWaveformData.mockResolvedValue(unavailable())
+            const wrapper = mountOwned({ initialTypes: ['trigger_cycle'] })
+            await flushPromises()
+
+            await wrapper.setProps({ window: { start: 1000, end: 1100 } })
+            await flushPromises()
+
+            const chart = wrapper.findComponent({ name: 'WaveformChart' })
+            expect(chart.props('resolution')).toBe('unavailable')
+            expect(chart.props('timestamps')).toEqual([])
+        })
     })
 })

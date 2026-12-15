@@ -142,10 +142,14 @@ class WaveformDataResponse(BaseModel):
         "when a window was requested; see thinning for whether LTTB ran"
     )
     returned_samples: int
-    thinning: Literal["none", "lttb"] = Field(
-        description="lttb when this window was thinned, none when every sample in it "
-        "was returned"
+    thinning: Literal["none", "lttb", "run_starts", "unavailable"] = Field(
+        description=(
+            "none: every sample in the window; lttb: thinned; run_starts: each "
+            "code change kept (exact as steps); unavailable: too many code changes "
+            "for max_points, no samples returned"
+        )
     )
+    categorical: bool = Field(description="Codes: draw as steps with integer ticks")
 
 
 class SessionEnabledRequest(BaseModel):

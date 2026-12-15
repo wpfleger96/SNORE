@@ -29,6 +29,7 @@ function makeResponse(overrides: Partial<WaveformDataResponse> = {}): WaveformDa
         downsampled: false,
         returned_samples: 3,
         thinning: 'none',
+        categorical: false,
         sample_rate: 1,
         total_samples: 3,
         ...overrides,
