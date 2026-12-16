@@ -33,8 +33,9 @@
                 </NativeSelect>
                 <input
                     v-if="row.op !== 'exists'"
-                    v-model="row.value"
+                    :value="row.value"
                     class="condition-value"
+                    @input="editValue(i, ($event.target as HTMLInputElement).value)"
                     aria-label="Value"
                     :inputmode="TEXT_FIELDS.has(row.field) ? 'text' : 'decimal'"
                     :placeholder="TEXT_FIELDS.has(row.field) ? 'text' : 'value'"
@@ -216,6 +217,10 @@ function resultCells(night: NightSearchResult): [string, string][] {
         night.bmi?.toFixed(1),
     ]
     return RESULT_LABELS.map((label, i) => [label, values[i] ?? '—'])
+}
+
+function editValue(i: number, value: string) {
+    rows.value[i] = { ...rows.value[i]!, value, kg: undefined }
 }
 
 function setField(i: number, field: SearchField) {

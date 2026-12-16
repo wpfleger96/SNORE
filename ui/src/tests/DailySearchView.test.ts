@@ -44,7 +44,7 @@ describe('searchConditions', () => {
         expect(saved).toEqual(['weight_kg|>|80'])
         const asLb = decodeRows(saved, 'lb')
         expect(asLb[0]!.value).toBe('176.37')
-        expect(toApiCondition(asLb[0]!, 'lb').value as number).toBeCloseTo(80, 3)
+        expect(toApiCondition(asLb[0]!, 'lb').value).toBe(80)
         expect(encodeRows(asLb, 'lb')).toEqual(['weight_kg|>|80'])
     })
 
@@ -131,8 +131,13 @@ describe('DailySearchView', () => {
 
         expect(wrapper.get('input[aria-label="Value"]').element).toHaveProperty('value', '176.37')
         const sent = vi.mocked(searchDays).mock.calls[0]![0].conditions[0]!
-        expect(sent.value as number).toBeCloseTo(80, 3)
+        expect(sent.value).toBe(80)
         expect(replace.mock.calls[0]![0].query.c).toEqual(['weight_kg|>|80'])
+
+        await wrapper.get('input[aria-label="Value"]').setValue('200')
+        await wrapper.get('form').trigger('submit')
+        await flushPromises()
+        expect(vi.mocked(searchDays).mock.calls[1]![0].conditions[0]!.value).toBeCloseTo(90.718, 3)
     })
 
     it('test_phone_width_shows_result_cards', async () => {

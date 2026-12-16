@@ -9,6 +9,8 @@ export interface ConditionRow {
     field: SearchField
     op: SearchOp
     value: string
+    /** Exact kg threshold restored from a saved URL; cleared when the user edits the value. */
+    kg?: number
 }
 
 const LB_PER_KG = 2.2046226218
@@ -52,6 +54,8 @@ export function toApiCondition(row: ConditionRow, weightUnit: WeightUnit): Searc
             ? ({ field: row.field, op: 'exists' } as SearchCondition)
             : ({ field: row.field, op: 'contains', value: row.value.trim() } as SearchCondition)
     }
+    if (row.kg !== undefined)
+        return { field: row.field, op: row.op, value: row.kg } as SearchCondition
     let value = Number(row.value)
     if (row.field === 'feeling') value *= 10
     if (row.field === 'weight_kg' && weightUnit === 'lb') value /= LB_PER_KG
@@ -65,9 +69,11 @@ export function toApiCondition(row: ConditionRow, weightUnit: WeightUnit): Searc
 export function encodeRows(rows: ConditionRow[], weightUnit: WeightUnit): string[] {
     return rows.map((r) => {
         const value =
-            r.field === 'weight_kg' && weightUnit === 'lb' && isComplete(r)
-                ? String(Number((Number(r.value) / LB_PER_KG).toFixed(3)))
-                : r.value
+            r.kg !== undefined
+                ? String(r.kg)
+                : r.field === 'weight_kg' && weightUnit === 'lb' && isComplete(r)
+                  ? String(Number(r.value) / LB_PER_KG)
+                  : r.value
         return [r.field, r.op, value].join('|')
     })
 }
@@ -80,14 +86,16 @@ export function decodeRows(values: unknown, weightUnit: WeightUnit): ConditionRo
         if (!field || !(field in FIELD_LABELS)) return []
         const typed = field as SearchField
         if (!opsFor(typed).includes(op as SearchOp)) return []
-        let value = rest.join('|')
+        const value = rest.join('|')
         if (
             typed === 'weight_kg' &&
             weightUnit === 'lb' &&
-            Number.isFinite(Number(value)) &&
-            value
+            value &&
+            Number.isFinite(Number(value))
         ) {
-            value = String(Number((Number(value) * LB_PER_KG).toFixed(2)))
+            const kg = Number(value)
+            const lb = String(Number((kg * LB_PER_KG).toFixed(2)))
+            return [{ field: typed, op: op as SearchOp, value: lb, kg }]
         }
         return [{ field: typed, op: op as SearchOp, value }]
     })

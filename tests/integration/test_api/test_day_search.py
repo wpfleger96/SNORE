@@ -115,6 +115,17 @@ class TestDaySearch:
         ]
         assert _search(api_client, {"field": "bmi", "op": "<", "value": 24.7}) == []
 
+    def test_weight_at_exact_threshold_matches_inclusive_ops(
+        self, api_client, db_session, test_device
+    ):
+        _day(db_session, test_device, "2025-06-01")
+        api_client.patch("/api/v1/journal/2025-06-01", json={"weight_kg": 80.0})
+        night = [("2025-06-01", test_device.id)]
+
+        for op, expected in ((">=", night), ("=", night), ("<", [])):
+            condition = {"field": "weight_kg", "op": op, "value": 80}
+            assert _search(api_client, condition) == expected
+
     def test_night_without_value_never_matches(
         self, api_client, db_session, test_device
     ):
