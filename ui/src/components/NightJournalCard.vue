@@ -211,6 +211,8 @@ const resetDraft = {
     },
 }
 
+const drafts = { notes: notesDraft, feeling: feelingDraft, weight_kg: weightDraft }
+
 function showAll(j: NightJournalRead = {}): void {
     setJournal(j)
     Object.values(resetDraft).forEach((reset) => reset())
@@ -234,11 +236,16 @@ let latestSave = 0
 
 function patch(body: JournalUpdate): Promise<void> {
     const save = ++latestSave
+    const fields = Object.keys(body) as (keyof typeof resetDraft)[]
+    // What the user had typed when this save started: editing again since then keeps the new text.
+    const submitted = fields.map((field) => drafts[field].value)
     return run(async () => {
         const saved = await updateJournal(props.nightDate, body)
         if (save !== latestSave) return
         setJournal(saved)
-        for (const field of Object.keys(body) as (keyof typeof resetDraft)[]) resetDraft[field]()
+        fields.forEach((field, i) => {
+            if (drafts[field].value === submitted[i]) resetDraft[field]()
+        })
     })
 }
 
