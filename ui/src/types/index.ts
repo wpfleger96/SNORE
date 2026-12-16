@@ -55,6 +55,9 @@ export type DataRange = Schemas['DataRange']
 
 // Days
 export type DayListItem = Schemas['DayListItem']
+export type DaySearchRequest = Schemas['DaySearchRequest']
+export type NightSearchResult = Schemas['NightSearchResult']
+export type SearchCondition = DaySearchRequest['conditions'][number]
 export type DayDetail = Schemas['DayDetail']
 export type NightTimeline = Schemas['NightTimeline']
 export type NightChannel = Schemas['NightChannel']

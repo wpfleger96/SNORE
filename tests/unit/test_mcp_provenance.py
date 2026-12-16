@@ -47,6 +47,7 @@ from snore.mcp.schemas import (
     NightlyRow,
     NightlySummaryResponse,
     NightRecordsResponse,
+    NightSearchResponse,
     PeriodStatsResponse,
     SettingsChangesResponse,
     SettingsTimelineResponse,
@@ -81,6 +82,7 @@ DEFAULT_TOOLS: dict[str, type[BaseModel] | None] = {
     "get_settings_changes": SettingsChangesResponse,
     "get_period_stats": PeriodStatsResponse,
     "get_records": NightRecordsResponse,
+    "search_nights": NightSearchResponse,
     "get_nightly_summary": NightlySummaryResponse,
     "get_night_detail": NightDetailResponse,
     "get_apple_health_nights": AppleHealthNightsResponse,
@@ -427,6 +429,7 @@ _TOOL_ARGS: dict[str, Any] = {
     "offset_start": 0.0,
     "offset_end": 60.0,
     "criterion": "ca_centered",
+    "conditions": [{"field": "ahi", "op": "<", "value": 5}],
     "epochs": [{"label": "a", "date_start": "2026-01-01", "date_end": "2026-01-02"}],
 }
 # Experimental tools whose impl keeps the default-style name.

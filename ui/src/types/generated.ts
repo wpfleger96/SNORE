@@ -1111,6 +1111,26 @@ export interface paths {
         patch?: never
         trace?: never
     }
+    '/api/v1/days/search': {
+        parameters: {
+            query?: never
+            header?: never
+            path?: never
+            cookie?: never
+        }
+        get?: never
+        put?: never
+        /**
+         * Search Days
+         * @description Find nights meeting every condition, newest first, one row per matching device.
+         */
+        post: operations['search_days']
+        delete?: never
+        options?: never
+        head?: never
+        patch?: never
+        trace?: never
+    }
     '/api/v1/days/{day_date}': {
         parameters: {
             query?: never
@@ -3594,6 +3614,30 @@ export interface components {
             total_therapy_hours?: number | null
         }
         /**
+         * DaySearchRequest
+         * @description Nights must meet every condition; numbers are in metric units.
+         */
+        DaySearchRequest: {
+            /** Conditions */
+            conditions: (
+                components['schemas']['NumberCondition'] | components['schemas']['TextCondition']
+            )[]
+            /** From Date */
+            from_date?: string | null
+            /**
+             * Limit
+             * @default 20
+             */
+            limit: number
+            /**
+             * Offset
+             * @default 0
+             */
+            offset: number
+            /** To Date */
+            to_date?: string | null
+        }
+        /**
          * DeleteDataResult
          * @description Result of a per-user delete-all-data operation.
          */
@@ -5484,6 +5528,75 @@ export interface components {
              */
             session_ids: number[]
         }
+        /**
+         * NightSearchResult
+         * @description A night that meets every search condition, on the device that matched.
+         */
+        NightSearchResult: {
+            /**
+             * Ahi
+             * @description Headline AHI (events/hr): device-reported daily value when trusted, otherwise SNORE's recount; index_source says which. Trusted = no session of the day is disabled, every session reports the same device AHI/OAI/CAI/HI and daily mask-on hours, both mask-on times are nonzero, and SNORE's imported time is within the larger of 5 min or 5% of the device's
+             */
+            ahi?: number | null
+            /**
+             * Ahi Computed
+             * @description SNORE recount AHI: device-scored events over SNORE mask-on hours, usage-weighted across sessions; null when there are no mask-on hours or no session statistics
+             */
+            ahi_computed?: number | null
+            /**
+             * Bmi
+             * @description BMI from weight and height
+             */
+            bmi?: number | null
+            /**
+             * Date
+             * Format: date
+             */
+            date: string
+            /** Device Id */
+            device_id: number
+            /**
+             * Feeling
+             * @description How the user felt, 0-100 (shown as 0-10.0)
+             */
+            feeling?: number | null
+            /**
+             * Has Bookmarks
+             * @description The night has user bookmarks
+             * @default false
+             */
+            has_bookmarks: boolean
+            /**
+             * Has Notes
+             * @description The night has user notes
+             * @default false
+             */
+            has_notes: boolean
+            /** @description Source of the headline ahi/oai/cai/hi: 'device' (device-reported daily value) or 'derived' (SNORE's recount); null when the day has no index */
+            index_source?: components['schemas']['IndexSource'] | null
+            /**
+             * Leak 95Th
+             * @description 95th percentile leak (L/min)
+             */
+            leak_95th?: number | null
+            /**
+             * Leak Median
+             * @description Median leak (L/min)
+             */
+            leak_median?: number | null
+            /** Session Count */
+            session_count: number
+            /**
+             * Total Therapy Hours
+             * @description Total mask-on hours across the day's sessions
+             */
+            total_therapy_hours?: number | null
+            /**
+             * Weight Kg
+             * @description Typed weight, else the Apple Health weight (kg)
+             */
+            weight_kg?: number | null
+        }
         /** NightSegment */
         NightSegment: {
             /** Session Id */
@@ -5585,6 +5698,23 @@ export interface components {
             /** Sessions */
             sessions: components['schemas']['NightSession'][]
         }
+        /**
+         * NumberCondition
+         * @description A device or journal number compared with a value (metric units).
+         */
+        NumberCondition: {
+            /** Field */
+            field:
+                | ('ahi' | 'hours_used' | 'leak_95th' | 'leak_median')
+                | ('feeling' | 'weight_kg' | 'bmi')
+            /**
+             * Op
+             * @enum {string}
+             */
+            op: '<' | '<=' | '>' | '>=' | '=' | '!='
+            /** Value */
+            value: number
+        }
         /** PaginatedResponse[AnalysisListItem] */
         PaginatedResponse_AnalysisListItem_: {
             /** Items */
@@ -5611,6 +5741,17 @@ export interface components {
         PaginatedResponse_HealthNightSummaryRead_: {
             /** Items */
             items: components['schemas']['HealthNightSummaryRead'][]
+            /** Limit */
+            limit: number
+            /** Offset */
+            offset: number
+            /** Total */
+            total: number
+        }
+        /** PaginatedResponse[NightSearchResult] */
+        PaginatedResponse_NightSearchResult_: {
+            /** Items */
+            items: components['schemas']['NightSearchResult'][]
             /** Limit */
             limit: number
             /** Offset */
@@ -7406,6 +7547,24 @@ export interface components {
         SyncProfileRequest: {
             /** Profile Id */
             profile_id: number | null
+        }
+        /**
+         * TextCondition
+         * @description Notes or bookmark notes that exist, or contain text (case-insensitive).
+         */
+        TextCondition: {
+            /**
+             * Field
+             * @enum {string}
+             */
+            field: 'notes' | 'bookmarks'
+            /**
+             * Op
+             * @enum {string}
+             */
+            op: 'exists' | 'contains'
+            /** Value */
+            value?: string | null
         }
         /**
          * TherapySummary
@@ -9450,6 +9609,39 @@ export interface operations {
                 }
                 content: {
                     'application/json': components['schemas']['DateListResponse']
+                }
+            }
+        }
+    }
+    search_days: {
+        parameters: {
+            query?: never
+            header?: never
+            path?: never
+            cookie?: never
+        }
+        requestBody: {
+            content: {
+                'application/json': components['schemas']['DaySearchRequest']
+            }
+        }
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown
+                }
+                content: {
+                    'application/json': components['schemas']['PaginatedResponse_NightSearchResult_']
+                }
+            }
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown
+                }
+                content: {
+                    'application/json': components['schemas']['HTTPValidationError']
                 }
             }
         }

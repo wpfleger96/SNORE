@@ -52,6 +52,8 @@ import 'package:snore_api/src/model/date_list_response.dart';
 import 'package:snore_api/src/model/day_detail.dart';
 import 'package:snore_api/src/model/day_experimental_metrics.dart';
 import 'package:snore_api/src/model/day_list_item.dart';
+import 'package:snore_api/src/model/day_search_request.dart';
+import 'package:snore_api/src/model/day_search_request_conditions_inner.dart';
 import 'package:snore_api/src/model/delete_data_result.dart';
 import 'package:snore_api/src/model/delete_preview.dart';
 import 'package:snore_api/src/model/device_channel_stats.dart';
@@ -121,13 +123,16 @@ import 'package:snore_api/src/model/night_channel.dart';
 import 'package:snore_api/src/model/night_journal_read.dart';
 import 'package:snore_api/src/model/night_journal_update_request.dart';
 import 'package:snore_api/src/model/night_overlap.dart';
+import 'package:snore_api/src/model/night_search_result.dart';
 import 'package:snore_api/src/model/night_segment.dart';
 import 'package:snore_api/src/model/night_session.dart';
 import 'package:snore_api/src/model/night_span.dart';
 import 'package:snore_api/src/model/night_timeline.dart';
+import 'package:snore_api/src/model/number_condition.dart';
 import 'package:snore_api/src/model/paginated_response_analysis_list_item.dart';
 import 'package:snore_api/src/model/paginated_response_day_list_item.dart';
 import 'package:snore_api/src/model/paginated_response_health_night_summary_read.dart';
+import 'package:snore_api/src/model/paginated_response_night_search_result.dart';
 import 'package:snore_api/src/model/paginated_response_session_list_item.dart';
 import 'package:snore_api/src/model/pair_correlation.dart';
 import 'package:snore_api/src/model/password_change_request.dart';
@@ -175,6 +180,7 @@ import 'package:snore_api/src/model/session_validation.dart';
 import 'package:snore_api/src/model/setting_change_entry.dart';
 import 'package:snore_api/src/model/settings_change.dart';
 import 'package:snore_api/src/model/sync_profile_request.dart';
+import 'package:snore_api/src/model/text_condition.dart';
 import 'package:snore_api/src/model/therapy_summary.dart';
 import 'package:snore_api/src/model/time_at_pressure.dart';
 import 'package:snore_api/src/model/totp_challenge_request.dart';
@@ -242,6 +248,8 @@ part 'serializers.g.dart';
   DayDetail,
   DayExperimentalMetrics,
   DayListItem,
+  DaySearchRequest,
+  DaySearchRequestConditionsInner,
   DeleteDataResult,
   DeletePreview,
   DeviceChannelStats,
@@ -311,13 +319,16 @@ part 'serializers.g.dart';
   NightJournalRead,
   NightJournalUpdateRequest,
   NightOverlap,
+  NightSearchResult,
   NightSegment,
   NightSession,
   NightSpan,
   NightTimeline,
+  NumberCondition,
   PaginatedResponseAnalysisListItem,
   PaginatedResponseDayListItem,
   PaginatedResponseHealthNightSummaryRead,
+  PaginatedResponseNightSearchResult,
   PaginatedResponseSessionListItem,
   PairCorrelation,
   PasswordChangeRequest,
@@ -365,6 +376,7 @@ part 'serializers.g.dart';
   SettingChangeEntry,
   SettingsChange,
   SyncProfileRequest,
+  TextCondition,
   TherapySummary,
   TimeAtPressure,
   TotpChallengeRequest,

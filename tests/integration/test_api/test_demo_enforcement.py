@@ -42,6 +42,7 @@ DEMO_ALLOWED_MUTATING = {
     "POST /api/v1/auth/active-profile",
     # Read-only previews / queries — no data is mutated.
     "POST /api/v1/sessions/delete-preview",
+    "POST /api/v1/days/search",
     "POST /api/v1/import/precheck",
     # Signal validation endpoints are read-only (no writes performed).
     "POST /api/v1/validate/fl",

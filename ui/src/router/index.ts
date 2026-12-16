@@ -96,6 +96,11 @@ const router = createRouter({
             props: sessionIdProp,
         },
         {
+            path: '/search',
+            name: 'daily-search',
+            component: () => import('@/views/DailySearchView.vue'),
+        },
+        {
             path: '/stats',
             name: 'stats',
             component: () => import('@/views/StatsView.vue'),

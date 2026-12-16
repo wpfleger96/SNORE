@@ -3,6 +3,7 @@ import type {
     ExperimentalStats,
     TrendData,
     PaginatedResponse,
+    NightSearchResult,
     DayListItem,
     DayExperimentalMetrics,
     SessionListItem,
@@ -1503,4 +1504,38 @@ export const dateListFixture: DateListResponse = {
 export const dataRangeFixture: DataRange = {
     earliest_date: '2023-09-02',
     latest_date: '2026-04-06',
+}
+
+export const daySearchFixture: PaginatedResponse<NightSearchResult> = {
+    items: [
+        {
+            date: '2026-04-06',
+            device_id: 1,
+            session_count: 1,
+            total_therapy_hours: 9.59,
+            ahi: 0.52,
+            has_notes: true,
+            has_bookmarks: true,
+            feeling: 80,
+            leak_95th: 12.4,
+            weight_kg: 81.2,
+            bmi: 25.1,
+        },
+        {
+            date: '2026-04-02',
+            device_id: 1,
+            session_count: 2,
+            total_therapy_hours: 7.82,
+            ahi: 1.94,
+            has_notes: false,
+            has_bookmarks: false,
+            feeling: 70,
+            leak_95th: 18.9,
+            weight_kg: 81.6,
+            bmi: 25.2,
+        },
+    ],
+    total: 2,
+    limit: 50,
+    offset: 0,
 }
