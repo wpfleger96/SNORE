@@ -193,16 +193,31 @@ const feelingDraft = ref<number | null>(null)
 const weightDraft = ref<number | ''>('')
 const saveError = ref<string | null>(null)
 
-// Every save returns the whole journal: reset the drafts from it so the fields show what is stored.
-function show(j: NightJournalRead = {}): void {
+function setJournal(j: NightJournalRead): void {
     journal.value = { ...j, bookmarks: j.bookmarks ?? [] }
-    notesDraft.value = j.notes ?? ''
-    feelingDraft.value = j.feeling == null ? null : feelingToDisplay(j.feeling)
-    weightDraft.value = j.weight ? oneDecimal(kgToDisplay(j.weight.kg, weightUnit.value)) : ''
 }
 
-watch(() => props.initial, show, { immediate: true })
-watch(weightUnit, () => show(journal.value))
+// Each field's draft is reset from the stored journal only by that field's own save, so a save
+// never overwrites what the user is typing in another field.
+const resetDraft = {
+    notes: () => (notesDraft.value = journal.value.notes ?? ''),
+    feeling: () => {
+        const f = journal.value.feeling
+        feelingDraft.value = f == null ? null : feelingToDisplay(f)
+    },
+    weight_kg: () => {
+        const w = journal.value.weight
+        weightDraft.value = w ? oneDecimal(kgToDisplay(w.kg, weightUnit.value)) : ''
+    },
+}
+
+function showAll(j: NightJournalRead = {}): void {
+    setJournal(j)
+    Object.values(resetDraft).forEach((reset) => reset())
+}
+
+watch(() => props.initial, showAll, { immediate: true })
+watch(weightUnit, resetDraft.weight_kg)
 
 async function run(action: () => Promise<void>): Promise<void> {
     saveError.value = null
@@ -213,8 +228,18 @@ async function run(action: () => Promise<void>): Promise<void> {
     }
 }
 
+// Saves can overlap; only the latest one's response is current. The server applies PATCHes in
+// order, so the latest response already includes every earlier save.
+let latestSave = 0
+
 function patch(body: JournalUpdate): Promise<void> {
-    return run(async () => show(await updateJournal(props.nightDate, body)))
+    const save = ++latestSave
+    return run(async () => {
+        const saved = await updateJournal(props.nightDate, body)
+        if (save !== latestSave) return
+        setJournal(saved)
+        for (const field of Object.keys(body) as (keyof typeof resetDraft)[]) resetDraft[field]()
+    })
 }
 
 function saveNotes(): void {
@@ -235,10 +260,10 @@ function saveWeight(): void {
     if (shown === '') {
         // Clearing removes only a typed weight; an Apple Health weight is not the user's to clear.
         if (journal.value.weight?.source === 'manual') void patch({ weight_kg: null })
-        else show(journal.value)
+        else resetDraft.weight_kg()
         return
     }
-    if (!(shown > 0)) return show(journal.value)
+    if (!(shown > 0)) return resetDraft.weight_kg()
     const current = journal.value.weight
     if (current && oneDecimal(kgToDisplay(current.kg, weightUnit.value)) === shown) return
     void patch({ weight_kg: displayToKg(shown, weightUnit.value) })
