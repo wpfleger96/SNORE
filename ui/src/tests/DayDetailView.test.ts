@@ -43,6 +43,18 @@ vi.mock('@/components/NightChartsView.vue', async () => {
     }
 })
 
+// Records what the Day page hands the notes card; the card has its own tests.
+vi.mock('@/components/NightJournalCard.vue', async () => {
+    const { defineComponent, h } = await vi.importActual<typeof import('vue')>('vue')
+    return {
+        default: defineComponent({
+            name: 'NightJournalCard',
+            props: ['nightDate', 'initial', 'selection', 'canWrite'],
+            setup: () => () => h('div', { class: 'journal-card-stub' }),
+        }),
+    }
+})
+
 import { getDay, getDayExperimental, getNightTimeline } from '@/api/days'
 import type { NightTimeline } from '@/types'
 import type { WaveformCacheRegistry } from '@/utils/waveformCache'
@@ -385,6 +397,23 @@ describe('DayDetailView night charts', () => {
 
         expect(wrapper.text()).toContain('Night charts')
         expect(wrapper.find('.night-charts-stub').text()).toBe('device 1')
+    })
+
+    it('test_chart_selection_reaches_notes_card_as_wall_clock', async () => {
+        vi.mocked(getNightTimeline).mockResolvedValue(makeTimeline())
+        const wrapper = await mountDay(makeDay())
+        const card = wrapper.findComponent({ name: 'NightJournalCard' })
+        expect(card.props('selection')).toBeNull()
+
+        wrapper.findComponent({ name: 'NightChartsView' }).vm.$emit('selection', {
+            start: 3600,
+            end: 3690,
+        })
+        await flushPromises()
+        expect(card.props('selection')).toEqual({
+            start: '2026-05-03T23:00:00',
+            end: '2026-05-03T23:01:30',
+        })
     })
 
     it('test_section_absent_without_an_enabled_session', async () => {

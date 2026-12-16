@@ -38,6 +38,28 @@
                                 <span v-if="profile.created_at" class="profile-date">
                                     {{ formatDate(profile.created_at) }}
                                 </span>
+                                <span class="profile-height">
+                                    <label :for="`height-${profile.id}`">
+                                        Height ({{ heightUnit }})
+                                    </label>
+                                    <input
+                                        :id="`height-${profile.id}`"
+                                        type="number"
+                                        inputmode="decimal"
+                                        min="0"
+                                        step="0.1"
+                                        class="field-input height-input"
+                                        :value="shownHeight(profile)"
+                                        :disabled="!canWrite"
+                                        @change="saveHeight(profile, $event)"
+                                    />
+                                    <span
+                                        v-if="profile.height?.source === 'apple_health'"
+                                        class="source-tag"
+                                    >
+                                        from Apple Health
+                                    </span>
+                                </span>
                             </div>
                             <div class="profile-badges">
                                 <span v-if="profile.id === activeProfileId" class="active-badge">
@@ -98,10 +120,13 @@ import { Button } from '@/components/ui/button'
 import { listProfiles, createProfile, updateProfile, setDefaultProfile } from '@/api/profiles'
 import { useAuth } from '@/composables/useAuth'
 import { useDateFormat } from '@/composables/useDateFormat'
+import { useUnits } from '@/composables/useUnits'
+import { cmToDisplay, displayToCm, oneDecimal } from '@/utils/journal'
 import type { ProfileResponse } from '@/types'
 
 const { activeProfileId, canWrite, refreshStatus } = useAuth()
 const { formatDate, loadDateFormat } = useDateFormat()
+const { heightUnit, loadUnits } = useUnits()
 
 const profiles = ref<ProfileResponse[]>([])
 const loading = ref(true)
@@ -118,7 +143,8 @@ async function loadProfiles() {
     loading.value = true
     fetchError.value = null
     try {
-        profiles.value = await listProfiles()
+        // Units first, so a height is never shown or typed in the wrong unit.
+        ;[profiles.value] = await Promise.all([listProfiles(), loadUnits()])
     } catch (e: unknown) {
         fetchError.value = e instanceof Error ? e.message : 'Failed to load profiles'
     } finally {
@@ -159,6 +185,36 @@ async function saveRename(profileId: number) {
         refreshStatus().catch(() => {})
     } catch (e: unknown) {
         actionError.value = e instanceof Error ? e.message : 'Rename failed'
+    }
+}
+
+/** The height BMI uses (typed, or Apple Health's) in the preferred unit; blank when none. */
+function shownHeight(profile: ProfileResponse): number | '' {
+    return profile.height ? oneDecimal(cmToDisplay(profile.height.cm, heightUnit.value)) : ''
+}
+
+async function saveHeight(profile: ProfileResponse, event: Event) {
+    const input = event.target as HTMLInputElement
+    const shown = input.value === '' ? null : Number(input.value)
+    if (shown !== null && !(shown > 0)) {
+        input.value = String(shownHeight(profile))
+        return
+    }
+    // Blank clears only a typed height; an Apple Health height stays.
+    if (shown === null && profile.height_cm == null) {
+        input.value = String(shownHeight(profile))
+        return
+    }
+    actionError.value = null
+    try {
+        const updated = await updateProfile(profile.id, {
+            height_cm: shown === null ? null : displayToCm(shown, heightUnit.value),
+        })
+        const idx = profiles.value.findIndex((p) => p.id === profile.id)
+        if (idx !== -1) profiles.value[idx] = updated
+    } catch (e: unknown) {
+        actionError.value = e instanceof Error ? e.message : 'Failed to save height'
+        input.value = String(shownHeight(profile))
     }
 }
 
@@ -242,6 +298,28 @@ async function handleCreate() {
 .profile-date {
     font-size: 0.75rem;
     color: var(--color-muted-foreground);
+}
+
+.profile-height {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+    margin-top: 0.25rem;
+    font-size: 0.75rem;
+    color: var(--color-muted-foreground);
+}
+
+.height-input {
+    width: 5.5rem;
+    padding: 0.125rem 0.375rem;
+}
+
+.source-tag {
+    padding: 0 0.375rem;
+    border-radius: 999px;
+    font-size: 0.7rem;
+    font-weight: 500;
+    background: var(--color-muted);
 }
 
 .profile-name-input {

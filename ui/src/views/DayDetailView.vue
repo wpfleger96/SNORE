@@ -94,6 +94,13 @@
             />
         </div>
 
+        <NightJournalCard
+            :night-date="data.date"
+            :initial="data.journal"
+            :selection="bookmarkSelection"
+            :can-write="canWrite"
+        />
+
         <p class="mb-6">
             <RouterLink :to="`/days/${data.date}/experimental`" class="session-link">
                 Experimental breath analysis →
@@ -377,6 +384,7 @@
                 :timeline="timeline"
                 :device-id="timeline.device_id"
                 :cache-registry="cacheRegistry"
+                @selection="(w) => (chartSelection = w)"
             />
         </div>
 
@@ -436,6 +444,11 @@ import type { DayDetail, NightTimeline } from '@/types'
 import { createWaveformCacheRegistry } from '@/utils/waveformCache'
 import { formatDateWithWeekday, formatTimeOffset, secToHours } from '@/utils/formatting'
 import ErrorState from '@/components/ErrorState.vue'
+import NightJournalCard from '@/components/NightJournalCard.vue'
+import { useAuth } from '@/composables/useAuth'
+import { useUnits } from '@/composables/useUnits'
+import { addSecondsToWallClock } from '@/utils/journal'
+import type { ZoomWindow } from '@/utils/zoomMath'
 
 const props = defineProps<{ dayDate: string }>()
 
@@ -457,6 +470,20 @@ function routeDevice(): number | undefined {
 }
 const deviceId = ref<number | undefined>(routeDevice())
 const cacheRegistry = createWaveformCacheRegistry()
+const { canWrite } = useAuth()
+const { loadUnits } = useUnits()
+
+// The charts' zoom window is the range a new bookmark covers, as device wall-clock times.
+const chartSelection = shallowRef<ZoomWindow | null>(null)
+const bookmarkSelection = computed(() => {
+    const start = timeline.value?.night_start
+    const w = chartSelection.value
+    if (!start || !w) return null
+    return {
+        start: addSecondsToWallClock(start, w.start),
+        end: addSecondsToWallClock(start, w.end),
+    }
+})
 
 const deviceIds = computed(() =>
     timeline.value?.device_id == null
@@ -485,6 +512,7 @@ async function reload(): Promise<void> {
     error.value = null
     try {
         let nightError: string | null = null
+        // Units load with the day, so the notes card never shows a weight in the wrong unit.
         const [day, night] = await Promise.all([
             orNull(getDay(props.dayDate, deviceId.value, thisController.signal)),
             // The charts are additive: a timeline failure leaves the rest of the page intact.
@@ -494,10 +522,12 @@ async function reload(): Promise<void> {
                     return null
                 },
             ),
+            loadUnits(),
         ])
         if (controller !== thisController) return
         data.value = day
         timeline.value = night
+        chartSelection.value = null
         timelineError.value = nightError
         if (night?.device_id != null) deviceId.value = night.device_id
     } catch (err: unknown) {
