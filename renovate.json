@@ -1,4 +1,22 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["github>wpfleger96/github-config//renovate-config/default"]
+  "extends": ["github>wpfleger96/github-config//renovate-config/default"],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Track the Flutter version CI pins, so lock files resolve under the same Flutter",
+      "managerFilePatterns": ["/^\\.github/workflows/mobile\\.yml$/"],
+      "matchStrings": ["FLUTTER_VERSION: \"(?<currentValue>[^\"]+)\""],
+      "depNameTemplate": "flutter",
+      "datasourceTemplate": "flutter-version"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "built_value_generator still requires built_collection ^5, so a major bump can't resolve in the generated API client.",
+      "matchPackageNames": ["built_collection"],
+      "matchUpdateTypes": ["major"],
+      "enabled": false
+    }
+  ]
 }
