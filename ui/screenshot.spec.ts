@@ -22,6 +22,7 @@ import {
     flowWaveformFixture,
     dateListFixture,
     dataRangeFixture,
+    daySearchFixture,
 } from './tests/fixtures/api-fixtures'
 
 function routeApi(route: Route) {
@@ -59,6 +60,7 @@ function routeApi(route: Route) {
     if (url.includes('/sessions/1470/waveforms'))
         return route.fulfill({ json: flowWaveformFixture })
     if (url.includes('/sessions/1470')) return route.fulfill({ json: sessionDetailFixture })
+    if (url.includes('/days/search')) return route.fulfill({ json: daySearchFixture })
     if (url.includes('/days/dates')) return route.fulfill({ json: dateListFixture })
     if (/\/days\/[^/]+\/experimental/.test(url))
         return route.fulfill({ json: dayExperimentalFixture })
@@ -252,5 +254,18 @@ test('dashboard dark (mobile)', async ({ page }, testInfo) => {
     await page.waitForSelector('[data-slot="sheet-content"]', { state: 'hidden' })
     await page.waitForTimeout(300)
     await page.screenshot({ path: shotPath(testInfo, 'dashboard-dark') })
+    await expectNoHorizontalOverflow(page, testInfo)
+})
+
+test('daily-search', async ({ page }, testInfo) => {
+    await page.goto('/search?c=ahi%7C%3C%7C5&c=feeling%7C%3E%3D%7C7')
+    await page.waitForSelector('[data-testid="search-result"]')
+    await expect(page.getByTestId('condition-row')).toHaveCount(2)
+    await expect(page.getByTestId('search-result')).toHaveCount(2)
+    await page.getByTestId('search-result').first().getByRole('link').click()
+    await expect(page).toHaveURL(/\/days\/2026-04-06\?device=1/)
+    await page.goBack()
+    await page.waitForSelector('[data-testid="search-result"]')
+    await page.screenshot({ path: shotPath(testInfo, 'daily-search') })
     await expectNoHorizontalOverflow(page, testInfo)
 })

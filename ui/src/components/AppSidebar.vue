@@ -13,6 +13,10 @@
                 <List class="h-4 w-4" />
                 <span>Sessions</span>
             </RouterLink>
+            <RouterLink to="/search" class="nav-item">
+                <Search class="h-4 w-4" />
+                <span>Daily Search</span>
+            </RouterLink>
             <RouterLink to="/equipment" class="nav-item">
                 <HardDrive class="h-4 w-4" />
                 <span>Equipment</span>
@@ -163,6 +167,7 @@ import {
     LogOut,
     Moon,
     Pill,
+    Search,
     Server,
     Settings,
     Sun,

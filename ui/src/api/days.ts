@@ -1,11 +1,13 @@
 import { isAxiosError } from 'axios'
-import { apiGet } from './client'
+import { apiGet, apiPost } from './client'
 import type {
     PaginatedResponse,
     DayListItem,
     DayDetail,
     DayExperimentalMetrics,
     DateListResponse,
+    DaySearchRequest,
+    NightSearchResult,
     NightChannel,
     NightTimeline,
 } from '@/types'
@@ -30,6 +32,11 @@ export const getDay = apiGet<DayDetail, [date: string, deviceId?: number, signal
 
 export const getDayExperimental = apiGet<DayExperimentalMetrics, [date: string]>(
     (date) => `/days/${date}/experimental`,
+)
+
+export const searchDays = apiPost<PaginatedResponse<NightSearchResult>, [body: DaySearchRequest]>(
+    '/days/search',
+    (body) => ({ data: body }),
 )
 
 export const getDates = apiGet<DateListResponse>('/days/dates')
