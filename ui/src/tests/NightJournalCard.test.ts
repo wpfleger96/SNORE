@@ -146,6 +146,28 @@ describe('NightJournalCard', () => {
         expect((notes.element as HTMLTextAreaElement).value).toBe('new')
     })
 
+    it('test_pending_notes_save_keeps_newer_notes_being_typed', async () => {
+        let resolveNotes!: (j: NightJournalRead) => void
+        vi.mocked(updateJournal).mockImplementationOnce(
+            () => new Promise((r) => (resolveNotes = r)),
+        )
+        const w = mountCard({ notes: 'old' })
+        const notes = w.find('#journal-notes')
+        await notes.setValue('first edit')
+        await notes.trigger('blur')
+        await notes.setValue('second edit still being typed')
+
+        resolveNotes({ notes: 'first edit' })
+        await flushPromises()
+        expect((notes.element as HTMLTextAreaElement).value).toBe('second edit still being typed')
+
+        vi.mocked(updateJournal).mockResolvedValueOnce({ notes: 'second edit still being typed' })
+        await notes.trigger('blur')
+        expect(updateJournal).toHaveBeenLastCalledWith(NIGHT, {
+            notes: 'second edit still being typed',
+        })
+    })
+
     it('test_stale_save_response_is_ignored', async () => {
         let resolveFirst!: (j: NightJournalRead) => void
         vi.mocked(updateJournal)
