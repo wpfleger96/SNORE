@@ -7,6 +7,14 @@ part of 'health_kit_quantity_sample.dart';
 // **************************************************************************
 
 const HealthKitQuantitySampleRecordTypeEnum
+    _$healthKitQuantitySampleRecordTypeEnum_hKQuantityTypeIdentifierBodyMass =
+    const HealthKitQuantitySampleRecordTypeEnum._(
+        'hKQuantityTypeIdentifierBodyMass');
+const HealthKitQuantitySampleRecordTypeEnum
+    _$healthKitQuantitySampleRecordTypeEnum_hKQuantityTypeIdentifierHeight =
+    const HealthKitQuantitySampleRecordTypeEnum._(
+        'hKQuantityTypeIdentifierHeight');
+const HealthKitQuantitySampleRecordTypeEnum
     _$healthKitQuantitySampleRecordTypeEnum_hKQuantityTypeIdentifierOxygenSaturation =
     const HealthKitQuantitySampleRecordTypeEnum._(
         'hKQuantityTypeIdentifierOxygenSaturation');
@@ -22,6 +30,10 @@ const HealthKitQuantitySampleRecordTypeEnum
 HealthKitQuantitySampleRecordTypeEnum
     _$healthKitQuantitySampleRecordTypeEnumValueOf(String name) {
   switch (name) {
+    case 'hKQuantityTypeIdentifierBodyMass':
+      return _$healthKitQuantitySampleRecordTypeEnum_hKQuantityTypeIdentifierBodyMass;
+    case 'hKQuantityTypeIdentifierHeight':
+      return _$healthKitQuantitySampleRecordTypeEnum_hKQuantityTypeIdentifierHeight;
     case 'hKQuantityTypeIdentifierOxygenSaturation':
       return _$healthKitQuantitySampleRecordTypeEnum_hKQuantityTypeIdentifierOxygenSaturation;
     case 'hKQuantityTypeIdentifierRespiratoryRate':
@@ -36,6 +48,8 @@ HealthKitQuantitySampleRecordTypeEnum
 final BuiltSet<HealthKitQuantitySampleRecordTypeEnum>
     _$healthKitQuantitySampleRecordTypeEnumValues = BuiltSet<
         HealthKitQuantitySampleRecordTypeEnum>(const <HealthKitQuantitySampleRecordTypeEnum>[
+  _$healthKitQuantitySampleRecordTypeEnum_hKQuantityTypeIdentifierBodyMass,
+  _$healthKitQuantitySampleRecordTypeEnum_hKQuantityTypeIdentifierHeight,
   _$healthKitQuantitySampleRecordTypeEnum_hKQuantityTypeIdentifierOxygenSaturation,
   _$healthKitQuantitySampleRecordTypeEnum_hKQuantityTypeIdentifierRespiratoryRate,
   _$healthKitQuantitySampleRecordTypeEnum_hKQuantityTypeIdentifierAppleSleepingBreathingDisturbances,
@@ -48,6 +62,8 @@ Serializer<HealthKitQuantitySampleRecordTypeEnum>
 class _$HealthKitQuantitySampleRecordTypeEnumSerializer
     implements PrimitiveSerializer<HealthKitQuantitySampleRecordTypeEnum> {
   static const Map<String, Object> _toWire = const <String, Object>{
+    'hKQuantityTypeIdentifierBodyMass': 'HKQuantityTypeIdentifierBodyMass',
+    'hKQuantityTypeIdentifierHeight': 'HKQuantityTypeIdentifierHeight',
     'hKQuantityTypeIdentifierOxygenSaturation':
         'HKQuantityTypeIdentifierOxygenSaturation',
     'hKQuantityTypeIdentifierRespiratoryRate':
@@ -56,6 +72,8 @@ class _$HealthKitQuantitySampleRecordTypeEnumSerializer
         'HKQuantityTypeIdentifierAppleSleepingBreathingDisturbances',
   };
   static const Map<Object, String> _fromWire = const <Object, String>{
+    'HKQuantityTypeIdentifierBodyMass': 'hKQuantityTypeIdentifierBodyMass',
+    'HKQuantityTypeIdentifierHeight': 'hKQuantityTypeIdentifierHeight',
     'HKQuantityTypeIdentifierOxygenSaturation':
         'hKQuantityTypeIdentifierOxygenSaturation',
     'HKQuantityTypeIdentifierRespiratoryRate':

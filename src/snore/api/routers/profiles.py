@@ -82,7 +82,7 @@ async def list_profiles(actor: RequireAuth, db: DbDep) -> list[ProfileResponse]:
             is_default=(p.id == default_id),
             timezone=p.timezone,
             height_cm=p.height_cm,
-            height=resolve_height(p),
+            height=await resolve_height(db, p),
         )
         for p in profiles
     ]
@@ -108,7 +108,7 @@ async def create_profile(
         is_default=(profile.id == default_id),
         timezone=profile.timezone,
         height_cm=profile.height_cm,
-        height=resolve_height(profile),
+        height=await resolve_height(db, profile),
     )
 
 
@@ -150,5 +150,5 @@ async def update_profile(
         is_default=(profile.id == default_id),
         timezone=profile.timezone,
         height_cm=profile.height_cm,
-        height=resolve_height(profile),
+        height=await resolve_height(db, profile),
     )

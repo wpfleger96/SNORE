@@ -39,6 +39,8 @@ abstract class HealthSamplesBatchSamplesInner
     r'HKCategoryTypeIdentifierSleepAnalysis': HealthKitSleepSample,
     r'HKQuantityTypeIdentifierAppleSleepingBreathingDisturbances':
         HealthKitQuantitySample,
+    r'HKQuantityTypeIdentifierBodyMass': HealthKitQuantitySample,
+    r'HKQuantityTypeIdentifierHeight': HealthKitQuantitySample,
     r'HKQuantityTypeIdentifierOxygenSaturation': HealthKitQuantitySample,
     r'HKQuantityTypeIdentifierRespiratoryRate': HealthKitQuantitySample,
   };
@@ -67,6 +69,12 @@ extension HealthSamplesBatchSamplesInnerDiscriminatorExt
       return r'HKQuantityTypeIdentifierAppleSleepingBreathingDisturbances';
     }
     if (this is HealthKitQuantitySample) {
+      return r'HKQuantityTypeIdentifierBodyMass';
+    }
+    if (this is HealthKitQuantitySample) {
+      return r'HKQuantityTypeIdentifierHeight';
+    }
+    if (this is HealthKitQuantitySample) {
       return r'HKQuantityTypeIdentifierOxygenSaturation';
     }
     if (this is HealthKitQuantitySample) {
@@ -84,6 +92,12 @@ extension HealthSamplesBatchSamplesInnerBuilderDiscriminatorExt
     }
     if (this is HealthKitQuantitySampleBuilder) {
       return r'HKQuantityTypeIdentifierAppleSleepingBreathingDisturbances';
+    }
+    if (this is HealthKitQuantitySampleBuilder) {
+      return r'HKQuantityTypeIdentifierBodyMass';
+    }
+    if (this is HealthKitQuantitySampleBuilder) {
+      return r'HKQuantityTypeIdentifierHeight';
     }
     if (this is HealthKitQuantitySampleBuilder) {
       return r'HKQuantityTypeIdentifierOxygenSaturation';
@@ -143,6 +157,8 @@ class _$HealthSamplesBatchSamplesInnerSerializer
       HealthKitQuantitySample,
       HealthKitQuantitySample,
       HealthKitQuantitySample,
+      HealthKitQuantitySample,
+      HealthKitQuantitySample,
     ];
     Object oneOfResult;
     Type oneOfType;
@@ -155,6 +171,20 @@ class _$HealthSamplesBatchSamplesInnerSerializer
         oneOfType = HealthKitSleepSample;
         break;
       case r'HKQuantityTypeIdentifierAppleSleepingBreathingDisturbances':
+        oneOfResult = serializers.deserialize(
+          oneOfDataSrc,
+          specifiedType: FullType(HealthKitQuantitySample),
+        ) as HealthKitQuantitySample;
+        oneOfType = HealthKitQuantitySample;
+        break;
+      case r'HKQuantityTypeIdentifierBodyMass':
+        oneOfResult = serializers.deserialize(
+          oneOfDataSrc,
+          specifiedType: FullType(HealthKitQuantitySample),
+        ) as HealthKitQuantitySample;
+        oneOfType = HealthKitQuantitySample;
+        break;
+      case r'HKQuantityTypeIdentifierHeight':
         oneOfResult = serializers.deserialize(
           oneOfDataSrc,
           specifiedType: FullType(HealthKitQuantitySample),
@@ -188,6 +218,14 @@ class _$HealthSamplesBatchSamplesInnerSerializer
 }
 
 class HealthSamplesBatchSamplesInnerRecordTypeEnum extends EnumClass {
+  @BuiltValueEnumConst(wireName: r'HKQuantityTypeIdentifierBodyMass')
+  static const HealthSamplesBatchSamplesInnerRecordTypeEnum
+      hKQuantityTypeIdentifierBodyMass =
+      _$healthSamplesBatchSamplesInnerRecordTypeEnum_hKQuantityTypeIdentifierBodyMass;
+  @BuiltValueEnumConst(wireName: r'HKQuantityTypeIdentifierHeight')
+  static const HealthSamplesBatchSamplesInnerRecordTypeEnum
+      hKQuantityTypeIdentifierHeight =
+      _$healthSamplesBatchSamplesInnerRecordTypeEnum_hKQuantityTypeIdentifierHeight;
   @BuiltValueEnumConst(wireName: r'HKQuantityTypeIdentifierOxygenSaturation')
   static const HealthSamplesBatchSamplesInnerRecordTypeEnum
       hKQuantityTypeIdentifierOxygenSaturation =

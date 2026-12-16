@@ -13,9 +13,11 @@ from datetime import date, datetime
 from typing import Any
 
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from snore.database import models
 from snore.exceptions import NotFoundError
+from snore.parsers.apple_health.normalize import BODY_MASS_TYPE, HEIGHT_TYPE
 from snore.services._base import ProfileScopedService
 from snore.services.schemas import (
     JournalWeight,
@@ -32,6 +34,8 @@ __all__ = [
     "resolve_height",
 ]
 
+# Every resolver picks the same sample: the latest start, then the newest row.
+_LATEST_FIRST = (models.HealthSample.start_time.desc(), models.HealthSample.id.desc())
 _JOURNAL_FIELDS = frozenset({"notes", "feeling", "weight_kg"})
 _BOOKMARK_FIELDS = frozenset({"start_time", "end_time", "note"})
 
@@ -44,11 +48,35 @@ def calculate_bmi(weight_kg: float | None, height_cm: float | None) -> float | N
     return round(weight_kg / (height_m * height_m), 1)
 
 
-def resolve_height(profile: models.Profile) -> ProfileHeight | None:
-    """The height BMI uses: the hand-entered one (Apple Health fallback comes later)."""
-    if profile.height_cm is None:
-        return None
-    return ProfileHeight(cm=profile.height_cm, source="manual")
+async def resolve_height(
+    db_session: AsyncSession, profile: models.Profile
+) -> ProfileHeight | None:
+    """The height BMI uses: the typed one, else the latest Apple Health height."""
+    if profile.height_cm is not None:
+        return ProfileHeight(cm=profile.height_cm, source="manual")
+    apple_cm = (
+        await db_session.execute(
+            select(models.HealthSample.value_num)
+            .where(
+                models.HealthSample.profile_id == profile.id,
+                models.HealthSample.record_type == HEIGHT_TYPE,
+            )
+            .order_by(*_LATEST_FIRST)
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    return ProfileHeight(cm=apple_cm, source="apple_health") if apple_cm else None
+
+
+def _night_weight(
+    manual_kg: float | None, apple_kg: float | None
+) -> JournalWeight | None:
+    """The typed weight wins; the night's latest Apple Health weight fills in."""
+    if manual_kg is not None:
+        return JournalWeight(kg=manual_kg, source="manual")
+    if apple_kg is not None:
+        return JournalWeight(kg=apple_kg, source="apple_health")
+    return None
 
 
 class JournalService(ProfileScopedService):
@@ -71,16 +99,15 @@ class JournalService(ProfileScopedService):
             .scalars()
             .all()
         )
-        weight_kg = entry.weight_kg if entry else None
+        weight = _night_weight(
+            entry.weight_kg if entry else None,
+            (await self._apple_weights([night_date])).get(night_date),
+        )
         return NightJournalRead(
             notes=entry.notes if entry else None,
             feeling=entry.feeling if entry else None,
-            weight=(
-                JournalWeight(kg=weight_kg, source="manual")
-                if weight_kg is not None
-                else None
-            ),
-            bmi=calculate_bmi(weight_kg, await self._height_cm()),
+            weight=weight,
+            bmi=calculate_bmi(weight.kg if weight else None, await self._height_cm()),
             bookmarks=[NightBookmarkRead.model_validate(b) for b in bookmarks],
         )
 
@@ -137,19 +164,23 @@ class JournalService(ProfileScopedService):
                 )
             ).scalars()
         )
+        by_night = {e.night_date: e for e in entries}
+        apple = await self._apple_weights(night_dates)
         height_cm = await self._height_cm()
-        result = {
-            e.night_date: NightJournalSummary(
-                feeling=e.feeling,
-                weight_kg=e.weight_kg,
-                bmi=calculate_bmi(e.weight_kg, height_cm),
-                has_notes=e.notes is not None,
-                has_bookmarks=e.night_date in bookmarked,
+        result = {}
+        for night_date in by_night.keys() | bookmarked | apple.keys():
+            entry = by_night.get(night_date)
+            weight = _night_weight(
+                entry.weight_kg if entry else None, apple.get(night_date)
             )
-            for e in entries
-        }
-        for night_date in bookmarked - result.keys():
-            result[night_date] = NightJournalSummary(has_bookmarks=True)
+            weight_kg = weight.kg if weight else None
+            result[night_date] = NightJournalSummary(
+                feeling=entry.feeling if entry else None,
+                weight_kg=weight_kg,
+                bmi=calculate_bmi(weight_kg, height_cm),
+                has_notes=entry is not None and entry.notes is not None,
+                has_bookmarks=night_date in bookmarked,
+            )
         return result
 
     async def create_bookmark(
@@ -203,8 +234,24 @@ class JournalService(ProfileScopedService):
     async def _height_cm(self) -> float | None:
         """The resolved height BMI uses, as the profile endpoints report it."""
         profile = await self.db_session.get(models.Profile, self.profile_id)
-        height = resolve_height(profile) if profile else None
+        height = await resolve_height(self.db_session, profile) if profile else None
         return height.cm if height else None
+
+    async def _apple_weights(self, night_dates: Collection[date]) -> dict[date, float]:
+        """Each night's latest Apple Health weight, for nights that have one."""
+        rows = (
+            await self.db_session.execute(
+                select(models.HealthSample.night_date, models.HealthSample.value_num)
+                .where(
+                    models.HealthSample.profile_id == self.profile_id,
+                    models.HealthSample.record_type == BODY_MASS_TYPE,
+                    models.HealthSample.night_date.in_(night_dates),
+                )
+                .order_by(models.HealthSample.start_time, models.HealthSample.id)
+            )
+        ).all()
+        # Ascending order, so the latest sample of each night is written last.
+        return {row.night_date: row.value_num for row in rows}
 
     async def _owned_bookmark(self, bookmark_id: int) -> models.NightBookmark:
         """Foreign id → NotFoundError, not 403, matching MaskLogService."""

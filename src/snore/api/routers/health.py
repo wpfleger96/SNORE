@@ -25,7 +25,9 @@ from snore.auth.actor import ActorContext
 from snore.database.models import Profile
 from snore.parsers.apple_health.models import RawHealthRecord
 from snore.parsers.apple_health.normalize import (
+    BODY_MASS_TYPE,
     BREATHING_DISTURBANCES_TYPE,
+    HEIGHT_TYPE,
     RESPIRATORY_RATE_TYPE,
     SPO2_TYPE,
     quantity_value,
@@ -90,6 +92,8 @@ async def get_night_samples(
 # HealthKit reports each type in one fixed unit (provisional until the
 # on-device check of HealthKit data).
 _HEALTHKIT_UNITS: dict[str, str] = {
+    BODY_MASS_TYPE: "kg",
+    HEIGHT_TYPE: "cm",
     SPO2_TYPE: "%",
     RESPIRATORY_RATE_TYPE: "count/min",
     BREATHING_DISTURBANCES_TYPE: "count",
@@ -114,8 +118,9 @@ def _to_record(sample: HealthKitSample) -> RawHealthRecord:
     if isinstance(sample, HealthKitSleepSample):
         value_text = sample.value_text
     else:
-        value_num = quantity_value(sample.record_type, sample.value_num)
-        unit = _HEALTHKIT_UNITS[sample.record_type]
+        value_num, unit = quantity_value(
+            sample.record_type, sample.value_num, _HEALTHKIT_UNITS[sample.record_type]
+        )
     return RawHealthRecord(
         record_type=sample.record_type,
         source_name=sample.source_name,

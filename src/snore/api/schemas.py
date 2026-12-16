@@ -690,6 +690,8 @@ class HealthKitSleepSample(_HealthKitSampleBase):
 
 class HealthKitQuantitySample(_HealthKitSampleBase):
     record_type: Literal[
+        "HKQuantityTypeIdentifierBodyMass",
+        "HKQuantityTypeIdentifierHeight",
         "HKQuantityTypeIdentifierOxygenSaturation",
         "HKQuantityTypeIdentifierRespiratoryRate",
         "HKQuantityTypeIdentifierAppleSleepingBreathingDisturbances",
