@@ -12,7 +12,14 @@ function isoDaysAgo(n: number): string {
 }
 
 function day(date: string, overrides: Partial<DayListItem> = {}): DayListItem {
-    return { date, device_id: 1, session_count: 1, ...overrides }
+    return {
+        date,
+        device_id: 1,
+        session_count: 1,
+        has_notes: false,
+        has_bookmarks: false,
+        ...overrides,
+    }
 }
 
 function titleFor(days: DayListItem[], date: string): string | undefined {

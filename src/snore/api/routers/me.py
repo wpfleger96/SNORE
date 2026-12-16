@@ -110,6 +110,8 @@ class PasswordChangeRequest(BaseModel):
 class UserPreferences(BaseModel):
     landing_page: Literal["dashboard", "sessions", "stats"] = "dashboard"
     date_format: Literal["iso", "locale", "short"] = "iso"
+    weight_unit: Literal["kg", "lb"] = "kg"
+    height_unit: Literal["cm", "in"] = "cm"
 
 
 class UserPreferencesUpdate(BaseModel):
@@ -117,6 +119,8 @@ class UserPreferencesUpdate(BaseModel):
 
     landing_page: Literal["dashboard", "sessions", "stats"] | None = None
     date_format: Literal["iso", "locale", "short"] | None = None
+    weight_unit: Literal["kg", "lb"] | None = None
+    height_unit: Literal["cm", "in"] | None = None
 
 
 # ---------------------------------------------------------------------------

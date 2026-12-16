@@ -10,6 +10,10 @@ class _$ProfileResponse extends ProfileResponse {
   @override
   final DateTime createdAt;
   @override
+  final ProfileHeight? height;
+  @override
+  final num? heightCm;
+  @override
   final int id;
   @override
   final bool isDefault;
@@ -25,6 +29,8 @@ class _$ProfileResponse extends ProfileResponse {
 
   _$ProfileResponse._(
       {required this.createdAt,
+      this.height,
+      this.heightCm,
       required this.id,
       required this.isDefault,
       required this.name,
@@ -43,6 +49,8 @@ class _$ProfileResponse extends ProfileResponse {
     if (identical(other, this)) return true;
     return other is ProfileResponse &&
         createdAt == other.createdAt &&
+        height == other.height &&
+        heightCm == other.heightCm &&
         id == other.id &&
         isDefault == other.isDefault &&
         name == other.name &&
@@ -54,6 +62,8 @@ class _$ProfileResponse extends ProfileResponse {
   int get hashCode {
     var _$hash = 0;
     _$hash = $jc(_$hash, createdAt.hashCode);
+    _$hash = $jc(_$hash, height.hashCode);
+    _$hash = $jc(_$hash, heightCm.hashCode);
     _$hash = $jc(_$hash, id.hashCode);
     _$hash = $jc(_$hash, isDefault.hashCode);
     _$hash = $jc(_$hash, name.hashCode);
@@ -67,6 +77,8 @@ class _$ProfileResponse extends ProfileResponse {
   String toString() {
     return (newBuiltValueToStringHelper(r'ProfileResponse')
           ..add('createdAt', createdAt)
+          ..add('height', height)
+          ..add('heightCm', heightCm)
           ..add('id', id)
           ..add('isDefault', isDefault)
           ..add('name', name)
@@ -83,6 +95,14 @@ class ProfileResponseBuilder
   DateTime? _createdAt;
   DateTime? get createdAt => _$this._createdAt;
   set createdAt(DateTime? createdAt) => _$this._createdAt = createdAt;
+
+  ProfileHeightBuilder? _height;
+  ProfileHeightBuilder get height => _$this._height ??= ProfileHeightBuilder();
+  set height(ProfileHeightBuilder? height) => _$this._height = height;
+
+  num? _heightCm;
+  num? get heightCm => _$this._heightCm;
+  set heightCm(num? heightCm) => _$this._heightCm = heightCm;
 
   int? _id;
   int? get id => _$this._id;
@@ -112,6 +132,8 @@ class ProfileResponseBuilder
     final $v = _$v;
     if ($v != null) {
       _createdAt = $v.createdAt;
+      _height = $v.height?.toBuilder();
+      _heightCm = $v.heightCm;
       _id = $v.id;
       _isDefault = $v.isDefault;
       _name = $v.name;
@@ -136,20 +158,35 @@ class ProfileResponseBuilder
   ProfileResponse build() => _build();
 
   _$ProfileResponse _build() {
-    final _$result = _$v ??
-        _$ProfileResponse._(
-          createdAt: BuiltValueNullFieldError.checkNotNull(
-              createdAt, r'ProfileResponse', 'createdAt'),
-          id: BuiltValueNullFieldError.checkNotNull(
-              id, r'ProfileResponse', 'id'),
-          isDefault: BuiltValueNullFieldError.checkNotNull(
-              isDefault, r'ProfileResponse', 'isDefault'),
-          name: BuiltValueNullFieldError.checkNotNull(
-              name, r'ProfileResponse', 'name'),
-          timezone: timezone,
-          userId: BuiltValueNullFieldError.checkNotNull(
-              userId, r'ProfileResponse', 'userId'),
-        );
+    _$ProfileResponse _$result;
+    try {
+      _$result = _$v ??
+          _$ProfileResponse._(
+            createdAt: BuiltValueNullFieldError.checkNotNull(
+                createdAt, r'ProfileResponse', 'createdAt'),
+            height: _height?.build(),
+            heightCm: heightCm,
+            id: BuiltValueNullFieldError.checkNotNull(
+                id, r'ProfileResponse', 'id'),
+            isDefault: BuiltValueNullFieldError.checkNotNull(
+                isDefault, r'ProfileResponse', 'isDefault'),
+            name: BuiltValueNullFieldError.checkNotNull(
+                name, r'ProfileResponse', 'name'),
+            timezone: timezone,
+            userId: BuiltValueNullFieldError.checkNotNull(
+                userId, r'ProfileResponse', 'userId'),
+          );
+    } catch (_) {
+      late String _$failedField;
+      try {
+        _$failedField = 'height';
+        _height?.build();
+      } catch (e) {
+        throw BuiltValueNestedFieldError(
+            r'ProfileResponse', _$failedField, e.toString());
+      }
+      rethrow;
+    }
     replace(_$result);
     return _$result;
   }

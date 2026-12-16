@@ -42,6 +42,12 @@ class _$DayDetail extends DayDetail {
   @override
   final num? epapMin;
   @override
+  final int? feeling;
+  @override
+  final bool? hasBookmarks;
+  @override
+  final bool? hasNotes;
+  @override
   final HealthNightSummaryRead? healthSleep;
   @override
   final num? hi;
@@ -51,6 +57,8 @@ class _$DayDetail extends DayDetail {
   final int? hypopneas;
   @override
   final IndexSource? indexSource;
+  @override
+  final NightJournalRead? journal;
   @override
   final num? leak95th;
   @override
@@ -123,11 +131,15 @@ class _$DayDetail extends DayDetail {
       this.epapMean,
       this.epapMedian,
       this.epapMin,
+      this.feeling,
+      this.hasBookmarks,
+      this.hasNotes,
       this.healthSleep,
       this.hi,
       this.hiComputed,
       this.hypopneas,
       this.indexSource,
+      this.journal,
       this.leak95th,
       this.leak995th,
       this.leakMax,
@@ -182,11 +194,15 @@ class _$DayDetail extends DayDetail {
         epapMean == other.epapMean &&
         epapMedian == other.epapMedian &&
         epapMin == other.epapMin &&
+        feeling == other.feeling &&
+        hasBookmarks == other.hasBookmarks &&
+        hasNotes == other.hasNotes &&
         healthSleep == other.healthSleep &&
         hi == other.hi &&
         hiComputed == other.hiComputed &&
         hypopneas == other.hypopneas &&
         indexSource == other.indexSource &&
+        journal == other.journal &&
         leak95th == other.leak95th &&
         leak995th == other.leak995th &&
         leakMax == other.leakMax &&
@@ -234,11 +250,15 @@ class _$DayDetail extends DayDetail {
     _$hash = $jc(_$hash, epapMean.hashCode);
     _$hash = $jc(_$hash, epapMedian.hashCode);
     _$hash = $jc(_$hash, epapMin.hashCode);
+    _$hash = $jc(_$hash, feeling.hashCode);
+    _$hash = $jc(_$hash, hasBookmarks.hashCode);
+    _$hash = $jc(_$hash, hasNotes.hashCode);
     _$hash = $jc(_$hash, healthSleep.hashCode);
     _$hash = $jc(_$hash, hi.hashCode);
     _$hash = $jc(_$hash, hiComputed.hashCode);
     _$hash = $jc(_$hash, hypopneas.hashCode);
     _$hash = $jc(_$hash, indexSource.hashCode);
+    _$hash = $jc(_$hash, journal.hashCode);
     _$hash = $jc(_$hash, leak95th.hashCode);
     _$hash = $jc(_$hash, leak995th.hashCode);
     _$hash = $jc(_$hash, leakMax.hashCode);
@@ -288,11 +308,15 @@ class _$DayDetail extends DayDetail {
           ..add('epapMean', epapMean)
           ..add('epapMedian', epapMedian)
           ..add('epapMin', epapMin)
+          ..add('feeling', feeling)
+          ..add('hasBookmarks', hasBookmarks)
+          ..add('hasNotes', hasNotes)
           ..add('healthSleep', healthSleep)
           ..add('hi', hi)
           ..add('hiComputed', hiComputed)
           ..add('hypopneas', hypopneas)
           ..add('indexSource', indexSource)
+          ..add('journal', journal)
           ..add('leak95th', leak95th)
           ..add('leak995th', leak995th)
           ..add('leakMax', leakMax)
@@ -396,6 +420,18 @@ class DayDetailBuilder implements Builder<DayDetail, DayDetailBuilder> {
   num? get epapMin => _$this._epapMin;
   set epapMin(num? epapMin) => _$this._epapMin = epapMin;
 
+  int? _feeling;
+  int? get feeling => _$this._feeling;
+  set feeling(int? feeling) => _$this._feeling = feeling;
+
+  bool? _hasBookmarks;
+  bool? get hasBookmarks => _$this._hasBookmarks;
+  set hasBookmarks(bool? hasBookmarks) => _$this._hasBookmarks = hasBookmarks;
+
+  bool? _hasNotes;
+  bool? get hasNotes => _$this._hasNotes;
+  set hasNotes(bool? hasNotes) => _$this._hasNotes = hasNotes;
+
   HealthNightSummaryReadBuilder? _healthSleep;
   HealthNightSummaryReadBuilder get healthSleep =>
       _$this._healthSleep ??= HealthNightSummaryReadBuilder();
@@ -418,6 +454,11 @@ class DayDetailBuilder implements Builder<DayDetail, DayDetailBuilder> {
   IndexSource? get indexSource => _$this._indexSource;
   set indexSource(IndexSource? indexSource) =>
       _$this._indexSource = indexSource;
+
+  NightJournalReadBuilder? _journal;
+  NightJournalReadBuilder get journal =>
+      _$this._journal ??= NightJournalReadBuilder();
+  set journal(NightJournalReadBuilder? journal) => _$this._journal = journal;
 
   num? _leak95th;
   num? get leak95th => _$this._leak95th;
@@ -558,11 +599,15 @@ class DayDetailBuilder implements Builder<DayDetail, DayDetailBuilder> {
       _epapMean = $v.epapMean;
       _epapMedian = $v.epapMedian;
       _epapMin = $v.epapMin;
+      _feeling = $v.feeling;
+      _hasBookmarks = $v.hasBookmarks;
+      _hasNotes = $v.hasNotes;
       _healthSleep = $v.healthSleep?.toBuilder();
       _hi = $v.hi;
       _hiComputed = $v.hiComputed;
       _hypopneas = $v.hypopneas;
       _indexSource = $v.indexSource;
+      _journal = $v.journal?.toBuilder();
       _leak95th = $v.leak95th;
       _leak995th = $v.leak995th;
       _leakMax = $v.leakMax;
@@ -630,11 +675,15 @@ class DayDetailBuilder implements Builder<DayDetail, DayDetailBuilder> {
             epapMean: epapMean,
             epapMedian: epapMedian,
             epapMin: epapMin,
+            feeling: feeling,
+            hasBookmarks: hasBookmarks,
+            hasNotes: hasNotes,
             healthSleep: _healthSleep?.build(),
             hi: hi,
             hiComputed: hiComputed,
             hypopneas: hypopneas,
             indexSource: indexSource,
+            journal: _journal?.build(),
             leak95th: leak95th,
             leak995th: leak995th,
             leakMax: leakMax,
@@ -670,6 +719,9 @@ class DayDetailBuilder implements Builder<DayDetail, DayDetailBuilder> {
 
         _$failedField = 'healthSleep';
         _healthSleep?.build();
+
+        _$failedField = 'journal';
+        _journal?.build();
 
         _$failedField = 'leakRedline';
         _leakRedline?.build();

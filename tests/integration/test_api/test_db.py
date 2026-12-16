@@ -550,6 +550,8 @@ class TestDbResetMultiuser:
             "health_sample_uuids",
             "import_job_records",
             "mask_log",
+            "night_bookmarks",
+            "night_journal",
             "sessions",
             "settings",
             "statistics",

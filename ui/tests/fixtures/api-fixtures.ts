@@ -257,6 +257,8 @@ export const daysFixture: PaginatedResponse<DayListItem> = {
         {
             date: '2026-04-06',
             device_id: 1,
+            has_notes: false,
+            has_bookmarks: false,
             session_count: 1,
             total_therapy_hours: 9.59,
             ahi: 0.52,
@@ -266,6 +268,8 @@ export const daysFixture: PaginatedResponse<DayListItem> = {
         {
             date: '2026-04-05',
             device_id: 1,
+            has_notes: false,
+            has_bookmarks: false,
             session_count: 1,
             total_therapy_hours: 7.95,
             ahi: 0.38,
@@ -275,6 +279,8 @@ export const daysFixture: PaginatedResponse<DayListItem> = {
         {
             date: '2026-04-04',
             device_id: 1,
+            has_notes: false,
+            has_bookmarks: false,
             session_count: 1,
             total_therapy_hours: 8.78,
             ahi: 0.34,
@@ -284,6 +290,8 @@ export const daysFixture: PaginatedResponse<DayListItem> = {
         {
             date: '2026-04-03',
             device_id: 1,
+            has_notes: false,
+            has_bookmarks: false,
             session_count: 1,
             total_therapy_hours: 9.13,
             ahi: 0.77,
@@ -293,6 +301,8 @@ export const daysFixture: PaginatedResponse<DayListItem> = {
         {
             date: '2026-04-02',
             device_id: 1,
+            has_notes: false,
+            has_bookmarks: false,
             session_count: 1,
             total_therapy_hours: 8.54,
             ahi: 0.47,
@@ -302,6 +312,8 @@ export const daysFixture: PaginatedResponse<DayListItem> = {
         {
             date: '2026-04-01',
             device_id: 1,
+            has_notes: false,
+            has_bookmarks: false,
             session_count: 1,
             total_therapy_hours: 2.32,
             ahi: 0.43,
@@ -311,6 +323,8 @@ export const daysFixture: PaginatedResponse<DayListItem> = {
         {
             date: '2026-03-31',
             device_id: 1,
+            has_notes: false,
+            has_bookmarks: false,
             session_count: 1,
             total_therapy_hours: 8.23,
             ahi: 0.24,
@@ -320,6 +334,8 @@ export const daysFixture: PaginatedResponse<DayListItem> = {
         {
             date: '2026-03-30',
             device_id: 1,
+            has_notes: false,
+            has_bookmarks: false,
             session_count: 1,
             total_therapy_hours: 10.02,
             ahi: 0.3,
@@ -329,6 +345,8 @@ export const daysFixture: PaginatedResponse<DayListItem> = {
         {
             date: '2026-03-29',
             device_id: 1,
+            has_notes: false,
+            has_bookmarks: false,
             session_count: 1,
             total_therapy_hours: 3.56,
             ahi: 0.56,
@@ -338,6 +356,8 @@ export const daysFixture: PaginatedResponse<DayListItem> = {
         {
             date: '2026-03-28',
             device_id: 1,
+            has_notes: false,
+            has_bookmarks: false,
             session_count: 1,
             total_therapy_hours: 5.9,
             ahi: 1.19,
@@ -347,6 +367,8 @@ export const daysFixture: PaginatedResponse<DayListItem> = {
         {
             date: '2026-03-27',
             device_id: 1,
+            has_notes: false,
+            has_bookmarks: false,
             session_count: 1,
             total_therapy_hours: 9.13,
             ahi: 1.42,
@@ -356,6 +378,8 @@ export const daysFixture: PaginatedResponse<DayListItem> = {
         {
             date: '2026-03-26',
             device_id: 1,
+            has_notes: false,
+            has_bookmarks: false,
             session_count: 1,
             total_therapy_hours: 7.89,
             ahi: 0.25,
@@ -365,6 +389,8 @@ export const daysFixture: PaginatedResponse<DayListItem> = {
         {
             date: '2026-03-25',
             device_id: 1,
+            has_notes: false,
+            has_bookmarks: false,
             session_count: 1,
             total_therapy_hours: 5.52,
             ahi: 0.54,
@@ -374,6 +400,8 @@ export const daysFixture: PaginatedResponse<DayListItem> = {
         {
             date: '2026-03-24',
             device_id: 1,
+            has_notes: false,
+            has_bookmarks: false,
             session_count: 1,
             total_therapy_hours: 3.13,
             ahi: 1.28,
@@ -383,6 +411,8 @@ export const daysFixture: PaginatedResponse<DayListItem> = {
         {
             date: '2026-03-23',
             device_id: 1,
+            has_notes: false,
+            has_bookmarks: false,
             session_count: 1,
             total_therapy_hours: 8.82,
             ahi: 0.45,
@@ -392,6 +422,8 @@ export const daysFixture: PaginatedResponse<DayListItem> = {
         {
             date: '2026-03-22',
             device_id: 1,
+            has_notes: false,
+            has_bookmarks: false,
             session_count: 1,
             total_therapy_hours: 8.5,
             ahi: 0.59,
@@ -401,6 +433,8 @@ export const daysFixture: PaginatedResponse<DayListItem> = {
         {
             date: '2026-03-21',
             device_id: 1,
+            has_notes: false,
+            has_bookmarks: false,
             session_count: 1,
             total_therapy_hours: 9.51,
             ahi: 0.32,
@@ -410,6 +444,8 @@ export const daysFixture: PaginatedResponse<DayListItem> = {
         {
             date: '2026-03-20',
             device_id: 1,
+            has_notes: false,
+            has_bookmarks: false,
             session_count: 1,
             total_therapy_hours: 4.83,
             ahi: 0.83,
@@ -419,6 +455,8 @@ export const daysFixture: PaginatedResponse<DayListItem> = {
         {
             date: '2026-03-19',
             device_id: 1,
+            has_notes: false,
+            has_bookmarks: false,
             session_count: 1,
             total_therapy_hours: 9.33,
             ahi: 0.54,
@@ -428,6 +466,8 @@ export const daysFixture: PaginatedResponse<DayListItem> = {
         {
             date: '2026-03-18',
             device_id: 1,
+            has_notes: false,
+            has_bookmarks: false,
             session_count: 1,
             total_therapy_hours: 8.92,
             ahi: 0.45,
@@ -437,6 +477,8 @@ export const daysFixture: PaginatedResponse<DayListItem> = {
         {
             date: '2026-03-17',
             device_id: 1,
+            has_notes: false,
+            has_bookmarks: false,
             session_count: 1,
             total_therapy_hours: 7.73,
             ahi: 0.13,
@@ -446,6 +488,8 @@ export const daysFixture: PaginatedResponse<DayListItem> = {
         {
             date: '2026-03-16',
             device_id: 1,
+            has_notes: false,
+            has_bookmarks: false,
             session_count: 1,
             total_therapy_hours: 9.32,
             ahi: 0.32,
@@ -455,6 +499,8 @@ export const daysFixture: PaginatedResponse<DayListItem> = {
         {
             date: '2026-03-15',
             device_id: 1,
+            has_notes: false,
+            has_bookmarks: false,
             session_count: 1,
             total_therapy_hours: 7.72,
             ahi: 0.0,
@@ -464,6 +510,8 @@ export const daysFixture: PaginatedResponse<DayListItem> = {
         {
             date: '2026-03-14',
             device_id: 1,
+            has_notes: false,
+            has_bookmarks: false,
             session_count: 1,
             total_therapy_hours: 4.92,
             ahi: 1.02,
@@ -473,6 +521,8 @@ export const daysFixture: PaginatedResponse<DayListItem> = {
         {
             date: '2026-03-12',
             device_id: 1,
+            has_notes: false,
+            has_bookmarks: false,
             session_count: 1,
             total_therapy_hours: 9.15,
             ahi: 1.09,
@@ -482,6 +532,8 @@ export const daysFixture: PaginatedResponse<DayListItem> = {
         {
             date: '2026-03-11',
             device_id: 1,
+            has_notes: false,
+            has_bookmarks: false,
             session_count: 1,
             total_therapy_hours: 8.23,
             ahi: 0.12,
@@ -491,6 +543,8 @@ export const daysFixture: PaginatedResponse<DayListItem> = {
         {
             date: '2026-03-10',
             device_id: 1,
+            has_notes: false,
+            has_bookmarks: false,
             session_count: 1,
             total_therapy_hours: 8.79,
             ahi: 0.57,
@@ -500,6 +554,8 @@ export const daysFixture: PaginatedResponse<DayListItem> = {
         {
             date: '2026-03-09',
             device_id: 1,
+            has_notes: false,
+            has_bookmarks: false,
             session_count: 1,
             total_therapy_hours: 7.42,
             ahi: 0.27,
@@ -509,6 +565,8 @@ export const daysFixture: PaginatedResponse<DayListItem> = {
         {
             date: '2026-03-08',
             device_id: 1,
+            has_notes: false,
+            has_bookmarks: false,
             session_count: 1,
             total_therapy_hours: 7.32,
             ahi: 0.27,

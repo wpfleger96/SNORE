@@ -3,6 +3,7 @@
 //
 
 // ignore_for_file: unused_element
+import 'package:snore_api/src/model/profile_height.dart';
 import 'package:built_value/built_value.dart';
 import 'package:built_value/serializer.dart';
 
@@ -12,6 +13,8 @@ part 'profile_response.g.dart';
 ///
 /// Properties:
 /// * [createdAt]
+/// * [height]
+/// * [heightCm]
 /// * [id]
 /// * [isDefault]
 /// * [name]
@@ -22,6 +25,12 @@ abstract class ProfileResponse
     implements Built<ProfileResponse, ProfileResponseBuilder> {
   @BuiltValueField(wireName: r'created_at')
   DateTime get createdAt;
+
+  @BuiltValueField(wireName: r'height')
+  ProfileHeight? get height;
+
+  @BuiltValueField(wireName: r'height_cm')
+  num? get heightCm;
 
   @BuiltValueField(wireName: r'id')
   int get id;
@@ -69,6 +78,20 @@ class _$ProfileResponseSerializer
       object.createdAt,
       specifiedType: const FullType(DateTime),
     );
+    if (object.height != null) {
+      yield r'height';
+      yield serializers.serialize(
+        object.height,
+        specifiedType: const FullType.nullable(ProfileHeight),
+      );
+    }
+    if (object.heightCm != null) {
+      yield r'height_cm';
+      yield serializers.serialize(
+        object.heightCm,
+        specifiedType: const FullType.nullable(num),
+      );
+    }
     yield r'id';
     yield serializers.serialize(
       object.id,
@@ -127,6 +150,22 @@ class _$ProfileResponseSerializer
             specifiedType: const FullType(DateTime),
           ) as DateTime;
           result.createdAt = valueDes;
+          break;
+        case r'height':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType.nullable(ProfileHeight),
+          ) as ProfileHeight?;
+          if (valueDes == null) continue;
+          result.height.replace(valueDes);
+          break;
+        case r'height_cm':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType.nullable(num),
+          ) as num?;
+          if (valueDes == null) continue;
+          result.heightCm = valueDes;
           break;
         case r'id':
           final valueDes = serializers.deserialize(

@@ -157,6 +157,14 @@ class ProfileService:
         profile.timezone = timezone
         return profile
 
+    async def set_height(
+        self, user_id: int, profile_id: int, height_cm: float | None
+    ) -> models.Profile:
+        """Set or clear the profile's hand-entered height."""
+        profile = await self._get_live(user_id, profile_id)
+        profile.height_cm = height_cm
+        return profile
+
     async def _get_live(self, user_id: int, profile_id: int) -> models.Profile:
         stmt = select(models.Profile).where(
             models.Profile.id == profile_id,

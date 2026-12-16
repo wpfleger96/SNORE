@@ -43,6 +43,7 @@ from sqlalchemy import (
     Integer,
     LargeBinary,
     MetaData,
+    SmallInteger,
     String,
     Text,
     UniqueConstraint,
@@ -379,7 +380,8 @@ class Profile(Base):
     first_name: Mapped[str | None] = mapped_column(String(100))
     last_name: Mapped[str | None] = mapped_column(String(100))
     date_of_birth: Mapped[date | None] = mapped_column(Date)
-    height_cm: Mapped[int | None] = mapped_column(Integer)
+    # Hand-entered height; BMI is derived from it and each night's weight.
+    height_cm: Mapped[float | None] = mapped_column(Float)
     # User-declared IANA timezone name (e.g. "America/New_York").  Labeling
     # metadata only (A6): device wall-clock timestamps stay naive — this never
     # rewrites timestamps or fabricates UTC offsets.
@@ -418,6 +420,18 @@ class Profile(Base):
     )
     health_nightly_summaries = relationship(
         "HealthNightlySummary",
+        back_populates="profile",
+        cascade="all, delete-orphan",
+        lazy="raise",
+    )
+    night_journals = relationship(
+        "NightJournal",
+        back_populates="profile",
+        cascade="all, delete-orphan",
+        lazy="raise",
+    )
+    night_bookmarks = relationship(
+        "NightBookmark",
         back_populates="profile",
         cascade="all, delete-orphan",
         lazy="raise",
@@ -521,6 +535,72 @@ class MaskLogEntry(Base):
 
     def __repr__(self) -> str:
         return f"<MaskLogEntry(id={self.id}, profile_id={self.profile_id}, brand={self.brand}, model={self.model}, style={self.style})>"
+
+
+class NightJournal(Base):
+    """The user's own data for one night: notes, feeling and weight.
+
+    Keyed by profile and noon-split night date (like HealthNightlySummary), not
+    by Day, so it survives device changes and re-imports that rebuild Days.
+    """
+
+    __tablename__ = "night_journal"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    profile_id: Mapped[int] = mapped_column(
+        ForeignKey("profiles.id", ondelete="CASCADE")
+    )
+    night_date: Mapped[date] = mapped_column(Date)
+    notes: Mapped[str | None] = mapped_column(Text)
+    # 0-100, shown as 0-10.0; NULL means not set, so 0 is a real score.
+    feeling: Mapped[int | None] = mapped_column(SmallInteger)
+    # Hand-entered weight.
+    weight_kg: Mapped[float | None] = mapped_column(Float)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utc_now)
+    updated_at: Mapped[datetime] = mapped_column(
+        UTCDateTime, default=utc_now, onupdate=utc_now
+    )
+
+    profile = relationship("Profile", back_populates="night_journals", lazy="raise")
+
+    __table_args__ = (
+        UniqueConstraint("profile_id", "night_date", name="uq_night_journal_night"),
+        CheckConstraint(
+            "feeling IS NULL OR (feeling >= 0 AND feeling <= 100)",
+            name="chk_night_journal_feeling",
+        ),
+        CheckConstraint(
+            "weight_kg IS NULL OR (weight_kg > 0 AND weight_kg < 700)",
+            name="chk_night_journal_weight",
+        ),
+    )
+
+
+class NightBookmark(Base):
+    """A user-marked time range in one night, with an optional note."""
+
+    __tablename__ = "night_bookmarks"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    profile_id: Mapped[int] = mapped_column(
+        ForeignKey("profiles.id", ondelete="CASCADE")
+    )
+    night_date: Mapped[date] = mapped_column(Date)
+    # Device wall-clock times, like session times: no timezone, never convert.
+    start_time: Mapped[datetime] = mapped_column(DateTime)
+    end_time: Mapped[datetime] = mapped_column(DateTime)
+    note: Mapped[str | None] = mapped_column(String(500))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utc_now)
+    updated_at: Mapped[datetime] = mapped_column(
+        UTCDateTime, default=utc_now, onupdate=utc_now
+    )
+
+    profile = relationship("Profile", back_populates="night_bookmarks", lazy="raise")
+
+    __table_args__ = (
+        CheckConstraint("end_time >= start_time", name="chk_night_bookmark_range"),
+        Index("ix_night_bookmarks_profile_night", "profile_id", "night_date"),
+    )
 
 
 # ---------------------------------------------------------------------------

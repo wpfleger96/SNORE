@@ -97,6 +97,7 @@ import 'package:snore_api/src/model/invite_item.dart';
 import 'package:snore_api/src/model/invite_lookup_request.dart';
 import 'package:snore_api/src/model/invite_redeem_request.dart';
 import 'package:snore_api/src/model/job_response.dart';
+import 'package:snore_api/src/model/journal_weight.dart';
 import 'package:snore_api/src/model/lane_completeness.dart';
 import 'package:snore_api/src/model/lane_marker.dart';
 import 'package:snore_api/src/model/large_leak_span.dart';
@@ -113,7 +114,12 @@ import 'package:snore_api/src/model/mcp_status.dart';
 import 'package:snore_api/src/model/me_response.dart';
 import 'package:snore_api/src/model/message_response.dart';
 import 'package:snore_api/src/model/mode_result.dart';
+import 'package:snore_api/src/model/night_bookmark_create_request.dart';
+import 'package:snore_api/src/model/night_bookmark_read.dart';
+import 'package:snore_api/src/model/night_bookmark_update_request.dart';
 import 'package:snore_api/src/model/night_channel.dart';
+import 'package:snore_api/src/model/night_journal_read.dart';
+import 'package:snore_api/src/model/night_journal_update_request.dart';
 import 'package:snore_api/src/model/night_overlap.dart';
 import 'package:snore_api/src/model/night_segment.dart';
 import 'package:snore_api/src/model/night_session.dart';
@@ -132,6 +138,7 @@ import 'package:snore_api/src/model/pipeline_jobs_list_response.dart';
 import 'package:snore_api/src/model/precheck_file_entry.dart';
 import 'package:snore_api/src/model/precheck_request.dart';
 import 'package:snore_api/src/model/precheck_response.dart';
+import 'package:snore_api/src/model/profile_height.dart';
 import 'package:snore_api/src/model/profile_info.dart';
 import 'package:snore_api/src/model/profile_response.dart';
 import 'package:snore_api/src/model/rera_event.dart';
@@ -280,6 +287,7 @@ part 'serializers.g.dart';
   InviteLookupRequest,
   InviteRedeemRequest,
   JobResponse,
+  JournalWeight,
   LaneCompleteness,
   LaneMarker,
   LargeLeakSpan,
@@ -296,7 +304,12 @@ part 'serializers.g.dart';
   MeResponse,
   MessageResponse,
   ModeResult,
+  NightBookmarkCreateRequest,
+  NightBookmarkRead,
+  NightBookmarkUpdateRequest,
   NightChannel,
+  NightJournalRead,
+  NightJournalUpdateRequest,
   NightOverlap,
   NightSegment,
   NightSession,
@@ -315,6 +328,7 @@ part 'serializers.g.dart';
   PrecheckFileEntry,
   PrecheckRequest,
   PrecheckResponse,
+  ProfileHeight,
   ProfileInfo,
   ProfileResponse,
   RERAEvent,

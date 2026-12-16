@@ -17,6 +17,9 @@ part 'day_list_item.g.dart';
 /// * [ahiComputed]
 /// * [date]
 /// * [deviceId]
+/// * [feeling]
+/// * [hasBookmarks] - The night has user bookmarks
+/// * [hasNotes] - The night has user notes
 /// * [indexSource]
 /// * [sessionCount]
 /// * [totalTherapyHours]
@@ -34,6 +37,17 @@ abstract class DayListItem implements Built<DayListItem, DayListItemBuilder> {
   @BuiltValueField(wireName: r'device_id')
   int get deviceId;
 
+  @BuiltValueField(wireName: r'feeling')
+  int? get feeling;
+
+  /// The night has user bookmarks
+  @BuiltValueField(wireName: r'has_bookmarks')
+  bool? get hasBookmarks;
+
+  /// The night has user notes
+  @BuiltValueField(wireName: r'has_notes')
+  bool? get hasNotes;
+
   @BuiltValueField(wireName: r'index_source')
   IndexSource? get indexSource;
   // enum indexSourceEnum {  device,  derived,  };
@@ -49,7 +63,9 @@ abstract class DayListItem implements Built<DayListItem, DayListItemBuilder> {
   factory DayListItem([void updates(DayListItemBuilder b)]) = _$DayListItem;
 
   @BuiltValueHook(initializeBuilder: true)
-  static void _defaults(DayListItemBuilder b) => b;
+  static void _defaults(DayListItemBuilder b) => b
+    ..hasBookmarks = false
+    ..hasNotes = false;
 
   @BuiltValueSerializer(custom: true)
   static Serializer<DayListItem> get serializer => _$DayListItemSerializer();
@@ -91,6 +107,27 @@ class _$DayListItemSerializer implements PrimitiveSerializer<DayListItem> {
       object.deviceId,
       specifiedType: const FullType(int),
     );
+    if (object.feeling != null) {
+      yield r'feeling';
+      yield serializers.serialize(
+        object.feeling,
+        specifiedType: const FullType.nullable(int),
+      );
+    }
+    if (object.hasBookmarks != null) {
+      yield r'has_bookmarks';
+      yield serializers.serialize(
+        object.hasBookmarks,
+        specifiedType: const FullType(bool),
+      );
+    }
+    if (object.hasNotes != null) {
+      yield r'has_notes';
+      yield serializers.serialize(
+        object.hasNotes,
+        specifiedType: const FullType(bool),
+      );
+    }
     if (object.indexSource != null) {
       yield r'index_source';
       yield serializers.serialize(
@@ -164,6 +201,28 @@ class _$DayListItemSerializer implements PrimitiveSerializer<DayListItem> {
             specifiedType: const FullType(int),
           ) as int;
           result.deviceId = valueDes;
+          break;
+        case r'feeling':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType.nullable(int),
+          ) as int?;
+          if (valueDes == null) continue;
+          result.feeling = valueDes;
+          break;
+        case r'has_bookmarks':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType(bool),
+          ) as bool;
+          result.hasBookmarks = valueDes;
+          break;
+        case r'has_notes':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType(bool),
+          ) as bool;
+          result.hasNotes = valueDes;
           break;
         case r'index_source':
           final valueDes = serializers.deserialize(

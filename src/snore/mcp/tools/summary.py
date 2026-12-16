@@ -26,6 +26,7 @@ from snore.constants import COMPLIANCE_THRESHOLD_HOURS
 from snore.database import models
 from snore.services.breath.dtos import NightlyRespiratoryValue, RespiratoryChannel
 from snore.services.event_service import device_event_types, reported_counts
+from snore.services.journal_service import JournalService, NightJournalSummary
 
 if TYPE_CHECKING:
     from fastmcp import FastMCP
@@ -166,9 +167,13 @@ async def get_nightly_summary(
     reported_by_device = await device_event_types(
         db_session, {d.device_id for d in day_rows}
     )
+    journal = await JournalService(db_session, profile_id).summaries(
+        {d.date for d in day_rows}
+    )
     nights: list[NightlyRow] = []
 
     for day in day_rows:
+        night_journal = journal.get(day.date, NightJournalSummary())
         night = bs_by_night.get((day.device_id, day.date))
         usage_h = day.total_therapy_hours
 
@@ -190,6 +195,10 @@ async def get_nightly_summary(
                 leak_95th_lpm=day.leak_95th,
                 spo2_mean_pct=day.spo2_mean,
                 device_id=day.device_id,
+                feeling=night_journal.feeling,
+                weight_kg=night_journal.weight_kg,
+                bmi=night_journal.bmi,
+                has_notes=night_journal.has_notes,
                 **_respiratory_fields(night),
                 **_device_stat_fields(night).model_dump(),
             )

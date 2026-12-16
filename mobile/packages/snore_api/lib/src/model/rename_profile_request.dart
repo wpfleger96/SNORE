@@ -12,6 +12,7 @@ part 'rename_profile_request.g.dart';
 ///
 /// Properties:
 /// * [default_]
+/// * [heightCm]
 /// * [name]
 /// * [timezone]
 @BuiltValue()
@@ -19,6 +20,9 @@ abstract class RenameProfileRequest
     implements Built<RenameProfileRequest, RenameProfileRequestBuilder> {
   @BuiltValueField(wireName: r'default')
   bool? get default_;
+
+  @BuiltValueField(wireName: r'height_cm')
+  num? get heightCm;
 
   @BuiltValueField(wireName: r'name')
   String? get name;
@@ -60,6 +64,13 @@ class _$RenameProfileRequestSerializer
       yield serializers.serialize(
         object.default_,
         specifiedType: const FullType.nullable(bool),
+      );
+    }
+    if (object.heightCm != null) {
+      yield r'height_cm';
+      yield serializers.serialize(
+        object.heightCm,
+        specifiedType: const FullType.nullable(num),
       );
     }
     if (object.name != null) {
@@ -108,6 +119,14 @@ class _$RenameProfileRequestSerializer
           ) as bool?;
           if (valueDes == null) continue;
           result.default_ = valueDes;
+          break;
+        case r'height_cm':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType.nullable(num),
+          ) as num?;
+          if (valueDes == null) continue;
+          result.heightCm = valueDes;
           break;
         case r'name':
           final valueDes = serializers.deserialize(

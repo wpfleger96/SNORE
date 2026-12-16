@@ -16,6 +16,12 @@ class _$DayListItem extends DayListItem {
   @override
   final int deviceId;
   @override
+  final int? feeling;
+  @override
+  final bool? hasBookmarks;
+  @override
+  final bool? hasNotes;
+  @override
   final IndexSource? indexSource;
   @override
   final int sessionCount;
@@ -30,6 +36,9 @@ class _$DayListItem extends DayListItem {
       this.ahiComputed,
       required this.date,
       required this.deviceId,
+      this.feeling,
+      this.hasBookmarks,
+      this.hasNotes,
       this.indexSource,
       required this.sessionCount,
       this.totalTherapyHours})
@@ -49,6 +58,9 @@ class _$DayListItem extends DayListItem {
         ahiComputed == other.ahiComputed &&
         date == other.date &&
         deviceId == other.deviceId &&
+        feeling == other.feeling &&
+        hasBookmarks == other.hasBookmarks &&
+        hasNotes == other.hasNotes &&
         indexSource == other.indexSource &&
         sessionCount == other.sessionCount &&
         totalTherapyHours == other.totalTherapyHours;
@@ -61,6 +73,9 @@ class _$DayListItem extends DayListItem {
     _$hash = $jc(_$hash, ahiComputed.hashCode);
     _$hash = $jc(_$hash, date.hashCode);
     _$hash = $jc(_$hash, deviceId.hashCode);
+    _$hash = $jc(_$hash, feeling.hashCode);
+    _$hash = $jc(_$hash, hasBookmarks.hashCode);
+    _$hash = $jc(_$hash, hasNotes.hashCode);
     _$hash = $jc(_$hash, indexSource.hashCode);
     _$hash = $jc(_$hash, sessionCount.hashCode);
     _$hash = $jc(_$hash, totalTherapyHours.hashCode);
@@ -75,6 +90,9 @@ class _$DayListItem extends DayListItem {
           ..add('ahiComputed', ahiComputed)
           ..add('date', date)
           ..add('deviceId', deviceId)
+          ..add('feeling', feeling)
+          ..add('hasBookmarks', hasBookmarks)
+          ..add('hasNotes', hasNotes)
           ..add('indexSource', indexSource)
           ..add('sessionCount', sessionCount)
           ..add('totalTherapyHours', totalTherapyHours))
@@ -101,6 +119,18 @@ class DayListItemBuilder implements Builder<DayListItem, DayListItemBuilder> {
   int? get deviceId => _$this._deviceId;
   set deviceId(int? deviceId) => _$this._deviceId = deviceId;
 
+  int? _feeling;
+  int? get feeling => _$this._feeling;
+  set feeling(int? feeling) => _$this._feeling = feeling;
+
+  bool? _hasBookmarks;
+  bool? get hasBookmarks => _$this._hasBookmarks;
+  set hasBookmarks(bool? hasBookmarks) => _$this._hasBookmarks = hasBookmarks;
+
+  bool? _hasNotes;
+  bool? get hasNotes => _$this._hasNotes;
+  set hasNotes(bool? hasNotes) => _$this._hasNotes = hasNotes;
+
   IndexSource? _indexSource;
   IndexSource? get indexSource => _$this._indexSource;
   set indexSource(IndexSource? indexSource) =>
@@ -126,6 +156,9 @@ class DayListItemBuilder implements Builder<DayListItem, DayListItemBuilder> {
       _ahiComputed = $v.ahiComputed;
       _date = $v.date;
       _deviceId = $v.deviceId;
+      _feeling = $v.feeling;
+      _hasBookmarks = $v.hasBookmarks;
+      _hasNotes = $v.hasNotes;
       _indexSource = $v.indexSource;
       _sessionCount = $v.sessionCount;
       _totalTherapyHours = $v.totalTherapyHours;
@@ -156,6 +189,9 @@ class DayListItemBuilder implements Builder<DayListItem, DayListItemBuilder> {
               date, r'DayListItem', 'date'),
           deviceId: BuiltValueNullFieldError.checkNotNull(
               deviceId, r'DayListItem', 'deviceId'),
+          feeling: feeling,
+          hasBookmarks: hasBookmarks,
+          hasNotes: hasNotes,
           indexSource: indexSource,
           sessionCount: BuiltValueNullFieldError.checkNotNull(
               sessionCount, r'DayListItem', 'sessionCount'),

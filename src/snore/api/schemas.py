@@ -68,6 +68,9 @@ __all__ = [
     "MaskLogEntryResponse",
     "MaskLogCreateRequest",
     "MaskLogUpdateRequest",
+    "NightBookmarkCreateRequest",
+    "NightBookmarkUpdateRequest",
+    "NightJournalUpdateRequest",
     "AnalysisJobStatus",
     "AnalysisJobsListResponse",
     "AnalysisJobEnqueued",
@@ -353,6 +356,48 @@ class MaskLogCreateRequest(_MaskLogFields):
 
 class MaskLogUpdateRequest(_MaskLogFields):
     """PATCH body: omitted fields are unchanged; explicit null clears any field."""
+
+
+_JournalNotes = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=10_000)
+]
+_BookmarkNote = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)
+]
+
+
+class NightJournalUpdateRequest(BaseModel):
+    """PATCH body: omitted fields are unchanged; explicit null clears a field."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    notes: _JournalNotes | None = None
+    feeling: Annotated[int, Field(ge=0, le=100)] | None = None
+    weight_kg: Annotated[float, Field(gt=0, lt=700, allow_inf_nan=False)] | None = None
+
+
+class NightBookmarkCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    start_time: NaiveDatetime = Field(description="Device wall-clock start")
+    end_time: NaiveDatetime = Field(description="Device wall-clock end")
+    note: _BookmarkNote | None = None
+
+    @model_validator(mode="after")
+    def _ordered(self) -> NightBookmarkCreateRequest:
+        if self.end_time < self.start_time:
+            raise ValueError("end_time must not be before start_time")
+        return self
+
+
+class NightBookmarkUpdateRequest(BaseModel):
+    """PATCH body: omitted fields are unchanged; explicit null clears the note."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    start_time: NaiveDatetime | None = None
+    end_time: NaiveDatetime | None = None
+    note: _BookmarkNote | None = None
 
 
 def _normalize_response_timestamp(value: datetime) -> datetime:
