@@ -67,7 +67,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, shallowRef } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 import uPlot from 'uplot'
 import { ZoomOut } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
@@ -90,6 +90,11 @@ const props = defineProps<{
     timeline: NightTimeline
     deviceId: number
     cacheRegistry: WaveformCacheRegistry
+}>()
+
+const emit = defineEmits<{
+    /** The selected x range in seconds from night_start; null for the whole night. */
+    selection: [window: ZoomWindow | null]
 }>()
 
 const syncKey = uPlot.sync(`night-sync-${crypto.randomUUID()}`)
@@ -123,6 +128,8 @@ const largeLeakBands = computed(() => largeLeakLaneBands(props.timeline.lanes))
 function onZoom(start: number, end: number): void {
     if (!sameWindow(view.value, { start, end })) view.value = { start, end }
 }
+
+watch(view, (w) => emit('selection', w))
 
 function resetZoom(): void {
     abandonPendingZooms()

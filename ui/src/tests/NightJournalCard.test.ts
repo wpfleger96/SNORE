@@ -1,0 +1,130 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { ref } from 'vue'
+
+vi.mock('@/api/journal', () => ({
+    updateJournal: vi.fn(),
+    createBookmark: vi.fn(),
+    updateBookmark: vi.fn(),
+    deleteBookmark: vi.fn(),
+}))
+
+const weightUnit = ref<'kg' | 'lb'>('kg')
+vi.mock('@/composables/useUnits', () => ({
+    useUnits: () => ({ weightUnit, heightUnit: ref('cm'), loadUnits: vi.fn(), setUnits: vi.fn() }),
+}))
+
+import { createBookmark, updateJournal } from '@/api/journal'
+import NightJournalCard from '@/components/NightJournalCard.vue'
+import type { NightJournalRead } from '@/types'
+
+const NIGHT = '2026-03-01'
+
+function mountCard(
+    initial: NightJournalRead,
+    selection: { start: string; end: string } | null = null,
+) {
+    return mount(NightJournalCard, {
+        props: { nightDate: NIGHT, initial, selection, canWrite: true },
+        global: { stubs: { RouterLink: { template: '<a><slot /></a>' } } },
+    })
+}
+
+beforeEach(() => {
+    vi.clearAllMocks()
+    weightUnit.value = 'kg'
+})
+
+describe('NightJournalCard', () => {
+    it('test_apple_health_weight_shows_tag_and_bmi', () => {
+        const w = mountCard({ weight: { kg: 80, source: 'apple_health' }, bmi: 24.7 })
+        expect(w.text()).toContain('from Apple Health')
+        expect(w.text()).toContain('BMI 24.7')
+    })
+
+    it('test_typed_weight_has_no_tag_and_prompts_for_height', () => {
+        const w = mountCard({ weight: { kg: 80, source: 'manual' }, bmi: null })
+        expect(w.text()).not.toContain('from Apple Health')
+        expect(w.text()).toContain('Set your height in Profiles')
+    })
+
+    it('test_weight_typed_in_pounds_saved_as_kg', async () => {
+        weightUnit.value = 'lb'
+        vi.mocked(updateJournal).mockResolvedValue({ weight: { kg: 80, source: 'manual' } })
+        const w = mountCard({})
+        const input = w.find('#journal-weight')
+        await input.setValue('176.4')
+        await input.trigger('change')
+        const body = vi.mocked(updateJournal).mock.calls[0][1]
+        expect(updateJournal).toHaveBeenCalledWith(NIGHT, expect.any(Object))
+        expect(body.weight_kg).toBeCloseTo(80.015, 2)
+        await flushPromises()
+        expect((input.element as HTMLInputElement).value).toBe('176.4')
+    })
+
+    it('test_clearing_apple_weight_sends_nothing', async () => {
+        const w = mountCard({ weight: { kg: 80, source: 'apple_health' } })
+        const input = w.find('#journal-weight')
+        await input.setValue('')
+        await input.trigger('change')
+        expect(updateJournal).not.toHaveBeenCalled()
+        expect((input.element as HTMLInputElement).value).toBe('80')
+    })
+
+    it('test_clearing_typed_weight_sends_null', async () => {
+        vi.mocked(updateJournal).mockResolvedValue({})
+        const w = mountCard({ weight: { kg: 80, source: 'manual' } })
+        const input = w.find('#journal-weight')
+        await input.setValue('')
+        await input.trigger('change')
+        expect(updateJournal).toHaveBeenCalledWith(NIGHT, { weight_kg: null })
+    })
+
+    it('test_feeling_slider_saves_times_ten', async () => {
+        vi.mocked(updateJournal).mockResolvedValue({ feeling: 73 })
+        const w = mountCard({})
+        const slider = w.find('#journal-feeling')
+        await slider.setValue('7.3')
+        await slider.trigger('change')
+        expect(updateJournal).toHaveBeenCalledWith(NIGHT, { feeling: 73 })
+        await flushPromises()
+        expect(w.text()).toContain('7.3 / 10')
+    })
+
+    it('test_notes_save_on_blur_only_when_changed', async () => {
+        vi.mocked(updateJournal).mockResolvedValue({ notes: 'Mask leaked' })
+        const w = mountCard({ notes: 'Mask leaked' })
+        const notes = w.find('#journal-notes')
+        await notes.trigger('blur')
+        expect(updateJournal).not.toHaveBeenCalled()
+        await notes.setValue('  Mask leaked again ')
+        await notes.trigger('blur')
+        expect(updateJournal).toHaveBeenCalledWith(NIGHT, { notes: 'Mask leaked again' })
+    })
+
+    it('test_bookmark_uses_chart_selection', async () => {
+        const selection = { start: '2026-03-01T23:10:00', end: '2026-03-01T23:12:30' }
+        vi.mocked(createBookmark).mockResolvedValue({
+            id: 5,
+            night_date: NIGHT,
+            start_time: selection.start,
+            end_time: selection.end,
+            note: 'snoring',
+        })
+        const w = mountCard({}, selection)
+        await w.find('.bookmark-add input').setValue('snoring')
+        await w.find('.bookmark-add').trigger('submit')
+        expect(createBookmark).toHaveBeenCalledWith(NIGHT, {
+            start_time: selection.start,
+            end_time: selection.end,
+            note: 'snoring',
+        })
+        await flushPromises()
+        expect(w.find('.bookmark-list').text()).toContain('23:10:00–23:12:30')
+    })
+
+    it('test_bookmark_button_disabled_without_selection', () => {
+        const w = mountCard({})
+        expect(w.find('.bookmark-add button').attributes('disabled')).toBeDefined()
+    })
+})
