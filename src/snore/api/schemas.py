@@ -28,6 +28,8 @@ from snore.services.schemas import (
     HealthSampleRead,
     ImportSource,
     MaskLogEntryResponse,
+    NightSearchResult,
+    NumberCondition,
     RecomputeDaysResult,
     ResetResult,
     RxAllResponse,
@@ -35,6 +37,7 @@ from snore.services.schemas import (
     RxComparisonResponse,
     RxPeriodResponse,
     RxSettingChange,
+    TextCondition,
 )
 
 DISPLAY_NAME_MAX_LEN: int = 150
@@ -68,7 +71,9 @@ __all__ = [
     "MaskLogEntryResponse",
     "MaskLogCreateRequest",
     "MaskLogUpdateRequest",
+    "DaySearchRequest",
     "NightBookmarkCreateRequest",
+    "NightSearchResult",
     "NightBookmarkUpdateRequest",
     "NightJournalUpdateRequest",
     "AnalysisJobStatus",
@@ -374,6 +379,20 @@ class NightJournalUpdateRequest(BaseModel):
     notes: _JournalNotes | None = None
     feeling: Annotated[int, Field(ge=0, le=100)] | None = None
     weight_kg: Annotated[float, Field(gt=0, lt=700, allow_inf_nan=False)] | None = None
+
+
+class DaySearchRequest(BaseModel):
+    """Nights must meet every condition; numbers are in metric units."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    conditions: list[
+        Annotated[NumberCondition | TextCondition, Field(union_mode="left_to_right")]
+    ] = Field(min_length=1, max_length=10)
+    from_date: date | None = None
+    to_date: date | None = None
+    limit: int = Field(default=20, ge=1, le=1000)
+    offset: int = Field(default=0, ge=0)
 
 
 class NightBookmarkCreateRequest(BaseModel):

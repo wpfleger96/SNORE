@@ -50,6 +50,8 @@ Serializers _$serializers = (Serializers().toBuilder()
       ..add(DayDetail.serializer)
       ..add(DayExperimentalMetrics.serializer)
       ..add(DayListItem.serializer)
+      ..add(DaySearchRequest.serializer)
+      ..add(DaySearchRequestConditionsInner.serializer)
       ..add(DeleteDataResult.serializer)
       ..add(DeletePreview.serializer)
       ..add(DeviceChannelStats.serializer)
@@ -132,13 +134,18 @@ Serializers _$serializers = (Serializers().toBuilder()
       ..add(NightJournalRead.serializer)
       ..add(NightJournalUpdateRequest.serializer)
       ..add(NightOverlap.serializer)
+      ..add(NightSearchResult.serializer)
       ..add(NightSegment.serializer)
       ..add(NightSession.serializer)
       ..add(NightSpan.serializer)
       ..add(NightTimeline.serializer)
+      ..add(NumberCondition.serializer)
+      ..add(NumberConditionFieldEnum.serializer)
+      ..add(NumberConditionOpEnum.serializer)
       ..add(PaginatedResponseAnalysisListItem.serializer)
       ..add(PaginatedResponseDayListItem.serializer)
       ..add(PaginatedResponseHealthNightSummaryRead.serializer)
+      ..add(PaginatedResponseNightSearchResult.serializer)
       ..add(PaginatedResponseSessionListItem.serializer)
       ..add(PairCorrelation.serializer)
       ..add(PasswordChangeRequest.serializer)
@@ -192,6 +199,9 @@ Serializers _$serializers = (Serializers().toBuilder()
       ..add(SettingChangeEntry.serializer)
       ..add(SettingsChange.serializer)
       ..add(SyncProfileRequest.serializer)
+      ..add(TextCondition.serializer)
+      ..add(TextConditionFieldEnum.serializer)
+      ..add(TextConditionOpEnum.serializer)
       ..add(TherapySummary.serializer)
       ..add(TimeAtPressure.serializer)
       ..add(TotpChallengeRequest.serializer)
@@ -405,6 +415,10 @@ Serializers _$serializers = (Serializers().toBuilder()
           const FullType(BuiltList, const [const FullType(DayListItem)]),
           () => ListBuilder<DayListItem>())
       ..addBuilderFactory(
+          const FullType(BuiltList,
+              const [const FullType(DaySearchRequestConditionsInner)]),
+          () => ListBuilder<DaySearchRequestConditionsInner>())
+      ..addBuilderFactory(
           const FullType(
               BuiltList, const [const FullType(EventComparisonDetail)]),
           () => ListBuilder<EventComparisonDetail>())
@@ -456,6 +470,9 @@ Serializers _$serializers = (Serializers().toBuilder()
       ..addBuilderFactory(
           const FullType(BuiltList, const [const FullType(NightBookmarkRead)]),
           () => ListBuilder<NightBookmarkRead>())
+      ..addBuilderFactory(
+          const FullType(BuiltList, const [const FullType(NightSearchResult)]),
+          () => ListBuilder<NightSearchResult>())
       ..addBuilderFactory(
           const FullType(BuiltList, const [const FullType(NightSegment)]),
           () => ListBuilder<NightSegment>())

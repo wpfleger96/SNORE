@@ -18,6 +18,7 @@ from snore.services.mask_epoch_service import MaskEpochService
 from snore.services.mask_log_service import MaskLogService
 from snore.services.profile_service import ProfileService
 from snore.services.report_service import ReportService
+from snore.services.search_service import DaySearchService
 from snore.services.session_service import SessionService
 from snore.services.stats_service import StatsService
 from snore.services.waveform_service import WaveformService
@@ -33,6 +34,7 @@ __all__ = [
     "HealthService",
     "ImportService",
     "MaskEpochService",
+    "DaySearchService",
     "JournalService",
     "MaskLogService",
     "ProfileService",

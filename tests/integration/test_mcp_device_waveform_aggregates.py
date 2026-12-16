@@ -944,6 +944,7 @@ class TestDefaultToolsReadNoBreaths:
             "get_settings_changes": day_range,
             "get_period_stats": day_range,
             "get_records": day_range,
+            "search_nights": {"conditions": [{"field": "ahi", "op": ">=", "value": 0}]},
             "get_nightly_summary": day_range,
             "get_night_detail": {"date": d.isoformat()},
             "get_apple_health_nights": day_range,
