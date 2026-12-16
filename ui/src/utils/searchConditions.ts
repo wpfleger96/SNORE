@@ -58,12 +58,21 @@ export function toApiCondition(row: ConditionRow, weightUnit: WeightUnit): Searc
     return { field: row.field, op: row.op, value } as SearchCondition
 }
 
-/** Rows as repeated `c` query values, `field|op|value`, so a search can be bookmarked. */
-export function encodeRows(rows: ConditionRow[]): string[] {
-    return rows.map((r) => [r.field, r.op, r.value].join('|'))
+/**
+ * Rows as repeated `c` query values, `field|op|value`, so a search can be bookmarked.
+ * Weight is stored in kg so a saved URL means the same search under any unit preference.
+ */
+export function encodeRows(rows: ConditionRow[], weightUnit: WeightUnit): string[] {
+    return rows.map((r) => {
+        const value =
+            r.field === 'weight_kg' && weightUnit === 'lb' && isComplete(r)
+                ? String(Number((Number(r.value) / LB_PER_KG).toFixed(3)))
+                : r.value
+        return [r.field, r.op, value].join('|')
+    })
 }
 
-export function decodeRows(values: unknown): ConditionRow[] {
+export function decodeRows(values: unknown, weightUnit: WeightUnit): ConditionRow[] {
     const list = Array.isArray(values) ? values : values == null ? [] : [values]
     return list.flatMap((raw) => {
         if (typeof raw !== 'string') return []
@@ -71,7 +80,16 @@ export function decodeRows(values: unknown): ConditionRow[] {
         if (!field || !(field in FIELD_LABELS)) return []
         const typed = field as SearchField
         if (!opsFor(typed).includes(op as SearchOp)) return []
-        return [{ field: typed, op: op as SearchOp, value: rest.join('|') }]
+        let value = rest.join('|')
+        if (
+            typed === 'weight_kg' &&
+            weightUnit === 'lb' &&
+            Number.isFinite(Number(value)) &&
+            value
+        ) {
+            value = String(Number((Number(value) * LB_PER_KG).toFixed(2)))
+        }
+        return [{ field: typed, op: op as SearchOp, value }]
     })
 }
 

@@ -79,16 +79,41 @@
             <p v-if="results.total === 0" class="text-muted-foreground text-sm">
                 No nights meet every condition.
             </p>
+            <div v-else-if="isMobile" class="card-list">
+                <div
+                    v-for="night in results.items"
+                    :key="`${night.date}-${night.device_id}`"
+                    class="data-card"
+                    data-testid="search-result"
+                >
+                    <div class="data-card-header">
+                        <RouterLink
+                            :to="{
+                                path: `/days/${night.date}`,
+                                query: { device: night.device_id },
+                            }"
+                            class="result-link"
+                        >
+                            {{ formatDateWithWeekday(night.date) }}
+                        </RouterLink>
+                    </div>
+                    <div
+                        v-for="[label, value] in resultCells(night)"
+                        :key="label"
+                        class="data-card-row"
+                    >
+                        <span class="data-card-label">{{ label }}</span>
+                        <span class="data-card-value">{{ value }}</span>
+                    </div>
+                </div>
+            </div>
             <Table v-else>
                 <TableHeader>
                     <TableRow>
                         <TableHead>Night</TableHead>
-                        <TableHead>AHI</TableHead>
-                        <TableHead>Hours</TableHead>
-                        <TableHead>Leak 95th</TableHead>
-                        <TableHead>Feeling</TableHead>
-                        <TableHead>Weight</TableHead>
-                        <TableHead>BMI</TableHead>
+                        <TableHead v-for="label in RESULT_LABELS" :key="label">{{
+                            label
+                        }}</TableHead>
                     </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -108,14 +133,9 @@
                                 {{ formatDateWithWeekday(night.date) }}
                             </RouterLink>
                         </TableCell>
-                        <TableCell>{{ night.ahi?.toFixed(2) ?? '—' }}</TableCell>
-                        <TableCell>{{ night.total_therapy_hours?.toFixed(1) ?? '—' }}</TableCell>
-                        <TableCell>{{ night.leak_95th?.toFixed(1) ?? '—' }}</TableCell>
-                        <TableCell>{{
-                            night.feeling != null ? (night.feeling / 10).toFixed(1) : '—'
+                        <TableCell v-for="[label, value] in resultCells(night)" :key="label">{{
+                            value
                         }}</TableCell>
-                        <TableCell>{{ formatWeight(night.weight_kg, weightUnit) }}</TableCell>
-                        <TableCell>{{ night.bmi?.toFixed(1) ?? '—' }}</TableCell>
                     </TableRow>
                 </TableBody>
             </Table>
@@ -138,6 +158,7 @@ import { searchDays } from '@/api/days'
 import { getPreferences } from '@/api/me'
 import ErrorState from '@/components/ErrorState.vue'
 import PaginationBar from '@/components/PaginationBar.vue'
+import { useIsMobile } from '@/composables/useIsMobile'
 import { Button } from '@/components/ui/button'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import {
@@ -166,13 +187,13 @@ import {
 } from '@/utils/searchConditions'
 
 const MAX_CONDITIONS = 10
+const { isMobile } = useIsMobile()
 const PAGE_SIZE = 50
 
 const route = useRoute()
 const router = useRouter()
 
-const initial = decodeRows(route.query.c)
-const rows = ref<ConditionRow[]>(initial.length ? initial : [emptyRow()])
+const rows = ref<ConditionRow[]>([emptyRow()])
 const fromDate = ref(typeof route.query.from === 'string' ? route.query.from : '')
 const toDate = ref(typeof route.query.to === 'string' ? route.query.to : '')
 const weightUnit = ref<WeightUnit>('kg')
@@ -182,6 +203,20 @@ const loading = ref(false)
 const error = ref<string | null>(null)
 
 const canSearch = computed(() => rows.value.every(isComplete))
+
+const RESULT_LABELS = ['AHI', 'Hours', 'Leak 95th', 'Feeling', 'Weight', 'BMI'] as const
+
+function resultCells(night: NightSearchResult): [string, string][] {
+    const values = [
+        night.ahi?.toFixed(2),
+        night.total_therapy_hours?.toFixed(1),
+        night.leak_95th?.toFixed(1),
+        night.feeling != null ? (night.feeling / 10).toFixed(1) : undefined,
+        formatWeight(night.weight_kg, weightUnit.value),
+        night.bmi?.toFixed(1),
+    ]
+    return RESULT_LABELS.map((label, i) => [label, values[i] ?? '—'])
+}
 
 function setField(i: number, field: SearchField) {
     const row = rows.value[i]!
@@ -199,7 +234,7 @@ async function runSearch() {
     error.value = null
     router.replace({
         query: {
-            c: encodeRows(rows.value),
+            c: encodeRows(rows.value, weightUnit.value),
             from: fromDate.value || undefined,
             to: toDate.value || undefined,
         },
@@ -235,7 +270,12 @@ onMounted(async () => {
     } catch {
         // Fall back to kg; the search itself reports real errors.
     }
-    if (initial.length) await runSearch()
+    // Decode only once the unit is known: the URL holds kg, the inputs show the preference.
+    const saved = decodeRows(route.query.c, weightUnit.value)
+    if (saved.length) {
+        rows.value = saved
+        await runSearch()
+    }
 })
 </script>
 
@@ -272,7 +312,7 @@ onMounted(async () => {
 .result-link {
     text-decoration: underline;
 }
-@media (max-width: 640px) {
+@media (max-width: 767.98px) {
     .condition-row {
         grid-template-columns: 1fr 5.5rem auto;
     }

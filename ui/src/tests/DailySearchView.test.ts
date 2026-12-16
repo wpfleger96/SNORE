@@ -8,6 +8,7 @@ vi.mock('@/api/me', () => ({ getPreferences: vi.fn() }))
 import { useRoute, useRouter } from 'vue-router'
 import { searchDays } from '@/api/days'
 import { getPreferences } from '@/api/me'
+import { setMediaMatches } from './matchMedia'
 import DailySearchView from '@/views/DailySearchView.vue'
 import { decodeRows, encodeRows, isComplete, toApiCondition } from '@/utils/searchConditions'
 
@@ -38,6 +39,15 @@ describe('searchConditions', () => {
         })
     })
 
+    it('test_saved_weight_search_keeps_kg_threshold_after_unit_switch', () => {
+        const saved = encodeRows([{ field: 'weight_kg', op: '>', value: '80' }], 'kg')
+        expect(saved).toEqual(['weight_kg|>|80'])
+        const asLb = decodeRows(saved, 'lb')
+        expect(asLb[0]!.value).toBe('176.37')
+        expect(toApiCondition(asLb[0]!, 'lb').value as number).toBeCloseTo(80, 3)
+        expect(encodeRows(asLb, 'lb')).toEqual(['weight_kg|>|80'])
+    })
+
     it('test_incomplete_rows_not_searchable', () => {
         expect(isComplete({ field: 'ahi', op: '<', value: '' })).toBe(false)
         expect(isComplete({ field: 'ahi', op: '<', value: 'abc' })).toBe(false)
@@ -50,9 +60,9 @@ describe('searchConditions', () => {
             { field: 'ahi' as const, op: '<' as const, value: '5' },
             { field: 'notes' as const, op: 'contains' as const, value: 'a|b' },
         ]
-        expect(decodeRows(encodeRows(rows))).toEqual(rows)
-        expect(decodeRows(['pressure|<|5', 'ahi|contains|x', 7])).toEqual([])
-        expect(decodeRows('ahi|<|5')).toEqual([rows[0]])
+        expect(decodeRows(encodeRows(rows, 'kg'), 'kg')).toEqual(rows)
+        expect(decodeRows(['pressure|<|5', 'ahi|contains|x', 7], 'kg')).toEqual([])
+        expect(decodeRows('ahi|<|5', 'kg')).toEqual([rows[0]])
     })
 })
 
@@ -113,6 +123,27 @@ describe('DailySearchView', () => {
         expect(cells).toContain('7.0')
         expect(cells).toContain('176.4 lb')
         expect(wrapper.text()).toContain('1 night')
+    })
+
+    it('test_saved_kg_weight_search_reopened_under_lb_sends_same_threshold', async () => {
+        wrapper = mountView({ c: ['weight_kg|>|80'] })
+        await flushPromises()
+
+        expect(wrapper.get('input[aria-label="Value"]').element).toHaveProperty('value', '176.37')
+        const sent = vi.mocked(searchDays).mock.calls[0]![0].conditions[0]!
+        expect(sent.value as number).toBeCloseTo(80, 3)
+        expect(replace.mock.calls[0]![0].query.c).toEqual(['weight_kg|>|80'])
+    })
+
+    it('test_phone_width_shows_result_cards', async () => {
+        setMediaMatches(true)
+        wrapper = mountView({ c: ['ahi|<|5'] })
+        await flushPromises()
+
+        expect(wrapper.find('table').exists()).toBe(false)
+        const card = wrapper.get('[data-testid="search-result"].data-card')
+        expect(card.text()).toContain('176.4 lb')
+        setMediaMatches(false)
     })
 
     it('test_empty_page_does_not_search_until_complete', async () => {
