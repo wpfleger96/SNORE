@@ -123,6 +123,46 @@ describe('NightJournalCard', () => {
         expect(w.find('.bookmark-list').text()).toContain('23:10:00–23:12:30')
     })
 
+    it('test_pending_notes_save_keeps_weight_being_typed', async () => {
+        let resolveNotes!: (j: NightJournalRead) => void
+        vi.mocked(updateJournal)
+            .mockImplementationOnce(() => new Promise((r) => (resolveNotes = r)))
+            .mockResolvedValueOnce({ notes: 'new', weight: { kg: 90, source: 'manual' } })
+        const w = mountCard({ notes: 'old', weight: { kg: 80, source: 'manual' } })
+        const notes = w.find('#journal-notes')
+        await notes.setValue('new')
+        await notes.trigger('blur')
+        const weight = w.find('#journal-weight')
+        await weight.setValue('90')
+
+        resolveNotes({ notes: 'new', weight: { kg: 80, source: 'manual' } })
+        await flushPromises()
+        expect((weight.element as HTMLInputElement).value).toBe('90')
+
+        await weight.trigger('change')
+        expect(updateJournal).toHaveBeenLastCalledWith(NIGHT, { weight_kg: 90 })
+        await flushPromises()
+        expect((weight.element as HTMLInputElement).value).toBe('90')
+        expect((notes.element as HTMLTextAreaElement).value).toBe('new')
+    })
+
+    it('test_stale_save_response_is_ignored', async () => {
+        let resolveFirst!: (j: NightJournalRead) => void
+        vi.mocked(updateJournal)
+            .mockImplementationOnce(() => new Promise((r) => (resolveFirst = r)))
+            .mockResolvedValueOnce({ weight: { kg: 95, source: 'manual' } })
+        const w = mountCard({})
+        const weight = w.find('#journal-weight')
+        await weight.setValue('90')
+        await weight.trigger('change')
+        await weight.setValue('95')
+        await weight.trigger('change')
+        await flushPromises()
+        resolveFirst({ weight: { kg: 90, source: 'manual' } })
+        await flushPromises()
+        expect((weight.element as HTMLInputElement).value).toBe('95')
+    })
+
     it('test_bookmark_button_disabled_without_selection', () => {
         const w = mountCard({})
         expect(w.find('.bookmark-add button').attributes('disabled')).toBeDefined()
