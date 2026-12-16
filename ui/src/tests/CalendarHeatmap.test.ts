@@ -67,6 +67,25 @@ describe('CalendarHeatmap cell titles', () => {
     })
 })
 
+describe('CalendarHeatmap journal dots', () => {
+    it('test_night_with_notes_or_bookmarks_gets_dot', () => {
+        const notes = isoDaysAgo(2)
+        const bookmarks = isoDaysAgo(3)
+        const plain = isoDaysAgo(4)
+        const days = [
+            day(notes, { ahi: 1, has_notes: true }),
+            day(bookmarks, { ahi: 1, has_bookmarks: true }),
+            day(plain, { ahi: 1 }),
+        ]
+        const wrapper = mount(CalendarHeatmap, { props: { days } })
+        const dotted = wrapper
+            .findAll('.cell--journal')
+            .map((c) => c.attributes('title')?.split(':')[0])
+        expect(dotted).toEqual([notes, bookmarks].sort())
+        expect(titleFor(days, notes)).toBe(`${notes}: AHI 1.0, has your notes`)
+    })
+})
+
 describe('CalendarHeatmap local calendar dates', () => {
     // Node re-reads TZ on assignment, so each case sets a zone whose local
     // date differs from the UTC date at the pinned instant.

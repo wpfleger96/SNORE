@@ -64,6 +64,10 @@ export type LaneMarker = Schemas['LaneMarker']
 export type DayExperimentalMetrics = Schemas['DayExperimentalMetrics']
 export type DateListResponse = Schemas['DateListResponse']
 
+// Journal
+export type NightJournalRead = Schemas['NightJournalRead']
+export type NightBookmarkRead = Schemas['NightBookmarkRead']
+
 // Equipment
 export type MaskLogEntryResponse = Schemas['MaskLogEntryResponse']
 export type MaskEpochResponse = Schemas['MaskEpochResponse']

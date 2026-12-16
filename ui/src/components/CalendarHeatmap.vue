@@ -20,7 +20,7 @@
                     v-for="cell in cells"
                     :key="cell.date"
                     class="cell"
-                    :class="cell.class"
+                    :class="[cell.class, { 'cell--journal': cell.journal }]"
                     :title="cell.title"
                     @click="cell.ahi != null && $emit('day-click', cell.date)"
                 />
@@ -54,7 +54,8 @@ const AHI_SOURCE_LABELS: Record<NonNullable<DayListItem['index_source']>, string
 function cellTitle(date: string, day: DayListItem | undefined): string {
     if (day?.ahi == null) return `${date}: AHI N/A`
     const source = day.index_source ? ` (${AHI_SOURCE_LABELS[day.index_source]})` : ''
-    return `${date}: AHI ${day.ahi.toFixed(1)}${source}`
+    const journal = day.has_notes || day.has_bookmarks ? ', has your notes' : ''
+    return `${date}: AHI ${day.ahi.toFixed(1)}${source}${journal}`
 }
 
 const monthsBack = computed(() => props.monthsBack ?? 6)
@@ -76,7 +77,13 @@ const cells = computed(() => {
     const diff = dayOfWeek === 0 ? -6 : 1 - dayOfWeek
     start.setDate(start.getDate() + diff)
 
-    const result: { date: string; ahi: number | null; class: string; title: string }[] = []
+    const result: {
+        date: string
+        ahi: number | null
+        class: string
+        title: string
+        journal: boolean
+    }[] = []
     const cur = new Date(start)
     while (cur <= end) {
         const iso = formatIso(cur)
@@ -86,6 +93,7 @@ const cells = computed(() => {
             ahi: day?.ahi ?? null,
             class: ahiColorClass(day?.ahi ?? null),
             title: cellTitle(iso, day),
+            journal: Boolean(day?.has_notes || day?.has_bookmarks),
         })
         cur.setDate(cur.getDate() + 1)
     }
@@ -181,6 +189,19 @@ const monthLabels = computed(() => {
     height: 14px;
     border-radius: 2px;
     cursor: pointer;
+    position: relative;
+}
+
+/* A night with the user's notes or bookmarks gets a small dot in the corner. */
+.cell--journal::after {
+    content: '';
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: var(--color-foreground);
 }
 
 .cell--empty {

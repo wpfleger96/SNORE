@@ -440,6 +440,32 @@
                         </select>
                     </div>
 
+                    <div class="field-group">
+                        <label for="weight-unit" class="field-label">Weight unit</label>
+                        <select
+                            id="weight-unit"
+                            v-model="prefWeightUnit"
+                            class="field-select"
+                            :disabled="isDemo || prefSaving"
+                        >
+                            <option value="kg">Kilograms (kg)</option>
+                            <option value="lb">Pounds (lb)</option>
+                        </select>
+                    </div>
+
+                    <div class="field-group">
+                        <label for="height-unit" class="field-label">Height unit</label>
+                        <select
+                            id="height-unit"
+                            v-model="prefHeightUnit"
+                            class="field-select"
+                            :disabled="isDemo || prefSaving"
+                        >
+                            <option value="cm">Centimetres (cm)</option>
+                            <option value="in">Inches (in)</option>
+                        </select>
+                    </div>
+
                     <p v-if="prefSaveError" role="alert" class="form-error">{{ prefSaveError }}</p>
                     <p v-if="prefSuccess" class="form-success">{{ prefSuccess }}</p>
 
@@ -554,6 +580,7 @@ import RecoveryCodesDisplay from '@/components/RecoveryCodesDisplay.vue'
 import { useApiLoad } from '@/composables/useApiLoad'
 import { useAuth } from '@/composables/useAuth'
 import { useDateFormat } from '@/composables/useDateFormat'
+import { useUnits } from '@/composables/useUnits'
 import { useResetJob } from '@/composables/useResetJob'
 import {
     getMe,
@@ -581,6 +608,7 @@ const { role, authMode, refreshStatus, clearAuth, activeProfileId, profiles } = 
 const isDemo = computed(() => role.value === 'demo')
 const embedded = isEmbedded()
 const { setDateFormat, formatDate } = useDateFormat()
+const { setUnits } = useUnits()
 
 // ── Account ──────────────────────────────────────────────────────────────────
 
@@ -838,6 +866,8 @@ const { data: prefs, loading: prefsLoading, error: prefsError } = useApiLoad(get
 
 const prefLandingPage = ref<UserPreferences['landing_page']>('dashboard')
 const prefDateFormat = ref<UserPreferences['date_format']>('iso')
+const prefWeightUnit = ref<UserPreferences['weight_unit']>('kg')
+const prefHeightUnit = ref<UserPreferences['height_unit']>('cm')
 const prefBaseline = ref<UserPreferences | null>(null)
 const prefSaving = ref(false)
 const prefSaveError = ref<string | null>(null)
@@ -847,6 +877,8 @@ watch(prefs, (val) => {
     if (val) {
         prefLandingPage.value = val.landing_page
         prefDateFormat.value = val.date_format
+        prefWeightUnit.value = val.weight_unit
+        prefHeightUnit.value = val.height_unit
         prefBaseline.value = { ...val }
     }
 })
@@ -863,6 +895,12 @@ async function savePreferences() {
     if (prefBaseline.value?.date_format !== prefDateFormat.value) {
         update.date_format = prefDateFormat.value
     }
+    if (prefBaseline.value?.weight_unit !== prefWeightUnit.value) {
+        update.weight_unit = prefWeightUnit.value
+    }
+    if (prefBaseline.value?.height_unit !== prefHeightUnit.value) {
+        update.height_unit = prefHeightUnit.value
+    }
     if (Object.keys(update).length === 0) {
         prefSuccess.value = 'No changes to save'
         return
@@ -874,9 +912,12 @@ async function savePreferences() {
         prefBaseline.value = { ...result }
         prefLandingPage.value = result.landing_page
         prefDateFormat.value = result.date_format
+        prefWeightUnit.value = result.weight_unit
+        prefHeightUnit.value = result.height_unit
         if (update.date_format !== undefined) {
             setDateFormat(result.date_format)
         }
+        setUnits(result.weight_unit, result.height_unit)
         prefSuccess.value = 'Preferences saved'
     } catch (e: unknown) {
         prefSaveError.value = e instanceof Error ? e.message : 'Failed to save preferences'
