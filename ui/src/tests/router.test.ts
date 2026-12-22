@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { createRouter, createWebHistory } from 'vue-router'
 import { ref } from 'vue'
 
@@ -225,6 +225,19 @@ vi.mock('@/api/importJobs', () => ({
     getImportJobs: vi.fn().mockResolvedValue({ jobs: [] }),
     cancelImport: vi.fn(),
 }))
+// The Profiles page waits for the unit preference; answer it without a network call.
+vi.mock('@/composables/useUnits', async () => {
+    const { ref } = await vi.importActual<typeof import('vue')>('vue')
+    return {
+        useUnits: () => ({
+            weightUnit: ref('kg'),
+            heightUnit: ref('cm'),
+            loadUnits: () => Promise.resolve(),
+            setUnits: () => {},
+        }),
+    }
+})
+
 vi.mock('@/composables/useDarkMode', () => ({
     useDarkMode: () => ({ isDark: ref(false), toggleDark: vi.fn() }),
 }))
@@ -504,8 +517,7 @@ describe('workflow: profile default calls PATCH endpoint', () => {
         const wrapper = mount(ProfilesView, { global: { plugins: [testRouter] } })
 
         // Wait for onMounted listProfiles
-        await wrapper.vm.$nextTick()
-        await wrapper.vm.$nextTick()
+        await flushPromises()
 
         // Click "Set default" button (should call setDefaultProfile, NOT setActiveProfile)
         const setDefaultBtn = wrapper
@@ -561,8 +573,7 @@ describe('workflow: profile CRUD refreshes shared auth store', () => {
         const wrapper = mount(ProfilesView, { global: { plugins: [testRouter] } })
 
         // Wait for onMounted
-        await wrapper.vm.$nextTick()
-        await wrapper.vm.$nextTick()
+        await flushPromises()
 
         // Fill the create form and submit
         await wrapper.find('.create-form input').setValue('Work')
@@ -616,8 +627,7 @@ describe('workflow: profile mutation success not shadowed by refresh failure', (
         const wrapper = mount(ProfilesView, { global: { plugins: [testRouter] } })
 
         // Wait for onMounted
-        await wrapper.vm.$nextTick()
-        await wrapper.vm.$nextTick()
+        await flushPromises()
 
         // Click the Rename button for the first profile
         const renameBtn = wrapper.findAll('button').find((b) => b.text().includes('Rename'))

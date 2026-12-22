@@ -126,6 +126,18 @@ class TestDaySearch:
             condition = {"field": "weight_kg", "op": op, "value": 80}
             assert _search(api_client, condition) == expected
 
+    def test_weight_carried_from_earlier_weigh_in_matches(
+        self, api_client, db_session, test_device
+    ):
+        for night in ("2025-06-01", "2025-06-02", "2025-06-05"):
+            _day(db_session, test_device, night)
+        api_client.patch("/api/v1/journal/2025-06-02", json={"weight_kg": 80.0})
+
+        assert _search(api_client, {"field": "weight_kg", "op": "=", "value": 80}) == [
+            ("2025-06-05", test_device.id),
+            ("2025-06-02", test_device.id),
+        ]
+
     def test_night_without_value_never_matches(
         self, api_client, db_session, test_device
     ):

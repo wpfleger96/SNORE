@@ -206,6 +206,7 @@ import 'package:snore_api/src/model/validation_run_status.dart';
 import 'package:snore_api/src/model/validation_runs_list_response.dart';
 import 'package:snore_api/src/model/waveform_data_response.dart';
 import 'package:snore_api/src/model/waveform_info.dart';
+import 'package:snore_api/src/model/weigh_in_request.dart';
 
 part 'serializers.g.dart';
 
@@ -402,6 +403,7 @@ part 'serializers.g.dart';
   ValidationRunsListResponse,
   WaveformDataResponse,
   WaveformInfo,
+  WeighInRequest,
 ])
 Serializers serializers = (_$serializers.toBuilder()
       ..addBuilderFactory(

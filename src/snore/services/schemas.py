@@ -709,16 +709,20 @@ class NightJournalSummary(BaseModel):
 
     feeling: int | None = None
     weight_kg: float | None = None
+    weight_night_date: date | None = None
     bmi: float | None = None
     has_notes: bool = False
     has_bookmarks: bool = False
 
 
 class JournalWeight(BaseModel):
-    """The night's weight and where it came from."""
+    """A weigh-in, which applies from its own night until the next weigh-in."""
 
     kg: float
     source: Literal["manual", "apple_health"]
+    night_date: date = Field(
+        description="Night of the weigh-in; before the night shown when carried forward"
+    )
 
 
 class NightJournalRead(BaseModel):
@@ -1418,7 +1422,7 @@ class NightSearchResult(DayListItem):
         default=None, description="95th percentile leak (L/min)"
     )
     weight_kg: float | None = Field(
-        default=None, description="Typed weight, else the Apple Health weight (kg)"
+        default=None, description="Latest weigh-in as of the night (kg)"
     )
     bmi: float | None = Field(default=None, description="BMI from weight and height")
 
@@ -1954,6 +1958,18 @@ class TrendsResponse(BaseModel):
     sleep_efficiency: TrendSeries | None = Field(
         default=None,
         description="Average sleep efficiency % per night, per period (Apple Health)",
+    )
+    # Journal series: keys are omitted (not null) before the first weigh-in.
+    weight: TrendSeries | None = Field(
+        default=None,
+        description=(
+            "Average weight (kg) over each period's nights with therapy; a weigh-in "
+            "applies until the next one, and nights before the first have none"
+        ),
+    )
+    bmi: TrendSeries | None = Field(
+        default=None,
+        description="Average BMI over the nights that weight covers; needs a height",
     )
 
 

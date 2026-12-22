@@ -1,6 +1,7 @@
 """Statistics service for therapy data aggregation and analysis."""
 
 from bisect import bisect_right
+from collections import defaultdict
 from collections.abc import Callable
 from datetime import date, datetime, timedelta
 from statistics import fmean
@@ -24,11 +25,13 @@ from snore.parsers.base import hours_into_night
 from snore.services._base import ProfileScopedService
 from snore.services.channel_stats import load_channel_histograms, pool_channel_stats
 from snore.services.event_service import device_event_types
+from snore.services.journal_service import JournalService
 from snore.services.schemas import (
     DataRange,
     DeviceChannelStats,
     EventTypeCount,
     ExperimentalStats,
+    NightJournalSummary,
     PeriodStatistics,
     RecordsResponse,
     TherapySummary,
@@ -617,7 +620,42 @@ class StatsService(ProfileScopedService):
             if any(v is not None for _, v in sleep_eff_series):
                 trends["sleep_efficiency"] = sleep_eff_series
 
+            trends |= await self._journal_trends(day_records, period_stats)
+
         return TrendsResponse.model_validate(trends)
+
+    async def _journal_trends(
+        self, day_records: list[models.Day], period_stats: list[PeriodStatistics]
+    ) -> dict[str, list[tuple[date, float | None]]]:
+        """Mean weight and BMI per period, leaving out a series no night has."""
+        nights = {day.date for day in day_records}
+        summaries = await JournalService(self.db_session, self.profile_id).summaries(
+            nights
+        )
+        period_start_of = _period_start_lookup(period_stats)
+        by_period: dict[date | None, list[NightJournalSummary]] = defaultdict(list)
+        for night, summary in summaries.items():
+            by_period[period_start_of(night)].append(summary)
+
+        def series(field: str) -> list[tuple[date, float | None]]:
+            points: list[tuple[date, float | None]] = []
+            for ps in period_stats:
+                values = [
+                    value
+                    for summary in by_period[ps.period_start]
+                    if (value := getattr(summary, field)) is not None
+                ]
+                points.append(
+                    (ps.period_start, round(fmean(values), 2) if values else None)
+                )
+            return points
+
+        found = {"weight": series("weight_kg"), "bmi": series("bmi")}
+        return {
+            key: points
+            for key, points in found.items()
+            if any(value is not None for _, value in points)
+        }
 
     async def get_records(
         self,

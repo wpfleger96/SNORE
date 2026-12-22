@@ -26,6 +26,8 @@ untagged field is device data or computed from it.
 
 from __future__ import annotations
 
+import datetime as dt
+
 from datetime import date, datetime
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -425,7 +427,12 @@ class NightlyRow(NightlyChannelFields):
     feeling: int | None = Field(
         default=None, description="User-entered feeling, 0-100 (shown as 0-10.0)"
     )
-    weight_kg: float | None = Field(default=None, description="The night's weight (kg)")
+    weight_kg: float | None = Field(
+        default=None, description="Latest weigh-in as of the night (kg)"
+    )
+    weight_night_date: dt.date | None = Field(
+        default=None, description="Night of that weigh-in; earlier if carried forward"
+    )
     bmi: float | None = Field(
         default=None, description="Weight over the profile's height squared"
     )

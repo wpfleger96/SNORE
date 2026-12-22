@@ -238,6 +238,7 @@ Serializers _$serializers = (Serializers().toBuilder()
       ..add(WaveformDataResponse.serializer)
       ..add(WaveformDataResponseThinningEnum.serializer)
       ..add(WaveformInfo.serializer)
+      ..add(WeighInRequest.serializer)
       ..addBuilderFactory(
           const FullType(BuiltList, const [const FullType(AnalysisJobStatus)]),
           () => ListBuilder<AnalysisJobStatus>())
@@ -273,6 +274,18 @@ Serializers _$serializers = (Serializers().toBuilder()
           const FullType(
               BuiltList, const [const FullType(BreathTrendsSessionValidation)]),
           () => ListBuilder<BreathTrendsSessionValidation>())
+      ..addBuilderFactory(
+          const FullType(BuiltList, const [
+            const FullType(
+                BuiltList, const [const FullType.nullable(JsonObject)])
+          ]),
+          () => ListBuilder<BuiltList<JsonObject?>>())
+      ..addBuilderFactory(
+          const FullType(BuiltList, const [
+            const FullType(
+                BuiltList, const [const FullType.nullable(JsonObject)])
+          ]),
+          () => ListBuilder<BuiltList<JsonObject?>>())
       ..addBuilderFactory(
           const FullType(BuiltList, const [
             const FullType(

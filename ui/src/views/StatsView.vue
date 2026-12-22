@@ -59,7 +59,7 @@
                     @update:model-value="(v) => setSelectedMetrics(v as string[])"
                 >
                     <ToggleGroupItem v-for="key in metricKeys" :key="key" :value="key">
-                        {{ METRIC_CONFIG[key].label }}
+                        {{ metricLabel(key) }}
                     </ToggleGroupItem>
                 </ToggleGroup>
             </div>
@@ -84,7 +84,7 @@
             <template v-for="key in selectedMetrics" :key="key">
                 <div v-if="hasData(key)" class="trend-metric">
                     <p class="trend-metric-label">
-                        {{ METRIC_CONFIG[key].label }}
+                        {{ metricLabel(key) }}
                         <InfoHint :glossary-key="METRIC_CONFIG[key].glossaryKey" />
                     </p>
                     <TrendChart
@@ -127,8 +127,10 @@ import ErrorState from '@/components/ErrorState.vue'
 import InfoHint from '@/components/InfoHint.vue'
 import { getPeriods, getTrends, getRecords, getDataRange } from '@/api/stats'
 import { useApiLoad } from '@/composables/useApiLoad'
+import { useUnits } from '@/composables/useUnits'
 import { formatDateFull, formatHoursAfterNoon } from '@/utils/formatting'
 import { GLOSSARY } from '@/utils/glossary'
+import { kgToDisplay, oneDecimal } from '@/utils/journal'
 import type { PeriodStatistics, TrendData } from '@/types'
 
 type PeriodSeriesKey = 'device_flg_95th' | 'snore_95th'
@@ -284,6 +286,20 @@ const METRIC_CONFIG: Record<
         key: 'sleep_efficiency',
         color: '#8b5cf6',
     },
+    weight: {
+        label: GLOSSARY.weight.label,
+        glossaryKey: 'weight',
+        key: 'weight',
+        color: '#0f766e',
+        hideWhenEmpty: true,
+    },
+    bmi: {
+        label: GLOSSARY.bmi.label,
+        glossaryKey: 'bmi',
+        key: 'bmi',
+        color: '#b45309',
+        hideWhenEmpty: true,
+    },
 }
 
 const VALID_METRICS = new Set(Object.keys(METRIC_CONFIG))
@@ -361,6 +377,7 @@ function setSelectedMetrics(v: string[]): void {
 
 // ────────────────────────────── Data fetching ──────────────────────────────
 
+const { weightUnit, loadUnits } = useUnits()
 const trendSync = uPlot.sync('trend-charts')
 
 const {
@@ -372,6 +389,7 @@ const {
     const [periods, trends] = await Promise.all([
         getPeriods(granularity.value, effectiveDaysLimit.value),
         getTrends(granularity.value, effectiveDaysLimit.value),
+        loadUnits(),
     ])
     return { periods, trends }
 })
@@ -428,13 +446,25 @@ const trendSeries = computed<Partial<Record<keyof TrendData | PeriodSeriesKey, S
             ...trends.value,
             device_flg_95th: fromPeriods('device_flg_95th'),
             snore_95th: fromPeriods('snore_95th'),
+            weight: trends.value.weight?.map(([start, kg]) => [
+                start,
+                kg == null ? null : oneDecimal(kgToDisplay(kg, weightUnit.value)),
+            ]),
         }
     },
 )
 
+// Weight is the one metric whose unit the user chooses.
+function metricLabel(key: string): string {
+    const { label } = METRIC_CONFIG[key]
+    return key === 'weight' ? `${label} (${weightUnit.value})` : label
+}
+
 function metricSeries(key: string): MetricSeries[] {
     const cfg = METRIC_CONFIG[key]
-    return 'parts' in cfg ? cfg.parts : [{ key: cfg.key, label: cfg.label, color: cfg.color }]
+    return 'parts' in cfg
+        ? cfg.parts
+        : [{ key: cfg.key, label: metricLabel(key), color: cfg.color }]
 }
 
 function isStacked(key: string): boolean {

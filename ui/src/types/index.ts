@@ -67,6 +67,10 @@ export type LaneMarker = Schemas['LaneMarker']
 export type DayExperimentalMetrics = Schemas['DayExperimentalMetrics']
 export type DateListResponse = Schemas['DateListResponse']
 
+// Journal
+export type NightJournalRead = Schemas['NightJournalRead']
+export type NightBookmarkRead = Schemas['NightBookmarkRead']
+
 // Equipment
 export type MaskLogEntryResponse = Schemas['MaskLogEntryResponse']
 export type MaskEpochResponse = Schemas['MaskEpochResponse']
@@ -271,6 +275,8 @@ export interface TrendData {
     wake_time?: [string, number | null][]
     total_sleep_hours?: [string, number | null][]
     sleep_efficiency?: [string, number | null][]
+    weight?: [string, number | null][] // kg
+    bmi?: [string, number | null][]
 }
 
 export interface RecordsData {

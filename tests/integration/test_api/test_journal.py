@@ -32,7 +32,11 @@ class TestJournalApi:
         journal = api_client.get(f"{JOURNAL_URL}/{NIGHT}").json()
         assert journal["notes"] == "restless"
         assert journal["feeling"] == 40
-        assert journal["weight"] == {"kg": 81.5, "source": "manual"}
+        assert journal["weight"] == {
+            "kg": 81.5,
+            "source": "manual",
+            "night_date": NIGHT,
+        }
         assert journal["bmi"] is None
 
     def test_explicit_null_clears_field(self, api_client, test_profile):
@@ -160,6 +164,101 @@ class TestProfileHeight:
         assert api_client.patch(url, json={"height_cm": 0}).status_code == 422
 
 
+class TestProfileWeighIn:
+    def test_before_noon_counts_as_last_night(self, api_client, test_profile):
+        url = f"/api/v1/profiles/{test_profile.id}/weigh-ins"
+        for measured_at, night in (
+            ("2025-06-02T11:59:59", "2025-06-01"),
+            ("2025-06-02T12:00:00", "2025-06-02"),
+        ):
+            response = api_client.post(
+                url, json={"weight_kg": 80.0, "measured_at": measured_at}
+            )
+            assert response.status_code == 200
+            assert response.json()["weight"] == {
+                "kg": 80.0,
+                "source": "manual",
+                "night_date": night,
+            }
+        (listed,) = api_client.get("/api/v1/profiles/").json()
+        assert listed["weight"]["night_date"] == "2025-06-02"
+
+    def test_weigh_in_lands_on_named_profile_and_keeps_notes(
+        self, api_client: TestClient, test_profile: Profile, db_session: DbSession
+    ) -> None:
+        second = Profile(user_id=test_profile.user_id, name="Second")
+        db_session.add(second)
+        db_session.flush()
+        api_client.patch(f"{JOURNAL_URL}/{NIGHT}", json={"notes": "x"})
+        body = {"weight_kg": 95.0, "measured_at": "2025-06-01T22:00:00"}
+
+        response = api_client.post(f"/api/v1/profiles/{second.id}/weigh-ins", json=body)
+
+        assert response.json()["weight"]["kg"] == 95.0
+        active = api_client.get(f"{JOURNAL_URL}/{NIGHT}").json()
+        assert active["weight"] is None and active["notes"] == "x"
+
+        api_client.post(f"/api/v1/profiles/{test_profile.id}/weigh-ins", json=body)
+        active = api_client.get(f"{JOURNAL_URL}/{NIGHT}").json()
+        assert active["weight"]["kg"] == 95.0 and active["notes"] == "x"
+
+    def test_foreign_profile_returns_404(
+        self, api_client: TestClient, test_profile: Profile, db_session: DbSession
+    ) -> None:
+        user = User(
+            canonical_email=f"o_{uuid.uuid4().hex[:8]}@example.com", role="member"
+        )
+        db_session.add(user)
+        db_session.flush()
+        foreign = Profile(user_id=user.id, name="Other")
+        db_session.add(foreign)
+        db_session.flush()
+
+        response = api_client.post(
+            f"/api/v1/profiles/{foreign.id}/weigh-ins",
+            json={"weight_kg": 80.0, "measured_at": "2025-06-01T22:00:00"},
+        )
+
+        assert response.status_code == 404
+
+
+class TestWeightTrends:
+    def test_weight_and_bmi_follow_carried_weigh_in(
+        self,
+        api_client: TestClient,
+        test_profile: Profile,
+        test_device: Device,
+        db_session: DbSession,
+    ) -> None:
+        for day in (1, 2, 3):
+            db_session.add(
+                Day(
+                    device_id=test_device.id,
+                    date=date(2025, 6, day),
+                    session_count=1,
+                    total_therapy_hours=7.0,
+                )
+            )
+        db_session.flush()
+        url = "/api/v1/stats/trends?period_type=day&days_limit=3650"
+        before = api_client.get(url).json()
+        assert "weight" not in before and "bmi" not in before
+
+        api_client.patch(f"{JOURNAL_URL}/2025-06-02", json={"weight_kg": 80.0})
+        weight_only = api_client.get(url).json()
+        assert weight_only["weight"] == [
+            ["2025-06-01", None],
+            ["2025-06-02", 80.0],
+            ["2025-06-03", 80.0],
+        ]
+        assert "bmi" not in weight_only
+
+        api_client.patch(
+            f"/api/v1/profiles/{test_profile.id}", json={"height_cm": 180.0}
+        )
+        assert [v for _, v in api_client.get(url).json()["bmi"]] == [None, 24.7, 24.7]
+
+
 async def test_mcp_nightly_summary_includes_journal(
     async_db_session, async_test_profile, async_test_device
 ):
@@ -178,6 +277,7 @@ async def test_mcp_nightly_summary_includes_journal(
     )
 
     (night,) = result.nights
+    assert night.weight_night_date == date(2025, 6, 1)
     assert (night.feeling, night.weight_kg, night.bmi, night.has_notes) == (
         30,
         80.0,
