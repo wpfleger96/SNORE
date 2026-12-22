@@ -85,7 +85,7 @@ async function save(): Promise<void> {
 
 .weight-input {
     flex: none;
-    width: 5.5rem;
+    width: 4.5rem;
     padding: 0.125rem 0.375rem;
 }
 </style>

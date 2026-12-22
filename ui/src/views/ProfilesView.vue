@@ -318,8 +318,9 @@ async function handleCreate() {
     color: var(--color-muted-foreground);
 }
 
-.height-input {
-    width: 5.5rem;
+.profile-height .height-input {
+    flex: none;
+    width: 4.5rem;
     padding: 0.125rem 0.375rem;
 }
 
@@ -397,6 +398,10 @@ async function handleCreate() {
     /* Badges/actions drop to a second line instead of crushing the name */
     .profile-item {
         flex-wrap: wrap;
+    }
+
+    .profile-info {
+        flex-basis: 100%;
     }
 }
 </style>
