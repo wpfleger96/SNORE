@@ -197,6 +197,7 @@ async def get_nightly_summary(
                 device_id=day.device_id,
                 feeling=night_journal.feeling,
                 weight_kg=night_journal.weight_kg,
+                weight_night_date=night_journal.weight_night_date,
                 bmi=night_journal.bmi,
                 has_notes=night_journal.has_notes,
                 **_respiratory_fields(night),

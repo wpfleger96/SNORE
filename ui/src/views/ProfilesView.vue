@@ -60,6 +60,12 @@
                                         from Apple Health
                                     </span>
                                 </span>
+                                <WeighInForm
+                                    :profile="profile"
+                                    :can-write="canWrite"
+                                    @saved="replaceProfile"
+                                    @error="actionError = $event"
+                                />
                             </div>
                             <div class="profile-badges">
                                 <span v-if="profile.id === activeProfileId" class="active-badge">
@@ -117,6 +123,7 @@
 import { onMounted, ref } from 'vue'
 import { Loader2 } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
+import WeighInForm from '@/components/WeighInForm.vue'
 import { listProfiles, createProfile, updateProfile, setDefaultProfile } from '@/api/profiles'
 import { useAuth } from '@/composables/useAuth'
 import { useDateFormat } from '@/composables/useDateFormat'
@@ -143,7 +150,7 @@ async function loadProfiles() {
     loading.value = true
     fetchError.value = null
     try {
-        // Units first, so a height is never shown or typed in the wrong unit.
+        // Units first, so a height or weight is never shown or typed in the wrong unit.
         ;[profiles.value] = await Promise.all([listProfiles(), loadUnits()])
     } catch (e: unknown) {
         fetchError.value = e instanceof Error ? e.message : 'Failed to load profiles'
@@ -156,6 +163,10 @@ onMounted(() => {
     loadDateFormat()
     loadProfiles()
 })
+
+function replaceProfile(updated: ProfileResponse) {
+    profiles.value = profiles.value.map((p) => (p.id === updated.id ? updated : p))
+}
 
 function startEdit(profile: ProfileResponse) {
     editingId.value = profile.id
@@ -177,8 +188,7 @@ async function saveRename(profileId: number) {
     actionError.value = null
     try {
         const updated = await updateProfile(profileId, { name })
-        const idx = profiles.value.findIndex((p) => p.id === profileId)
-        if (idx !== -1) profiles.value[idx] = updated
+        replaceProfile(updated)
         cancelEdit()
         // Refresh shared auth store so AppSidebar and ImportView show the new name.
         // Fire-and-forget: a refresh failure must not report the committed rename as failed.
@@ -210,8 +220,7 @@ async function saveHeight(profile: ProfileResponse, event: Event) {
         const updated = await updateProfile(profile.id, {
             height_cm: shown === null ? null : displayToCm(shown, heightUnit.value),
         })
-        const idx = profiles.value.findIndex((p) => p.id === profile.id)
-        if (idx !== -1) profiles.value[idx] = updated
+        replaceProfile(updated)
     } catch (e: unknown) {
         actionError.value = e instanceof Error ? e.message : 'Failed to save height'
         input.value = String(shownHeight(profile))

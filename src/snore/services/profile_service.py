@@ -20,6 +20,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from snore.database import models
 from snore.database.session import session_scope
+from snore.parsers.base import session_night
+from snore.services.journal_service import JournalService
 from snore.services.writer_lease import get_writer_lease
 
 logger = logging.getLogger(__name__)
@@ -163,6 +165,16 @@ class ProfileService:
         """Set or clear the profile's hand-entered height."""
         profile = await self._get_live(user_id, profile_id)
         profile.height_cm = height_cm
+        return profile
+
+    async def record_weight(
+        self, user_id: int, profile_id: int, weight_kg: float, measured_at: datetime
+    ) -> models.Profile:
+        """Record a hand-entered weigh-in for the night ``measured_at`` falls in."""
+        profile = await self._get_live(user_id, profile_id)
+        await JournalService(self._db, profile.id).update_journal(
+            session_night(measured_at), {"weight_kg": weight_kg}
+        )
         return profile
 
     async def _get_live(self, user_id: int, profile_id: int) -> models.Profile:

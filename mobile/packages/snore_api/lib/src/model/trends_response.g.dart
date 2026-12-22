@@ -12,6 +12,8 @@ class _$TrendsResponse extends TrendsResponse {
   @override
   final BuiltList<BuiltList<JsonObject?>> bedtime;
   @override
+  final BuiltList<BuiltList<JsonObject?>>? bmi;
+  @override
   final BuiltList<BuiltList<JsonObject?>> cai;
   @override
   final BuiltList<BuiltList<JsonObject?>> epap;
@@ -47,6 +49,8 @@ class _$TrendsResponse extends TrendsResponse {
   final BuiltList<BuiltList<JsonObject?>> usage;
   @override
   final BuiltList<BuiltList<JsonObject?>> wakeTime;
+  @override
+  final BuiltList<BuiltList<JsonObject?>>? weight;
 
   factory _$TrendsResponse([void Function(TrendsResponseBuilder)? updates]) =>
       (TrendsResponseBuilder()..update(updates))._build();
@@ -54,6 +58,7 @@ class _$TrendsResponse extends TrendsResponse {
   _$TrendsResponse._(
       {required this.ahi,
       required this.bedtime,
+      this.bmi,
       required this.cai,
       required this.epap,
       required this.hi,
@@ -71,7 +76,8 @@ class _$TrendsResponse extends TrendsResponse {
       required this.tv,
       required this.uai,
       required this.usage,
-      required this.wakeTime})
+      required this.wakeTime,
+      this.weight})
       : super._();
   @override
   TrendsResponse rebuild(void Function(TrendsResponseBuilder) updates) =>
@@ -86,6 +92,7 @@ class _$TrendsResponse extends TrendsResponse {
     return other is TrendsResponse &&
         ahi == other.ahi &&
         bedtime == other.bedtime &&
+        bmi == other.bmi &&
         cai == other.cai &&
         epap == other.epap &&
         hi == other.hi &&
@@ -103,7 +110,8 @@ class _$TrendsResponse extends TrendsResponse {
         tv == other.tv &&
         uai == other.uai &&
         usage == other.usage &&
-        wakeTime == other.wakeTime;
+        wakeTime == other.wakeTime &&
+        weight == other.weight;
   }
 
   @override
@@ -111,6 +119,7 @@ class _$TrendsResponse extends TrendsResponse {
     var _$hash = 0;
     _$hash = $jc(_$hash, ahi.hashCode);
     _$hash = $jc(_$hash, bedtime.hashCode);
+    _$hash = $jc(_$hash, bmi.hashCode);
     _$hash = $jc(_$hash, cai.hashCode);
     _$hash = $jc(_$hash, epap.hashCode);
     _$hash = $jc(_$hash, hi.hashCode);
@@ -129,6 +138,7 @@ class _$TrendsResponse extends TrendsResponse {
     _$hash = $jc(_$hash, uai.hashCode);
     _$hash = $jc(_$hash, usage.hashCode);
     _$hash = $jc(_$hash, wakeTime.hashCode);
+    _$hash = $jc(_$hash, weight.hashCode);
     _$hash = $jf(_$hash);
     return _$hash;
   }
@@ -138,6 +148,7 @@ class _$TrendsResponse extends TrendsResponse {
     return (newBuiltValueToStringHelper(r'TrendsResponse')
           ..add('ahi', ahi)
           ..add('bedtime', bedtime)
+          ..add('bmi', bmi)
           ..add('cai', cai)
           ..add('epap', epap)
           ..add('hi', hi)
@@ -155,7 +166,8 @@ class _$TrendsResponse extends TrendsResponse {
           ..add('tv', tv)
           ..add('uai', uai)
           ..add('usage', usage)
-          ..add('wakeTime', wakeTime))
+          ..add('wakeTime', wakeTime)
+          ..add('weight', weight))
         .toString();
   }
 }
@@ -174,6 +186,11 @@ class TrendsResponseBuilder
       _$this._bedtime ??= ListBuilder<BuiltList<JsonObject?>>();
   set bedtime(ListBuilder<BuiltList<JsonObject?>>? bedtime) =>
       _$this._bedtime = bedtime;
+
+  ListBuilder<BuiltList<JsonObject?>>? _bmi;
+  ListBuilder<BuiltList<JsonObject?>> get bmi =>
+      _$this._bmi ??= ListBuilder<BuiltList<JsonObject?>>();
+  set bmi(ListBuilder<BuiltList<JsonObject?>>? bmi) => _$this._bmi = bmi;
 
   ListBuilder<BuiltList<JsonObject?>>? _cai;
   ListBuilder<BuiltList<JsonObject?>> get cai =>
@@ -272,6 +289,12 @@ class TrendsResponseBuilder
   set wakeTime(ListBuilder<BuiltList<JsonObject?>>? wakeTime) =>
       _$this._wakeTime = wakeTime;
 
+  ListBuilder<BuiltList<JsonObject?>>? _weight;
+  ListBuilder<BuiltList<JsonObject?>> get weight =>
+      _$this._weight ??= ListBuilder<BuiltList<JsonObject?>>();
+  set weight(ListBuilder<BuiltList<JsonObject?>>? weight) =>
+      _$this._weight = weight;
+
   TrendsResponseBuilder() {
     TrendsResponse._defaults(this);
   }
@@ -281,6 +304,7 @@ class TrendsResponseBuilder
     if ($v != null) {
       _ahi = $v.ahi.toBuilder();
       _bedtime = $v.bedtime.toBuilder();
+      _bmi = $v.bmi?.toBuilder();
       _cai = $v.cai.toBuilder();
       _epap = $v.epap.toBuilder();
       _hi = $v.hi.toBuilder();
@@ -299,6 +323,7 @@ class TrendsResponseBuilder
       _uai = $v.uai.toBuilder();
       _usage = $v.usage.toBuilder();
       _wakeTime = $v.wakeTime.toBuilder();
+      _weight = $v.weight?.toBuilder();
       _$v = null;
     }
     return this;
@@ -324,6 +349,7 @@ class TrendsResponseBuilder
           _$TrendsResponse._(
             ahi: ahi.build(),
             bedtime: bedtime.build(),
+            bmi: _bmi?.build(),
             cai: cai.build(),
             epap: epap.build(),
             hi: hi.build(),
@@ -342,6 +368,7 @@ class TrendsResponseBuilder
             uai: uai.build(),
             usage: usage.build(),
             wakeTime: wakeTime.build(),
+            weight: _weight?.build(),
           );
     } catch (_) {
       late String _$failedField;
@@ -350,6 +377,8 @@ class TrendsResponseBuilder
         ahi.build();
         _$failedField = 'bedtime';
         bedtime.build();
+        _$failedField = 'bmi';
+        _bmi?.build();
         _$failedField = 'cai';
         cai.build();
         _$failedField = 'epap';
@@ -386,6 +415,8 @@ class TrendsResponseBuilder
         usage.build();
         _$failedField = 'wakeTime';
         wakeTime.build();
+        _$failedField = 'weight';
+        _weight?.build();
       } catch (e) {
         throw BuiltValueNestedFieldError(
             r'TrendsResponse', _$failedField, e.toString());

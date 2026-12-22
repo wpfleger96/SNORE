@@ -275,6 +275,8 @@ export interface TrendData {
     wake_time?: [string, number | null][]
     total_sleep_hours?: [string, number | null][]
     sleep_efficiency?: [string, number | null][]
+    weight?: [string, number | null][] // kg
+    bmi?: [string, number | null][]
 }
 
 export interface RecordsData {

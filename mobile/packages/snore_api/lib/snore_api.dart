@@ -223,3 +223,4 @@ export 'package:snore_api/src/model/validation_run_status.dart';
 export 'package:snore_api/src/model/validation_runs_list_response.dart';
 export 'package:snore_api/src/model/waveform_data_response.dart';
 export 'package:snore_api/src/model/waveform_info.dart';
+export 'package:snore_api/src/model/weigh_in_request.dart';

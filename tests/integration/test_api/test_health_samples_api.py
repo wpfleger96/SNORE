@@ -785,11 +785,21 @@ class TestBodyMeasurements:
         url = "/api/v1/journal/2026-11-27"
 
         typed = web.patch(url, json={"weight_kg": 85.0}).json()
-        assert typed["weight"] == {"kg": 85.0, "source": "manual"}
+        assert typed["weight"] == {
+            "kg": 85.0,
+            "source": "manual",
+            "night_date": "2026-11-27",
+        }
 
         cleared = web.patch(url, json={"weight_kg": None}).json()
-        assert cleared["weight"] == {"kg": 80.0, "source": "apple_health"}
+        apple = {"kg": 80.0, "source": "apple_health", "night_date": "2026-11-27"}
+        assert cleared["weight"] == apple
         assert cleared["bmi"] == 24.7
+
+        later = "/api/v1/journal/2026-12-05"
+        assert web.get(later).json()["weight"] == apple
+        assert web.patch(later, json={"weight_kg": 82.0}).json()["weight"]["kg"] == 82.0
+        assert web.patch(later, json={"weight_kg": None}).json()["weight"] == apple
 
     def test_deleting_latest_height_falls_back_to_previous(
         self, client, web, test_profile

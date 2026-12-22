@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
-import { defineComponent } from 'vue'
+import { defineComponent, ref } from 'vue'
 
 // uPlot is instantiated at module scope in StatsView; mock it before the view is imported.
 vi.mock('uplot', () => ({
@@ -8,6 +8,11 @@ vi.mock('uplot', () => ({
 }))
 
 vi.mock('@/composables/useAuth')
+
+const weightUnit = ref<'kg' | 'lb'>('kg')
+vi.mock('@/composables/useUnits', () => ({
+    useUnits: () => ({ weightUnit, loadUnits: vi.fn() }),
+}))
 
 vi.mock('@/api/stats', () => ({
     getPeriods: vi.fn(),
@@ -357,6 +362,35 @@ describe('StatsView', () => {
             const wrapper = await mountAndLoad()
 
             expect(wrapper.find('[data-value="tv"]').exists()).toBe(false)
+        })
+
+        it('test_weight_chart_uses_preferred_unit_and_keeps_gaps', async () => {
+            weightUnit.value = 'lb'
+            localStorage.setItem('snore:trend-metrics', JSON.stringify(['weight', 'bmi']))
+            const months = ['2026-01-01', '2026-02-01']
+            vi.mocked(getTrends).mockResolvedValue({
+                ...EMPTY_TRENDS,
+                ahi: months.map((m) => [m, 1]),
+                weight: [
+                    [months[0], null],
+                    [months[1], 80],
+                ],
+                bmi: [
+                    [months[0], null],
+                    [months[1], 24.7],
+                ],
+            })
+
+            const wrapper = await mountAndLoad()
+
+            const [weight, bmi] = wrapper.findAllComponents({ name: 'TrendChart' })
+            expect(weight.props('datasets')[0]).toMatchObject({
+                label: 'Weight (lb)',
+                values: [null, 176.4],
+            })
+            expect(bmi.props('datasets')[0].values).toEqual([null, 24.7])
+            expect(wrapper.find('[data-value="weight"]').text()).toBe('Weight (lb)')
+            weightUnit.value = 'kg'
         })
 
         it('test_tidal_volume_chart_plots_ml', async () => {

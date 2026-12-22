@@ -15,6 +15,7 @@ part 'trends_response.g.dart';
 /// Properties:
 /// * [ahi]
 /// * [bedtime]
+/// * [bmi]
 /// * [cai]
 /// * [epap]
 /// * [hi]
@@ -33,6 +34,7 @@ part 'trends_response.g.dart';
 /// * [uai]
 /// * [usage]
 /// * [wakeTime]
+/// * [weight]
 @BuiltValue()
 abstract class TrendsResponse
     implements Built<TrendsResponse, TrendsResponseBuilder> {
@@ -41,6 +43,9 @@ abstract class TrendsResponse
 
   @BuiltValueField(wireName: r'bedtime')
   BuiltList<BuiltList<JsonObject?>> get bedtime;
+
+  @BuiltValueField(wireName: r'bmi')
+  BuiltList<BuiltList<JsonObject?>>? get bmi;
 
   @BuiltValueField(wireName: r'cai')
   BuiltList<BuiltList<JsonObject?>> get cai;
@@ -96,6 +101,9 @@ abstract class TrendsResponse
   @BuiltValueField(wireName: r'wake_time')
   BuiltList<BuiltList<JsonObject?>> get wakeTime;
 
+  @BuiltValueField(wireName: r'weight')
+  BuiltList<BuiltList<JsonObject?>>? get weight;
+
   TrendsResponse._();
 
   factory TrendsResponse([void updates(TrendsResponseBuilder b)]) =
@@ -136,6 +144,15 @@ class _$TrendsResponseSerializer
         FullType(BuiltList, [FullType.nullable(JsonObject)])
       ]),
     );
+    if (object.bmi != null) {
+      yield r'bmi';
+      yield serializers.serialize(
+        object.bmi,
+        specifiedType: const FullType(BuiltList, [
+          FullType(BuiltList, [FullType.nullable(JsonObject)])
+        ]),
+      );
+    }
     yield r'cai';
     yield serializers.serialize(
       object.cai,
@@ -266,6 +283,15 @@ class _$TrendsResponseSerializer
         FullType(BuiltList, [FullType.nullable(JsonObject)])
       ]),
     );
+    if (object.weight != null) {
+      yield r'weight';
+      yield serializers.serialize(
+        object.weight,
+        specifiedType: const FullType(BuiltList, [
+          FullType(BuiltList, [FullType.nullable(JsonObject)])
+        ]),
+      );
+    }
   }
 
   @override
@@ -308,6 +334,15 @@ class _$TrendsResponseSerializer
             ]),
           ) as BuiltList<BuiltList<JsonObject?>>;
           result.bedtime.replace(valueDes);
+          break;
+        case r'bmi':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType(BuiltList, [
+              FullType(BuiltList, [FullType.nullable(JsonObject)])
+            ]),
+          ) as BuiltList<BuiltList<JsonObject?>>;
+          result.bmi.replace(valueDes);
           break;
         case r'cai':
           final valueDes = serializers.deserialize(
@@ -470,6 +505,15 @@ class _$TrendsResponseSerializer
             ]),
           ) as BuiltList<BuiltList<JsonObject?>>;
           result.wakeTime.replace(valueDes);
+          break;
+        case r'weight':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType(BuiltList, [
+              FullType(BuiltList, [FullType.nullable(JsonObject)])
+            ]),
+          ) as BuiltList<BuiltList<JsonObject?>>;
+          result.weight.replace(valueDes);
           break;
         default:
           unhandled.add(key);

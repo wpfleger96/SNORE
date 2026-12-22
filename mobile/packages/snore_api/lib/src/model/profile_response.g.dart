@@ -23,6 +23,8 @@ class _$ProfileResponse extends ProfileResponse {
   final String? timezone;
   @override
   final int userId;
+  @override
+  final JournalWeight? weight;
 
   factory _$ProfileResponse([void Function(ProfileResponseBuilder)? updates]) =>
       (ProfileResponseBuilder()..update(updates))._build();
@@ -35,7 +37,8 @@ class _$ProfileResponse extends ProfileResponse {
       required this.isDefault,
       required this.name,
       this.timezone,
-      required this.userId})
+      required this.userId,
+      this.weight})
       : super._();
   @override
   ProfileResponse rebuild(void Function(ProfileResponseBuilder) updates) =>
@@ -55,7 +58,8 @@ class _$ProfileResponse extends ProfileResponse {
         isDefault == other.isDefault &&
         name == other.name &&
         timezone == other.timezone &&
-        userId == other.userId;
+        userId == other.userId &&
+        weight == other.weight;
   }
 
   @override
@@ -69,6 +73,7 @@ class _$ProfileResponse extends ProfileResponse {
     _$hash = $jc(_$hash, name.hashCode);
     _$hash = $jc(_$hash, timezone.hashCode);
     _$hash = $jc(_$hash, userId.hashCode);
+    _$hash = $jc(_$hash, weight.hashCode);
     _$hash = $jf(_$hash);
     return _$hash;
   }
@@ -83,7 +88,8 @@ class _$ProfileResponse extends ProfileResponse {
           ..add('isDefault', isDefault)
           ..add('name', name)
           ..add('timezone', timezone)
-          ..add('userId', userId))
+          ..add('userId', userId)
+          ..add('weight', weight))
         .toString();
   }
 }
@@ -124,6 +130,10 @@ class ProfileResponseBuilder
   int? get userId => _$this._userId;
   set userId(int? userId) => _$this._userId = userId;
 
+  JournalWeightBuilder? _weight;
+  JournalWeightBuilder get weight => _$this._weight ??= JournalWeightBuilder();
+  set weight(JournalWeightBuilder? weight) => _$this._weight = weight;
+
   ProfileResponseBuilder() {
     ProfileResponse._defaults(this);
   }
@@ -139,6 +149,7 @@ class ProfileResponseBuilder
       _name = $v.name;
       _timezone = $v.timezone;
       _userId = $v.userId;
+      _weight = $v.weight?.toBuilder();
       _$v = null;
     }
     return this;
@@ -175,12 +186,16 @@ class ProfileResponseBuilder
             timezone: timezone,
             userId: BuiltValueNullFieldError.checkNotNull(
                 userId, r'ProfileResponse', 'userId'),
+            weight: _weight?.build(),
           );
     } catch (_) {
       late String _$failedField;
       try {
         _$failedField = 'height';
         _height?.build();
+
+        _$failedField = 'weight';
+        _weight?.build();
       } catch (e) {
         throw BuiltValueNestedFieldError(
             r'ProfileResponse', _$failedField, e.toString());

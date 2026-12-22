@@ -1834,6 +1834,26 @@ export interface paths {
         patch: operations['update_profile']
         trace?: never
     }
+    '/api/v1/profiles/{profile_id}/weigh-ins': {
+        parameters: {
+            query?: never
+            header?: never
+            path?: never
+            cookie?: never
+        }
+        get?: never
+        put?: never
+        /**
+         * Record Weigh In
+         * @description Record a typed weight for the night it was measured in, replacing any there.
+         */
+        post: operations['record_weigh_in']
+        delete?: never
+        options?: never
+        head?: never
+        patch?: never
+        trace?: never
+    }
     '/api/v1/reports/comparison': {
         parameters: {
             query?: never
@@ -5021,11 +5041,17 @@ export interface components {
         }
         /**
          * JournalWeight
-         * @description The night's weight and where it came from.
+         * @description A weigh-in, which applies from its own night until the next weigh-in.
          */
         JournalWeight: {
             /** Kg */
             kg: number
+            /**
+             * Night Date
+             * Format: date
+             * @description Night of the weigh-in; before the night shown when carried forward
+             */
+            night_date: string
             /**
              * Source
              * @enum {string}
@@ -6085,6 +6111,8 @@ export interface components {
             timezone?: string | null
             /** User Id */
             user_id: number
+            /** @description The latest weigh-in, typed or from Apple Health */
+            weight?: components['schemas']['JournalWeight'] | null
         }
         /**
          * RERAEvent
@@ -7785,6 +7813,8 @@ export interface components {
             ahi: components['schemas']['TrendSeries']
             /** @description Mean start of each night's first enabled session, over the period's nights with an enabled session (null when it has none), in hours after noon of the night's date, so 23:30 is 11.5 and 07:00 the next morning is 19.0 */
             bedtime: components['schemas']['TrendSeries']
+            /** @description Average BMI over the nights that weight covers; needs a height */
+            bmi?: components['schemas']['TrendSeries'] | null
             /** @description Average daily headline CAI per period (can mix device-reported and recounted days) */
             cai: components['schemas']['TrendSeries']
             /** @description Usage-weighted mean EPAP of each period's enabled sessions (cmH2O) */
@@ -7821,6 +7851,8 @@ export interface components {
             usage: components['schemas']['TrendSeries']
             /** @description Mean end of each night's last enabled session, over the period's nights with an enabled session (null when it has none), in hours after noon of the night's date, so 23:30 is 11.5 and 07:00 the next morning is 19.0 */
             wake_time: components['schemas']['TrendSeries']
+            /** @description Average weight (kg) over each period's nights with therapy; a weigh-in applies until the next one, and nights before the first have none */
+            weight?: components['schemas']['TrendSeries'] | null
         }
         /** UserInfo */
         UserInfo: {
@@ -8174,6 +8206,17 @@ export interface components {
             unit?: string | null
             /** Waveform Type */
             waveform_type: string
+        }
+        /** WeighInRequest */
+        WeighInRequest: {
+            /**
+             * Measured At
+             * Format: date-time
+             * @description The user's local wall-clock time; before noon counts as last night
+             */
+            measured_at: string
+            /** Weight Kg */
+            weight_kg: number
         }
     }
     responses: never
@@ -10791,6 +10834,41 @@ export interface operations {
         requestBody: {
             content: {
                 'application/json': components['schemas']['RenameProfileRequest']
+            }
+        }
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown
+                }
+                content: {
+                    'application/json': components['schemas']['ProfileResponse']
+                }
+            }
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown
+                }
+                content: {
+                    'application/json': components['schemas']['HTTPValidationError']
+                }
+            }
+        }
+    }
+    record_weigh_in: {
+        parameters: {
+            query?: never
+            header?: never
+            path: {
+                profile_id: number
+            }
+            cookie?: never
+        }
+        requestBody: {
+            content: {
+                'application/json': components['schemas']['WeighInRequest']
             }
         }
         responses: {

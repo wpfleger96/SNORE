@@ -51,7 +51,7 @@
             <div class="journal-field">
                 <label for="journal-weight" class="field-label">
                     Weight ({{ weightUnit }})
-                    <span v-if="journal.weight?.source === 'apple_health'" class="source-tag">
+                    <span v-if="ownWeight?.source === 'apple_health'" class="source-tag">
                         from Apple Health
                     </span>
                 </label>
@@ -63,9 +63,15 @@
                     min="0"
                     step="0.1"
                     class="field-input"
+                    :placeholder="carriedWeight ? String(shownWeight(carriedWeight)) : ''"
                     :disabled="!canWrite"
                     @change="saveWeight"
                 />
+                <p v-if="carriedWeight" class="journal-hint">
+                    Using {{ shownWeight(carriedWeight) }} {{ weightUnit }} from
+                    {{ formatDateFull(carriedWeight.night_date)
+                    }}{{ carriedWeight.source === 'apple_health' ? ' (Apple Health)' : '' }}
+                </p>
                 <p class="journal-hint">
                     <template v-if="journal.bmi != null">BMI {{ journal.bmi.toFixed(1) }}</template>
                     <template v-else-if="journal.weight">
@@ -163,6 +169,7 @@ import { createBookmark, deleteBookmark, updateBookmark, updateJournal } from '@
 import { useUnits } from '@/composables/useUnits'
 import type { NightBookmarkRead, NightJournalRead } from '@/types'
 import type { components } from '@/types/generated'
+import { formatDateFull } from '@/utils/formatting'
 import {
     displayToFeeling,
     displayToKg,
@@ -173,6 +180,7 @@ import {
 } from '@/utils/journal'
 
 type JournalUpdate = components['schemas']['NightJournalUpdateRequest']
+type JournalWeight = components['schemas']['JournalWeight']
 
 const props = defineProps<{
     nightDate: string
@@ -193,6 +201,17 @@ const feelingDraft = ref<number | null>(null)
 const weightDraft = ref<number | ''>('')
 const saveError = ref<string | null>(null)
 
+// A night without its own weigh-in uses an earlier one. That weight is shown beside the field, never
+// in it, so typing the same number still records a weigh-in for this night.
+const ownWeight = computed(() =>
+    journal.value.weight?.night_date === props.nightDate ? journal.value.weight : null,
+)
+const carriedWeight = computed(() => (ownWeight.value ? null : journal.value.weight))
+
+function shownWeight(weight: JournalWeight): number {
+    return oneDecimal(kgToDisplay(weight.kg, weightUnit.value))
+}
+
 function setJournal(j: NightJournalRead): void {
     journal.value = { ...j, bookmarks: j.bookmarks ?? [] }
 }
@@ -206,8 +225,7 @@ const resetDraft = {
         feelingDraft.value = f == null ? null : feelingToDisplay(f)
     },
     weight_kg: () => {
-        const w = journal.value.weight
-        weightDraft.value = w ? oneDecimal(kgToDisplay(w.kg, weightUnit.value)) : ''
+        weightDraft.value = ownWeight.value ? shownWeight(ownWeight.value) : ''
     },
 }
 
@@ -266,13 +284,12 @@ function saveWeight(): void {
     const shown = weightDraft.value
     if (shown === '') {
         // Clearing removes only a typed weight; an Apple Health weight is not the user's to clear.
-        if (journal.value.weight?.source === 'manual') void patch({ weight_kg: null })
+        if (ownWeight.value?.source === 'manual') void patch({ weight_kg: null })
         else resetDraft.weight_kg()
         return
     }
     if (!(shown > 0)) return resetDraft.weight_kg()
-    const current = journal.value.weight
-    if (current && oneDecimal(kgToDisplay(current.kg, weightUnit.value)) === shown) return
+    if (ownWeight.value && shownWeight(ownWeight.value) === shown) return
     void patch({ weight_kg: displayToKg(shown, weightUnit.value) })
 }
 

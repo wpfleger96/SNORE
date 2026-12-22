@@ -42,6 +42,12 @@ export function addSecondsToWallClock(wallClock: string, seconds: number): strin
     return new Date(ms).toISOString().slice(0, 19)
 }
 
+/** A moment as the browser's local wall-clock time, with no zone. */
+export function localWallClock(moment: Date): string {
+    const localMs = moment.getTime() - moment.getTimezoneOffset() * 60_000
+    return new Date(localMs).toISOString().slice(0, 19)
+}
+
 /** The HH:MM:SS part of a device wall-clock timestamp. */
 export function wallClockTime(wallClock: string): string {
     return wallClock.slice(11, 19)

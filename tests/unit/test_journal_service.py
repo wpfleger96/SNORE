@@ -74,7 +74,11 @@ class TestJournal:
         assert journal.notes == "slept well"
         assert journal.feeling == 70
         assert journal.weight is not None
-        assert journal.weight.model_dump() == {"kg": 80.0, "source": "manual"}
+        assert journal.weight.model_dump() == {
+            "kg": 80.0,
+            "source": "manual",
+            "night_date": NIGHT,
+        }
         assert journal.bmi == 26.0
 
     async def test_clearing_every_field_deletes_row(
@@ -117,6 +121,62 @@ class TestJournal:
         assert summaries[other_night].has_bookmarks
         assert not summaries[other_night].has_notes
         assert date(2025, 6, 3) not in summaries
+
+
+class TestWeightCarriesForward:
+    async def test_night_uses_latest_earlier_weigh_in(
+        self, async_db_session, async_test_profile
+    ):
+        async_test_profile.height_cm = 180.0
+        service = JournalService(async_db_session, async_test_profile.id)
+        first, second = date(2025, 6, 3), date(2025, 6, 10)
+        await service.update_journal(first, {"weight_kg": 80.0})
+        await service.update_journal(second, {"weight_kg": 90.0})
+
+        nights = [date(2025, 6, d) for d in (2, 3, 9, 10, 30)]
+        summaries = await service.summaries(nights)
+
+        assert nights[0] not in summaries
+        assert [
+            (summaries[n].weight_kg, summaries[n].weight_night_date, summaries[n].bmi)
+            for n in nights[1:]
+        ] == [
+            (80.0, first, 24.7),
+            (80.0, first, 24.7),
+            (90.0, second, 27.8),
+            (90.0, second, 27.8),
+        ]
+        for night in nights:
+            journal = await service.get_journal(night)
+            summary = summaries.get(night)
+            assert (journal.weight.kg if journal.weight else None) == (
+                summary.weight_kg if summary else None
+            )
+            assert journal.bmi == (summary.bmi if summary else None)
+
+    async def test_same_number_records_new_weigh_in(
+        self, async_db_session, async_test_profile
+    ):
+        service = JournalService(async_db_session, async_test_profile.id)
+        await service.update_journal(NIGHT, {"weight_kg": 80.0})
+        later = date(2025, 6, 5)
+
+        journal = await service.update_journal(later, {"weight_kg": 80.0})
+
+        assert journal.weight is not None and journal.weight.night_date == later
+
+    async def test_other_profiles_weigh_in_not_used(
+        self, async_db_session, async_test_profile
+    ):
+        other = await _make_profile(async_db_session)
+        await JournalService(async_db_session, other.id).update_journal(
+            NIGHT, {"weight_kg": 80.0}
+        )
+
+        service = JournalService(async_db_session, async_test_profile.id)
+
+        assert await service.latest_weight() is None
+        assert await service.summaries([date(2025, 6, 5)]) == {}
 
 
 class TestBookmarks:

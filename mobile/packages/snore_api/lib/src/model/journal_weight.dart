@@ -4,21 +4,27 @@
 
 // ignore_for_file: unused_element
 import 'package:built_collection/built_collection.dart';
+import 'package:snore_api/src/model/date.dart';
 import 'package:built_value/built_value.dart';
 import 'package:built_value/serializer.dart';
 
 part 'journal_weight.g.dart';
 
-/// The night's weight and where it came from.
+/// A weigh-in, which applies from its own night until the next weigh-in.
 ///
 /// Properties:
 /// * [kg]
+/// * [nightDate] - Night of the weigh-in; before the night shown when carried forward
 /// * [source_]
 @BuiltValue()
 abstract class JournalWeight
     implements Built<JournalWeight, JournalWeightBuilder> {
   @BuiltValueField(wireName: r'kg')
   num get kg;
+
+  /// Night of the weigh-in; before the night shown when carried forward
+  @BuiltValueField(wireName: r'night_date')
+  Date get nightDate;
 
   @BuiltValueField(wireName: r'source')
   JournalWeightSource_Enum get source_;
@@ -53,6 +59,11 @@ class _$JournalWeightSerializer implements PrimitiveSerializer<JournalWeight> {
     yield serializers.serialize(
       object.kg,
       specifiedType: const FullType(num),
+    );
+    yield r'night_date';
+    yield serializers.serialize(
+      object.nightDate,
+      specifiedType: const FullType(Date),
     );
     yield r'source';
     yield serializers.serialize(
@@ -90,6 +101,13 @@ class _$JournalWeightSerializer implements PrimitiveSerializer<JournalWeight> {
             specifiedType: const FullType(num),
           ) as num;
           result.kg = valueDes;
+          break;
+        case r'night_date':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType(Date),
+          ) as Date;
+          result.nightDate = valueDes;
           break;
         case r'source':
           final valueDes = serializers.deserialize(

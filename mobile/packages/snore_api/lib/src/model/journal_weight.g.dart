@@ -64,12 +64,16 @@ class _$JournalWeight extends JournalWeight {
   @override
   final num kg;
   @override
+  final Date nightDate;
+  @override
   final JournalWeightSource_Enum source_;
 
   factory _$JournalWeight([void Function(JournalWeightBuilder)? updates]) =>
       (JournalWeightBuilder()..update(updates))._build();
 
-  _$JournalWeight._({required this.kg, required this.source_}) : super._();
+  _$JournalWeight._(
+      {required this.kg, required this.nightDate, required this.source_})
+      : super._();
   @override
   JournalWeight rebuild(void Function(JournalWeightBuilder) updates) =>
       (toBuilder()..update(updates)).build();
@@ -80,13 +84,17 @@ class _$JournalWeight extends JournalWeight {
   @override
   bool operator ==(Object other) {
     if (identical(other, this)) return true;
-    return other is JournalWeight && kg == other.kg && source_ == other.source_;
+    return other is JournalWeight &&
+        kg == other.kg &&
+        nightDate == other.nightDate &&
+        source_ == other.source_;
   }
 
   @override
   int get hashCode {
     var _$hash = 0;
     _$hash = $jc(_$hash, kg.hashCode);
+    _$hash = $jc(_$hash, nightDate.hashCode);
     _$hash = $jc(_$hash, source_.hashCode);
     _$hash = $jf(_$hash);
     return _$hash;
@@ -96,6 +104,7 @@ class _$JournalWeight extends JournalWeight {
   String toString() {
     return (newBuiltValueToStringHelper(r'JournalWeight')
           ..add('kg', kg)
+          ..add('nightDate', nightDate)
           ..add('source_', source_))
         .toString();
   }
@@ -109,6 +118,10 @@ class JournalWeightBuilder
   num? get kg => _$this._kg;
   set kg(num? kg) => _$this._kg = kg;
 
+  Date? _nightDate;
+  Date? get nightDate => _$this._nightDate;
+  set nightDate(Date? nightDate) => _$this._nightDate = nightDate;
+
   JournalWeightSource_Enum? _source_;
   JournalWeightSource_Enum? get source_ => _$this._source_;
   set source_(JournalWeightSource_Enum? source_) => _$this._source_ = source_;
@@ -121,6 +134,7 @@ class JournalWeightBuilder
     final $v = _$v;
     if ($v != null) {
       _kg = $v.kg;
+      _nightDate = $v.nightDate;
       _source_ = $v.source_;
       _$v = null;
     }
@@ -144,6 +158,8 @@ class JournalWeightBuilder
     final _$result = _$v ??
         _$JournalWeight._(
           kg: BuiltValueNullFieldError.checkNotNull(kg, r'JournalWeight', 'kg'),
+          nightDate: BuiltValueNullFieldError.checkNotNull(
+              nightDate, r'JournalWeight', 'nightDate'),
           source_: BuiltValueNullFieldError.checkNotNull(
               source_, r'JournalWeight', 'source_'),
         );

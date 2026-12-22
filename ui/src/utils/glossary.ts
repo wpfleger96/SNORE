@@ -490,6 +490,16 @@ export const GLOSSARY: Record<string, GlossaryEntry> = {
         short: 'Total sleep divided by time in bed, expressed as a percentage.',
         long: 'Sleep efficiency = total sleep / time in bed × 100. Values below 85% may indicate difficulty falling or staying asleep.',
     },
+    weight: {
+        label: 'Weight',
+        short: 'Your latest weigh-in as of each night, averaged over the period.',
+        long: 'A night without its own weigh-in uses the most recent earlier one. A weight you typed takes priority over an Apple Health weight for the same night.',
+    },
+    bmi: {
+        label: 'BMI',
+        short: 'Body Mass Index: weight in kilograms divided by height in meters squared.',
+        long: "Uses the same nightly weight as the Weight chart and the height set in Profiles, or Apple Health's when none is typed.",
+    },
     core_sleep: {
         label: 'Core Sleep',
         short: "Apple Health's Core stage corresponds to NREM N1 and N2 light sleep combined.",

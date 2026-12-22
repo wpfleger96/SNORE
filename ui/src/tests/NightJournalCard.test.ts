@@ -37,20 +37,25 @@ beforeEach(() => {
 
 describe('NightJournalCard', () => {
     it('test_apple_health_weight_shows_tag_and_bmi', () => {
-        const w = mountCard({ weight: { kg: 80, source: 'apple_health' }, bmi: 24.7 })
+        const w = mountCard({
+            weight: { kg: 80, source: 'apple_health', night_date: NIGHT },
+            bmi: 24.7,
+        })
         expect(w.text()).toContain('from Apple Health')
         expect(w.text()).toContain('BMI 24.7')
     })
 
     it('test_typed_weight_has_no_tag_and_prompts_for_height', () => {
-        const w = mountCard({ weight: { kg: 80, source: 'manual' }, bmi: null })
+        const w = mountCard({ weight: { kg: 80, source: 'manual', night_date: NIGHT }, bmi: null })
         expect(w.text()).not.toContain('from Apple Health')
         expect(w.text()).toContain('Set your height in Profiles')
     })
 
     it('test_weight_typed_in_pounds_saved_as_kg', async () => {
         weightUnit.value = 'lb'
-        vi.mocked(updateJournal).mockResolvedValue({ weight: { kg: 80, source: 'manual' } })
+        vi.mocked(updateJournal).mockResolvedValue({
+            weight: { kg: 80, source: 'manual', night_date: NIGHT },
+        })
         const w = mountCard({})
         const input = w.find('#journal-weight')
         await input.setValue('176.4')
@@ -63,7 +68,7 @@ describe('NightJournalCard', () => {
     })
 
     it('test_clearing_apple_weight_sends_nothing', async () => {
-        const w = mountCard({ weight: { kg: 80, source: 'apple_health' } })
+        const w = mountCard({ weight: { kg: 80, source: 'apple_health', night_date: NIGHT } })
         const input = w.find('#journal-weight')
         await input.setValue('')
         await input.trigger('change')
@@ -73,11 +78,52 @@ describe('NightJournalCard', () => {
 
     it('test_clearing_typed_weight_sends_null', async () => {
         vi.mocked(updateJournal).mockResolvedValue({})
-        const w = mountCard({ weight: { kg: 80, source: 'manual' } })
+        const w = mountCard({ weight: { kg: 80, source: 'manual', night_date: NIGHT } })
         const input = w.find('#journal-weight')
         await input.setValue('')
         await input.trigger('change')
         expect(updateJournal).toHaveBeenCalledWith(NIGHT, { weight_kg: null })
+    })
+
+    it('test_carried_weight_shown_beside_empty_field', () => {
+        weightUnit.value = 'lb'
+        const w = mountCard({
+            weight: { kg: 80, source: 'apple_health', night_date: '2026-02-20' },
+            bmi: 24.7,
+        })
+        const input = w.find('#journal-weight')
+        expect((input.element as HTMLInputElement).value).toBe('')
+        expect(input.attributes('placeholder')).toBe('176.4')
+        expect(w.text()).toContain('Using 176.4 lb from Feb 20, 2026 (Apple Health)')
+        expect(w.find('.source-tag').exists()).toBe(false)
+        expect(w.text()).toContain('BMI 24.7')
+    })
+
+    it('test_typing_carried_number_records_weigh_in', async () => {
+        vi.mocked(updateJournal).mockResolvedValue({
+            weight: { kg: 80, source: 'manual', night_date: NIGHT },
+        })
+        const w = mountCard({ weight: { kg: 80, source: 'manual', night_date: '2026-02-20' } })
+        const input = w.find('#journal-weight')
+        await input.setValue('80')
+        await input.trigger('change')
+        expect(updateJournal).toHaveBeenCalledWith(NIGHT, { weight_kg: 80 })
+        await flushPromises()
+        expect((input.element as HTMLInputElement).value).toBe('80')
+        expect(w.text()).not.toContain('Using')
+    })
+
+    it('test_clearing_typed_weight_falls_back_to_carried', async () => {
+        vi.mocked(updateJournal).mockResolvedValue({
+            weight: { kg: 78, source: 'manual', night_date: '2026-02-20' },
+        })
+        const w = mountCard({ weight: { kg: 80, source: 'manual', night_date: NIGHT } })
+        const input = w.find('#journal-weight')
+        await input.setValue('')
+        await input.trigger('change')
+        await flushPromises()
+        expect((input.element as HTMLInputElement).value).toBe('')
+        expect(w.text()).toContain('Using 78 kg from Feb 20, 2026')
     })
 
     it('test_feeling_slider_saves_times_ten', async () => {
@@ -127,15 +173,21 @@ describe('NightJournalCard', () => {
         let resolveNotes!: (j: NightJournalRead) => void
         vi.mocked(updateJournal)
             .mockImplementationOnce(() => new Promise((r) => (resolveNotes = r)))
-            .mockResolvedValueOnce({ notes: 'new', weight: { kg: 90, source: 'manual' } })
-        const w = mountCard({ notes: 'old', weight: { kg: 80, source: 'manual' } })
+            .mockResolvedValueOnce({
+                notes: 'new',
+                weight: { kg: 90, source: 'manual', night_date: NIGHT },
+            })
+        const w = mountCard({
+            notes: 'old',
+            weight: { kg: 80, source: 'manual', night_date: NIGHT },
+        })
         const notes = w.find('#journal-notes')
         await notes.setValue('new')
         await notes.trigger('blur')
         const weight = w.find('#journal-weight')
         await weight.setValue('90')
 
-        resolveNotes({ notes: 'new', weight: { kg: 80, source: 'manual' } })
+        resolveNotes({ notes: 'new', weight: { kg: 80, source: 'manual', night_date: NIGHT } })
         await flushPromises()
         expect((weight.element as HTMLInputElement).value).toBe('90')
 
@@ -172,7 +224,7 @@ describe('NightJournalCard', () => {
         let resolveFirst!: (j: NightJournalRead) => void
         vi.mocked(updateJournal)
             .mockImplementationOnce(() => new Promise((r) => (resolveFirst = r)))
-            .mockResolvedValueOnce({ weight: { kg: 95, source: 'manual' } })
+            .mockResolvedValueOnce({ weight: { kg: 95, source: 'manual', night_date: NIGHT } })
         const w = mountCard({})
         const weight = w.find('#journal-weight')
         await weight.setValue('90')
@@ -180,7 +232,7 @@ describe('NightJournalCard', () => {
         await weight.setValue('95')
         await weight.trigger('change')
         await flushPromises()
-        resolveFirst({ weight: { kg: 90, source: 'manual' } })
+        resolveFirst({ weight: { kg: 90, source: 'manual', night_date: NIGHT } })
         await flushPromises()
         expect((weight.element as HTMLInputElement).value).toBe('95')
     })

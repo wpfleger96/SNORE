@@ -4,6 +4,7 @@
 
 // ignore_for_file: unused_element
 import 'package:snore_api/src/model/profile_height.dart';
+import 'package:snore_api/src/model/journal_weight.dart';
 import 'package:built_value/built_value.dart';
 import 'package:built_value/serializer.dart';
 
@@ -20,6 +21,7 @@ part 'profile_response.g.dart';
 /// * [name]
 /// * [timezone]
 /// * [userId]
+/// * [weight]
 @BuiltValue()
 abstract class ProfileResponse
     implements Built<ProfileResponse, ProfileResponseBuilder> {
@@ -46,6 +48,9 @@ abstract class ProfileResponse
 
   @BuiltValueField(wireName: r'user_id')
   int get userId;
+
+  @BuiltValueField(wireName: r'weight')
+  JournalWeight? get weight;
 
   ProfileResponse._();
 
@@ -119,6 +124,13 @@ class _$ProfileResponseSerializer
       object.userId,
       specifiedType: const FullType(int),
     );
+    if (object.weight != null) {
+      yield r'weight';
+      yield serializers.serialize(
+        object.weight,
+        specifiedType: const FullType.nullable(JournalWeight),
+      );
+    }
   }
 
   @override
@@ -202,6 +214,14 @@ class _$ProfileResponseSerializer
             specifiedType: const FullType(int),
           ) as int;
           result.userId = valueDes;
+          break;
+        case r'weight':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType.nullable(JournalWeight),
+          ) as JournalWeight?;
+          if (valueDes == null) continue;
+          result.weight.replace(valueDes);
           break;
         default:
           unhandled.add(key);
