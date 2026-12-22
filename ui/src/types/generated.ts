@@ -5619,7 +5619,7 @@ export interface components {
             total_therapy_hours?: number | null
             /**
              * Weight Kg
-             * @description Typed weight, else the Apple Health weight (kg)
+             * @description Latest weigh-in as of the night (kg)
              */
             weight_kg?: number | null
         }

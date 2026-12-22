@@ -1422,7 +1422,7 @@ class NightSearchResult(DayListItem):
         default=None, description="95th percentile leak (L/min)"
     )
     weight_kg: float | None = Field(
-        default=None, description="Typed weight, else the Apple Health weight (kg)"
+        default=None, description="Latest weigh-in as of the night (kg)"
     )
     bmi: float | None = Field(default=None, description="BMI from weight and height")
 

@@ -68,7 +68,7 @@ def register(mcp: FastMCP) -> None:
 
         Number fields (metric, ``op`` one of < <= > >= = !=): device ``ahi``,
         ``hours_used``, ``leak_95th``, ``leak_median``; the user's ``feeling`` (0-100),
-        ``weight_kg`` and ``bmi`` (typed weight, else Apple Health). Text fields
+        ``weight_kg`` and ``bmi`` (latest weigh-in as of the night). Text fields
         ``notes`` and ``bookmarks`` take ``exists`` or ``contains`` with a value. A night
         without a value never matches. One device must meet all device conditions;
         the row names it. CPAP nights only.
