@@ -502,9 +502,10 @@ class TestStage2ToolsRegistered:
         assert "get_apple_health_nights" in tool_names
         assert "get_period_stats" in tool_names
         assert "get_records" in tool_names
+        assert "search_nights" in tool_names
         assert "get_night_timeline" in tool_names
         assert "render_night" in tool_names
-        assert len(tool_names) == 20
+        assert len(tool_names) == 21
 
     async def test_compare_epochs_schema_has_epochs_parameter(self) -> None:
         """compare_epochs tool schema includes an 'epochs' parameter."""

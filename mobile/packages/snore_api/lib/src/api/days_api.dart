@@ -13,10 +13,12 @@ import 'package:snore_api/src/model/date.dart';
 import 'package:snore_api/src/model/date_list_response.dart';
 import 'package:snore_api/src/model/day_detail.dart';
 import 'package:snore_api/src/model/day_experimental_metrics.dart';
+import 'package:snore_api/src/model/day_search_request.dart';
 import 'package:snore_api/src/model/http_validation_error.dart';
 import 'package:snore_api/src/model/night_channel.dart';
 import 'package:snore_api/src/model/night_timeline.dart';
 import 'package:snore_api/src/model/paginated_response_day_list_item.dart';
+import 'package:snore_api/src/model/paginated_response_night_search_result.dart';
 
 class DaysApi {
   final Dio _dio;
@@ -557,6 +559,102 @@ class DaysApi {
     }
 
     return Response<PaginatedResponseDayListItem>(
+      data: _responseData,
+      headers: _response.headers,
+      isRedirect: _response.isRedirect,
+      requestOptions: _response.requestOptions,
+      redirects: _response.redirects,
+      statusCode: _response.statusCode,
+      statusMessage: _response.statusMessage,
+      extra: _response.extra,
+    );
+  }
+
+  /// Search Days
+  /// Find nights meeting every condition, newest first, one row per matching device.
+  ///
+  /// Parameters:
+  /// * [daySearchRequest]
+  /// * [cancelToken] - A [CancelToken] that can be used to cancel the operation
+  /// * [headers] - Can be used to add additional headers to the request
+  /// * [extras] - Can be used to add flags to the request
+  /// * [validateStatus] - A [ValidateStatus] callback that can be used to determine request success based on the HTTP status of the response
+  /// * [onSendProgress] - A [ProgressCallback] that can be used to get the send progress
+  /// * [onReceiveProgress] - A [ProgressCallback] that can be used to get the receive progress
+  ///
+  /// Returns a [Future] containing a [Response] with a [PaginatedResponseNightSearchResult] as data
+  /// Throws [DioException] if API call or serialization fails
+  Future<Response<PaginatedResponseNightSearchResult>> searchDays({
+    required DaySearchRequest daySearchRequest,
+    CancelToken? cancelToken,
+    Map<String, dynamic>? headers,
+    Map<String, dynamic>? extra,
+    ValidateStatus? validateStatus,
+    ProgressCallback? onSendProgress,
+    ProgressCallback? onReceiveProgress,
+  }) async {
+    final _path = r'/api/v1/days/search';
+    final _options = Options(
+      method: r'POST',
+      headers: <String, dynamic>{
+        ...?headers,
+      },
+      extra: <String, dynamic>{
+        'secure': <Map<String, String>>[],
+        ...?extra,
+      },
+      contentType: 'application/json',
+      validateStatus: validateStatus,
+    );
+
+    dynamic _bodyData;
+
+    try {
+      const _type = FullType(DaySearchRequest);
+      _bodyData =
+          _serializers.serialize(daySearchRequest, specifiedType: _type);
+    } catch (error, stackTrace) {
+      throw DioException(
+        requestOptions: _options.compose(
+          _dio.options,
+          _path,
+        ),
+        type: DioExceptionType.unknown,
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
+
+    final _response = await _dio.request<Object>(
+      _path,
+      data: _bodyData,
+      options: _options,
+      cancelToken: cancelToken,
+      onSendProgress: onSendProgress,
+      onReceiveProgress: onReceiveProgress,
+    );
+
+    PaginatedResponseNightSearchResult? _responseData;
+
+    try {
+      final rawResponse = _response.data;
+      _responseData = rawResponse == null
+          ? null
+          : _serializers.deserialize(
+              rawResponse,
+              specifiedType: const FullType(PaginatedResponseNightSearchResult),
+            ) as PaginatedResponseNightSearchResult;
+    } catch (error, stackTrace) {
+      throw DioException(
+        requestOptions: _response.requestOptions,
+        response: _response,
+        type: DioExceptionType.unknown,
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
+
+    return Response<PaginatedResponseNightSearchResult>(
       data: _responseData,
       headers: _response.headers,
       isRedirect: _response.isRedirect,

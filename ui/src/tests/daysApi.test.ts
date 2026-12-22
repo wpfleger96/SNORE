@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { AxiosError, AxiosHeaders } from 'axios'
 
 const request = vi.hoisted(() => vi.fn())
-vi.mock('@/api/client', () => ({ apiGet: () => request }))
+vi.mock('@/api/client', () => ({ apiGet: () => request, apiPost: () => request }))
 
 import { getNightWaveform, UnreadableChannelError, UNREADABLE_CHANNEL } from '@/api/days'
 

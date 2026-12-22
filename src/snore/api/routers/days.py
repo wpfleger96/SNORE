@@ -14,17 +14,20 @@ from snore.api.schemas import (
     DayDetail,
     DayExperimentalMetrics,
     DayListItem,
+    DaySearchRequest,
+    NightSearchResult,
     PaginatedResponse,
     WaveformType,
 )
 from snore.exceptions import UnreadableWaveformError
-from snore.services import DayService
+from snore.services import DaySearchService, DayService
 from snore.services.night_timeline_service import NightTimelineService
 from snore.services.schemas import NightChannel, NightTimeline
 
 router = APIRouter()
 
 DayServiceDep = Annotated[DayService, Depends(service_dep(DayService))]
+SearchServiceDep = Annotated[DaySearchService, Depends(service_dep(DaySearchService))]
 NightServiceDep = Annotated[
     NightTimelineService, Depends(service_dep(NightTimelineService))
 ]
@@ -46,6 +49,23 @@ async def list_days(
     )
     return PaginatedResponse(
         items=items, total=total, limit=pagination.limit, offset=pagination.offset
+    )
+
+
+@router.post("/search", response_model=PaginatedResponse[NightSearchResult])
+async def search_days(
+    body: DaySearchRequest, service: SearchServiceDep
+) -> PaginatedResponse[NightSearchResult]:
+    """Find nights meeting every condition, newest first, one row per matching device."""
+    items, total = await service.search(
+        body.conditions,
+        from_date=body.from_date,
+        to_date=body.to_date,
+        limit=body.limit,
+        offset=body.offset,
+    )
+    return PaginatedResponse(
+        items=items, total=total, limit=body.limit, offset=body.offset
     )
 
 

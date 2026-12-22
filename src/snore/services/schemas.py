@@ -6,7 +6,7 @@ These models define the contract between services and consumers (CLI/API).
 from datetime import date, datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from snore.constants import (
     COMPLIANCE_THRESHOLD_HOURS,
@@ -66,6 +66,9 @@ __all__ = [
     "ProfileHeight",
     "NightBookmarkRead",
     "NightJournalRead",
+    "NightSearchResult",
+    "NumberCondition",
+    "TextCondition",
     "MaskEpochResponse",
     # RX / Day / Event schemas (consumed by RxService, DayService, and API routers)
     "DayListItem",
@@ -1372,6 +1375,52 @@ class DayListItem(BaseModel):
     feeling: int | None = Field(
         default=None, description="How the user felt, 0-100 (shown as 0-10.0)"
     )
+
+
+DeviceSearchField = Literal["ahi", "hours_used", "leak_95th", "leak_median"]
+JournalNumberField = Literal["feeling", "weight_kg", "bmi"]
+TextSearchField = Literal["notes", "bookmarks"]
+NumberOp = Literal["<", "<=", ">", ">=", "=", "!="]
+TextOp = Literal["exists", "contains"]
+
+
+class NumberCondition(BaseModel):
+    """A device or journal number compared with a value (metric units)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    field: DeviceSearchField | JournalNumberField
+    op: NumberOp
+    value: float = Field(allow_inf_nan=False)
+
+
+class TextCondition(BaseModel):
+    """Notes or bookmark notes that exist, or contain text (case-insensitive)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    field: TextSearchField
+    op: TextOp
+    value: str | None = Field(default=None, min_length=1, max_length=200)
+
+    @model_validator(mode="after")
+    def _value_matches_op(self) -> "TextCondition":
+        if (self.op == "contains") != (self.value is not None):
+            raise ValueError("'contains' needs a value; 'exists' takes none")
+        return self
+
+
+class NightSearchResult(DayListItem):
+    """A night that meets every search condition, on the device that matched."""
+
+    leak_median: float | None = Field(default=None, description="Median leak (L/min)")
+    leak_95th: float | None = Field(
+        default=None, description="95th percentile leak (L/min)"
+    )
+    weight_kg: float | None = Field(
+        default=None, description="Typed weight, else the Apple Health weight (kg)"
+    )
+    bmi: float | None = Field(default=None, description="BMI from weight and height")
 
 
 class DayDetail(DayListItem):

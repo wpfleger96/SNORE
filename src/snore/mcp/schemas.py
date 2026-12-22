@@ -45,6 +45,7 @@ from snore.services.schemas import (
     HealthNightSummaryRead,
     HealthSampleRead,
     MergedSettingsChange,
+    NightSearchResult,
     PeriodStatistics,
     RecordsResponse,
     SessionStatistics,
@@ -692,6 +693,17 @@ class PeriodStatsResponse(BaseModel):
     """Response from get_period_stats."""
 
     periods: list[PeriodStatistics]
+
+
+class NightSearchResponse(BaseModel):
+    """Response from search_nights: the web Daily Search results, newest first."""
+
+    nights: list[NightSearchResult] = Field(
+        description="One row per night and device that met every condition"
+    )
+    total_nights: int
+    page: int
+    page_size: int
 
 
 class NightRecordsResponse(RecordsResponse):
@@ -1547,6 +1559,7 @@ SCHEMA_MODEL_MAP: dict[str, type[BaseModel]] = {
     "apple_health_nights": AppleHealthNightsResponse,
     "period_stats": PeriodStatsResponse,
     "night_records": NightRecordsResponse,
+    "night_search": NightSearchResponse,
     "experimental_nightly_row": ExperimentalNightlyRow,
     "experimental_nightly_metrics": ExperimentalNightlyResponse,
     "event_context": EventContext,
