@@ -5,6 +5,7 @@ from __future__ import annotations
 import uuid
 
 from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -158,7 +159,7 @@ async def seeded_disabled_user(_db: Any) -> dict[str, Any]:
 def _fake_token(claims: dict[str, Any]) -> Any:
     """Build a minimal AccessToken-like object with the given claims dict."""
     token = MagicMock()
-    token.claims = {"snore_grant_id": "grant-1", **claims}
+    token.claims = claims
     return token
 
 
@@ -631,43 +632,206 @@ async def _set_user(user_id: int, **values: Any) -> None:
         )
 
 
-async def _resolve(sub: str, grant_id: str = "grant-1") -> ActorContext:
-    from snore.database.session import session_scope  # noqa: PLC0415
-    from snore.mcp.auth import resolve_actor  # noqa: PLC0415
+class _Issuer:
+    """A real SNORE provider whose Google endpoints are faked, driven through
+    fastmcp's own code issue, refresh and token-load paths."""
 
-    async with session_scope() as db:
-        return await resolve_actor(
-            db, _fake_token({"sub": sub, "snore_grant_id": grant_id})
+    CALLBACK = "https://claude.ai/api/mcp/auth_callback"
+
+    def __init__(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, sub: str):
+        import fastmcp  # noqa: PLC0415
+        import httpx2  # noqa: PLC0415
+
+        from mcp.shared.auth import OAuthClientInformationFull  # noqa: PLC0415
+        from pydantic import AnyUrl  # noqa: PLC0415
+
+        from snore.mcp.auth import make_auth_provider  # noqa: PLC0415
+
+        monkeypatch.setattr(fastmcp.settings, "home", tmp_path)
+
+        def google(request: httpx2.Request) -> httpx2.Response:
+            if request.url.path == "/tokeninfo":
+                return httpx2.Response(
+                    200,
+                    json={
+                        "aud": "cid",
+                        "sub": sub,
+                        "scope": "openid",
+                        "expires_in": "3599",
+                    },
+                )
+            if request.url.path == "/oauth2/v2/userinfo":
+                return httpx2.Response(200, json={"id": sub})
+            return httpx2.Response(404)
+
+        self.provider: Any = make_auth_provider(
+            allowed_client_redirect_uris=MCP_CLIENT_REDIRECT_URIS,
+            base_url="https://example.com",
+            google_client_id="cid",
+            google_client_secret="secret",
+            http_client=httpx2.AsyncClient(transport=httpx2.MockTransport(google)),
         )
+        self.provider.get_routes()
+        self.client = OAuthClientInformationFull(
+            client_id="client-1", redirect_uris=[AnyUrl(self.CALLBACK)]
+        )
+
+        class _Upstream:
+            async def refresh_token(self, **_: Any) -> dict[str, Any]:
+                return {
+                    "access_token": "google-access-2",
+                    "refresh_token": "google-refresh-2",
+                    "expires_in": 3600,
+                }
+
+        @asynccontextmanager
+        async def upstream() -> AsyncGenerator[_Upstream]:
+            yield _Upstream()
+
+        monkeypatch.setattr(self.provider, "_upstream_oauth_client", upstream)
+
+    async def issue(self) -> Any:
+        import time  # noqa: PLC0415
+
+        from fastmcp.server.auth.oauth_proxy.models import ClientCode  # noqa: PLC0415
+        from mcp.server.auth.provider import AuthorizationCode  # noqa: PLC0415
+        from pydantic import AnyUrl  # noqa: PLC0415
+
+        code = uuid.uuid4().hex
+        await self.provider._code_store.put(
+            key=code,
+            value=ClientCode(
+                code=code,
+                client_id="client-1",
+                redirect_uri=self.CALLBACK,
+                code_challenge=None,
+                code_challenge_method="S256",
+                scopes=["openid"],
+                idp_tokens={
+                    "access_token": "google-access-1",
+                    "refresh_token": "google-refresh-1",
+                    "expires_in": 3600,
+                },
+                expires_at=time.time() + 300,
+                created_at=time.time(),
+            ),
+        )
+        return await self.provider.exchange_authorization_code(
+            self.client,
+            AuthorizationCode(
+                code=code,
+                scopes=["openid"],
+                expires_at=time.time() + 300,
+                client_id="client-1",
+                code_challenge="x",
+                redirect_uri=AnyUrl(self.CALLBACK),
+                redirect_uri_provided_explicitly=True,
+            ),
+        )
+
+    async def refresh(self, tokens: Any) -> Any:
+        refresh = await self.provider.load_refresh_token(
+            self.client, tokens.refresh_token
+        )
+        return await self.provider.exchange_refresh_token(
+            self.client, refresh, ["openid"]
+        )
+
+    async def works(self, tokens: Any) -> bool:
+        return await self.provider.load_access_token(tokens.access_token) is not None
+
+
+@pytest.fixture()
+def issuer(
+    seeded_db: dict[str, Any], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> _Issuer:
+    return _Issuer(tmp_path, monkeypatch, seeded_db["sub"])
 
 
 class TestGrantLifetime:
-    async def test_grant_without_totp_is_refused(
-        self, seeded_db: dict[str, Any]
+    async def test_issued_grant_works_and_survives_refresh(
+        self, issuer: _Issuer
     ) -> None:
-        from fastmcp.exceptions import ToolError  # noqa: PLC0415
-
-        await _set_user(seeded_db["user_id"], totp_enabled_at=None)
-        with pytest.raises(ToolError, match="two-step"):
-            await _resolve(seeded_db["sub"])
+        tokens = await issuer.issue()
+        assert await issuer.works(tokens)
+        assert await issuer.works(await issuer.refresh(tokens))
 
     @pytest.mark.parametrize("reenable", [False, True])
-    async def test_grant_ends_when_session_version_changes(
-        self, seeded_db: dict[str, Any], reenable: bool
+    async def test_grant_ends_when_sessions_end_and_refresh_cannot_revive_it(
+        self, issuer: _Issuer, seeded_db: dict[str, Any], reenable: bool
     ) -> None:
-        from fastmcp.exceptions import ToolError  # noqa: PLC0415
-
-        user_id = seeded_db["user_id"]
-        await _resolve(seeded_db["sub"])
-        await _set_user(user_id, session_version=models.User.session_version + 1)
+        tokens = await issuer.issue()
+        bump = {"session_version": models.User.session_version + 1}
+        await _set_user(seeded_db["user_id"], **bump)
         if reenable:
-            await _set_user(user_id, session_version=models.User.session_version + 1)
-        with pytest.raises(ToolError, match="has ended"):
-            await _resolve(seeded_db["sub"])
+            await _set_user(seeded_db["user_id"], **bump)
 
-        assert (await _resolve(seeded_db["sub"], grant_id="grant-2")).user_id == user_id
+        assert not await issuer.works(tokens)
+        assert not await issuer.works(await issuer.refresh(tokens))
+        assert await issuer.works(await issuer.issue())
 
-    async def test_grant_without_grant_claim_is_refused(
+    async def test_unrecorded_grant_is_refused(self, issuer: _Issuer) -> None:
+        from sqlalchemy import delete  # noqa: PLC0415
+
+        from snore.database.session import session_scope  # noqa: PLC0415
+
+        tokens = await issuer.issue()
+        async with session_scope() as db:
+            await db.execute(delete(models.McpGrant))
+
+        assert not await issuer.works(tokens)
+
+    async def test_issue_fails_when_identity_has_no_account(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, seeded_db: Any
+    ) -> None:
+        from mcp.server.auth.provider import TokenError  # noqa: PLC0415
+
+        with pytest.raises(TokenError):
+            await _Issuer(tmp_path, monkeypatch, "unlinked-sub").issue()
+
+    async def test_refused_token_gets_401_with_sign_in_challenge(
+        self, issuer: _Issuer, seeded_db: dict[str, Any]
+    ) -> None:
+        from mcp.server.auth.middleware.auth_context import (  # noqa: PLC0415
+            AuthContextMiddleware,
+        )
+        from mcp.server.auth.middleware.bearer_auth import (  # noqa: PLC0415
+            BearerAuthBackend,
+            RequireAuthMiddleware,
+        )
+        from starlette.applications import Starlette  # noqa: PLC0415
+        from starlette.middleware import Middleware  # noqa: PLC0415
+        from starlette.middleware.authentication import (  # noqa: PLC0415
+            AuthenticationMiddleware,
+        )
+        from starlette.responses import PlainTextResponse  # noqa: PLC0415
+        from starlette.routing import Route  # noqa: PLC0415
+        from starlette.testclient import TestClient  # noqa: PLC0415
+
+        tokens = await issuer.issue()
+        await _set_user(
+            seeded_db["user_id"], session_version=models.User.session_version + 1
+        )
+
+        async def ok(request: Any, *args: Any) -> PlainTextResponse:
+            return PlainTextResponse("ok")
+
+        app = Starlette(
+            routes=[Route("/mcp", RequireAuthMiddleware(ok, []))],
+            middleware=[
+                Middleware(
+                    AuthenticationMiddleware, backend=BearerAuthBackend(issuer.provider)
+                ),
+                Middleware(AuthContextMiddleware),
+            ],
+        )
+        resp = TestClient(app).get(
+            "/mcp", headers={"Authorization": f"Bearer {tokens.access_token}"}
+        )
+        assert resp.status_code == 401
+        assert resp.headers["www-authenticate"].startswith("Bearer")
+
+    async def test_grant_without_totp_is_refused(
         self, seeded_db: dict[str, Any]
     ) -> None:
         from fastmcp.exceptions import ToolError  # noqa: PLC0415
@@ -675,11 +839,10 @@ class TestGrantLifetime:
         from snore.database.session import session_scope  # noqa: PLC0415
         from snore.mcp.auth import resolve_actor  # noqa: PLC0415
 
-        token = _fake_token({"sub": seeded_db["sub"]})
-        token.claims.pop("snore_grant_id")
+        await _set_user(seeded_db["user_id"], totp_enabled_at=None)
         async with session_scope() as db:
-            with pytest.raises(ToolError):
-                await resolve_actor(db, token)
+            with pytest.raises(ToolError, match="two-step"):
+                await resolve_actor(db, _fake_token({"sub": seeded_db["sub"]}))
 
 
 class TestClientRedirectAllowList:
@@ -694,9 +857,9 @@ class TestClientRedirectAllowList:
         ],
     )
     def test_vendor_callback_is_allowed(self, uri: str) -> None:
-        from fastmcp.server.auth.redirect_validation import validate_redirect_uri  # noqa: PLC0415
+        from snore.mcp.auth import redirect_uri_matches  # noqa: PLC0415
 
-        assert validate_redirect_uri(uri, list(MCP_CLIENT_REDIRECT_URIS))
+        assert any(redirect_uri_matches(uri, p) for p in MCP_CLIENT_REDIRECT_URIS)
 
     @pytest.mark.parametrize(
         "uri",
@@ -705,9 +868,37 @@ class TestClientRedirectAllowList:
             "http://localhost.evil.example:80/callback",
             "https://claude.ai.evil.example/api/mcp/auth_callback",
             "http://localhost:54321/other",
+            "http://localhost/callback",
+            "https://chatgpt.com/connector/oauth/abc/extra",
+            "https://chatgpt.com/connector/oauth/",
+            "https://chatgpt.com/connector/oauth/%2e%2e",
+            "https://chatgpt.com/connector/oauth/abc?next=x",
+            "https://claude.ai/api/mcp/auth_callback?x=1",
+            "http://localhost:54321/callback?x=1",
+            "https://claude.ai/api/mcp/auth_callback#x",
+            "https://user@claude.ai/api/mcp/auth_callback",
         ],
     )
     def test_other_callback_is_refused(self, uri: str) -> None:
-        from fastmcp.server.auth.redirect_validation import validate_redirect_uri  # noqa: PLC0415
+        from snore.mcp.auth import redirect_uri_matches  # noqa: PLC0415
 
-        assert not validate_redirect_uri(uri, list(MCP_CLIENT_REDIRECT_URIS))
+        assert not any(redirect_uri_matches(uri, p) for p in MCP_CLIENT_REDIRECT_URIS)
+
+    async def test_authorize_refuses_a_callback_outside_the_list(
+        self, issuer: _Issuer
+    ) -> None:
+        from mcp.server.auth.provider import (  # noqa: PLC0415
+            AuthorizationParams,
+            AuthorizeError,
+        )
+        from pydantic import AnyUrl  # noqa: PLC0415
+
+        params = AuthorizationParams(
+            state="s",
+            scopes=["openid"],
+            code_challenge="c" * 43,
+            redirect_uri=AnyUrl("https://chatgpt.com/connector/oauth/abc?next=x"),
+            redirect_uri_provided_explicitly=True,
+        )
+        with pytest.raises(AuthorizeError):
+            await issuer.provider.authorize(issuer.client, params)

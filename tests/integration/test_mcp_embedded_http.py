@@ -90,7 +90,6 @@ def _mint_token(key_pair: RSAKeyPair, sub: str, expires_in: int = 3600) -> str:
         subject=sub,
         expires_in_seconds=expires_in,
         audience=_TEST_AUDIENCE,
-        additional_claims={"snore_grant_id": f"grant-{sub}"},
     )
 
 

@@ -109,7 +109,6 @@ def _mint_token(
         subject=sub,
         expires_in_seconds=expires_in,
         audience=audience,
-        additional_claims={"snore_grant_id": f"grant-{sub}"},
     )
 
 

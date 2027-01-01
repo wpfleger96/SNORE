@@ -39,7 +39,9 @@ MCP_PATH = "/mcp"
 MCP_SESSION_IDLE_TIMEOUT_SECONDS = 30 * 60
 
 # The AI apps that may connect, by the OAuth redirect URIs their vendors
-# document.  Adding an app is one more line here.
+# document.  Adding an app is one more line here.  A ``*`` port matches any
+# port and a ``*`` path segment one non-empty segment; queries are refused
+# (``snore.mcp.auth.redirect_uri_matches``).
 MCP_CLIENT_REDIRECT_URIS = (
     # Claude on the web, Desktop and mobile:
     # https://claude.com/docs/connectors/building/authentication
