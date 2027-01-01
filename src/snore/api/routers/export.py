@@ -142,6 +142,10 @@ def export_raw(
             raise HTTPException(
                 status_code=400, detail="Invalid device serial"
             ) from None
+        except FileNotFoundError:
+            raise HTTPException(
+                status_code=404, detail="No raw backup found for this device"
+            ) from None
         return _TempExportResponse(
             tmpdir, result.output_path, "application/zip", "snore_export_raw.zip"
         )

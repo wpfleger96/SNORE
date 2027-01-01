@@ -741,7 +741,7 @@ def get_job(job_id: str) -> ImportJob | None:
 def list_jobs(owner_user_id: int | None = None) -> list[ImportJob]:
     """Return jobs visible to *owner_user_id*, reaping expired terminal jobs first.
 
-    A job with owner_user_id=None is visible to any caller (local-mode parity).
+    A job with owner_user_id=None is visible to any caller only in local mode.
     A job with a set owner is visible only to that owner.
     When *owner_user_id* is None the caller receives all jobs.
     """

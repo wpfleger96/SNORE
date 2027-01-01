@@ -234,6 +234,15 @@ class TestExportJson:
 
 
 class TestExportRaw:
+    def test_raw_without_backup_returns_404(self, api_client):
+        def missing_backup(self, output, **kwargs):
+            raise FileNotFoundError("no backup")
+
+        with patch("snore.api.routers.export.ExportService.export_raw", missing_backup):
+            response = api_client.get("/api/v1/export/raw")
+
+        assert response.status_code == 404
+
     def test_raw_returns_200(self, api_client, tmp_path):
         """Mock ExportService.export_raw to write a dummy zip file."""
         dummy_zip = tmp_path / "dummy.zip"

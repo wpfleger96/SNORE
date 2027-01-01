@@ -39,9 +39,23 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
+_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _csv_safe(cell: Any) -> Any:
+    """Quote a text cell that a spreadsheet would run as a formula."""
+    if not isinstance(cell, str) or not cell.startswith(_FORMULA_PREFIXES):
+        return cell
+    try:
+        float(cell)
+    except ValueError:
+        return "'" + cell
+    return cell
+
+
 def _write_csv_rows(path: Path, rows: list[list[Any]], mode: str = "a") -> None:
     with open(path, mode, newline="") as f:
-        csv.writer(f).writerows(rows)
+        csv.writer(f).writerows([_csv_safe(c) for c in row] for row in rows)
 
 
 def _write_waveform_csv(path: Path, samples: np.ndarray) -> None:
