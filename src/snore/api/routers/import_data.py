@@ -41,6 +41,7 @@ from snore.api.jobs import (
     owned_or_404,
     terminal_records_query,
 )
+from snore.api.jobs.core import owner_visible
 from snore.api.schemas import (
     HealthImportResultSummary,
     ImportResultSummary,
@@ -515,7 +516,7 @@ async def import_files(
                 # Defense-in-depth: also check post-spool total size (catches absent/lying CL).
                 # A batch's earlier chunks count toward the same limit.
                 spooled = (
-                    _dir_size(job.temp_dir)
+                    await asyncio.to_thread(_dir_size, job.temp_dir)
                     if _is_continuation and job.temp_dir is not None
                     else 0
                 )
@@ -835,8 +836,8 @@ async def list_pipeline_jobs(
     the database.  In-memory jobs take precedence when both exist for the same
     job_id (deduplication).
 
-    Ownership: jobs with owner_user_id=None are visible to any authenticated
-    user (local-mode parity); jobs with a set owner are visible only to that owner.
+    Ownership: jobs with a set owner are visible only to that owner; jobs with
+    owner_user_id=None are visible only in local mode.
     """
     from snore.api import analysis_jobs as aj_module  # noqa: PLC0415
 
@@ -851,7 +852,7 @@ async def list_pipeline_jobs(
             aj = aj_module.get_job(analysis_id)
             if aj is not None:
                 # Defensive: analysis jobs always inherit import job owner.
-                if aj.owner_user_id is not None and aj.owner_user_id != actor.user_id:
+                if not owner_visible(aj.owner_user_id, actor.user_id):
                     aj = None
             if aj is not None:
                 linked = LinkedAnalysisSummary(

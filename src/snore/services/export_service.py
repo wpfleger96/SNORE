@@ -12,6 +12,7 @@ import asyncio
 import csv
 import json
 import logging
+import math
 import shutil
 import tempfile
 import zipfile
@@ -46,11 +47,12 @@ def _csv_safe(cell: Any) -> Any:
     """Quote a text cell that a spreadsheet would run as a formula."""
     if not isinstance(cell, str) or not cell.startswith(_FORMULA_PREFIXES):
         return cell
+    # A plain negative number ("-1.5") is data, not a formula.
     try:
-        float(cell)
+        number = float(cell)
     except ValueError:
         return "'" + cell
-    return cell
+    return cell if cell.startswith("-") and math.isfinite(number) else "'" + cell
 
 
 def _write_csv_rows(path: Path, rows: list[list[Any]], mode: str = "a") -> None:
