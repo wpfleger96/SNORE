@@ -52,8 +52,10 @@ class _TempExportResponse(FileResponse):
         try:
             await super().__call__(scope, receive, send)
         finally:
-            await asyncio.to_thread(shutil.rmtree, self.tmpdir, ignore_errors=True)
-            _release_export(self.user_id)
+            try:
+                await asyncio.to_thread(shutil.rmtree, self.tmpdir, ignore_errors=True)
+            finally:
+                _release_export(self.user_id)
 
 
 @contextmanager
@@ -151,7 +153,7 @@ async def export_json(
 
 
 @router.get("/raw")
-def export_raw(
+async def export_raw(
     actor: ActorDep,
     from_date: date | None = Query(default=None),
     to_date: date | None = Query(default=None),
@@ -168,7 +170,8 @@ def export_raw(
     svc = ExportService(actor.profile_id, backup_root=backup_root)
     with _export_slot(actor.user_id) as tmpdir:
         try:
-            result = svc.export_raw(
+            result = await asyncio.to_thread(
+                svc.export_raw,
                 tmpdir / "snore_export_raw.zip",
                 date_from=from_date,
                 date_to=to_date,
