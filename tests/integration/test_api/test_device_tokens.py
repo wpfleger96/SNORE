@@ -340,12 +340,24 @@ class TestProfileAndLogout:
         assert (await _device(token_id)).revoked_at is not None
         assert (await api.call("GET", "/me", bearer=token)).status_code == 401
 
-    async def test_browser_logout_leaves_devices_alone(self, api: Api) -> None:
+    async def test_browser_logout_ends_every_session(self, api: Api) -> None:
         email, _, _ = await _seed_user()
         browser = await api.login(email)
+        other_browser = await api.login(email)
         _, token = await api.mint(browser)
         assert (await api.call("POST", "/logout", cookie=browser)).status_code == 200
-        assert (await api.call("GET", "/me", bearer=token)).status_code == 200
+        assert (await api.call("GET", "/me", bearer=token)).status_code == 401
+        assert (await api.call("GET", "/me", cookie=other_browser)).status_code == 401
+
+    async def test_demo_logout_leaves_other_demo_visitors_signed_in(
+        self, api: Api
+    ) -> None:
+        email, user_id, _ = await _seed_user()
+        await _update_user(user_id, role="demo")
+        visitor = await api.login(email)
+        other_visitor = await api.login(email)
+        assert (await api.call("POST", "/logout", cookie=visitor)).status_code == 200
+        assert (await api.call("GET", "/me", cookie=other_visitor)).status_code == 200
 
 
 class TestCsrfAndRateLimit:

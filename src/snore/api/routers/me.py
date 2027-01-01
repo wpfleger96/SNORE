@@ -16,7 +16,9 @@ caching by proxies or browsers.
 Security controls
 -----------------
 - Password change requires the existing password when one is set; rejects
-  ``current_password`` when no password is set (Google-only accounts).
+  ``current_password`` when no password is set (Google-only accounts), and
+  then requires a Google sign-in through ``/auth/google/connect`` within the
+  last ``GOOGLE_REAUTH_WINDOW`` (403 ``google_reauth_required`` otherwise).
 - Password change applies the same lockout tracking as the login endpoint:
   repeated wrong ``current_password`` attempts are throttled per
   (canonical_email, client_ip).
@@ -39,6 +41,7 @@ from __future__ import annotations
 
 import logging
 
+from datetime import UTC, datetime, timedelta
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException, Request
@@ -71,6 +74,10 @@ from snore.database import models
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
+
+# How long after a fresh Google sign-in a Google-only account may set a password.
+GOOGLE_REAUTH_WINDOW = timedelta(minutes=10)
+GOOGLE_REAUTH_REQUIRED = "google_reauth_required"
 
 _PASSWORD_MAX_CHARS = (
     4096  # conservative char cap; byte validator refines to 1024 bytes
@@ -256,6 +263,12 @@ async def change_password(
                 status_code=422,
                 detail="No current password is set on this account",
             )
+        # A session alone can't add a password: the user must have just
+        # signed in to their linked Google account again.
+        reauth_at = user.google_reauth_at
+        if reauth_at is None or datetime.now(UTC) - reauth_at > GOOGLE_REAUTH_WINDOW:
+            raise HTTPException(status_code=403, detail=GOOGLE_REAUTH_REQUIRED)
+        user.google_reauth_at = None
 
     lockout.record_success(canonical, ip)
 

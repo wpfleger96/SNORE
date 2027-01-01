@@ -18,7 +18,7 @@ from __future__ import annotations
 import http.cookies
 import uuid
 
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
@@ -466,6 +466,8 @@ class TestChangePassword:
         """Google-only account (no password) can set a password without current_password;
         has_password flips to true on the next GET /me."""
         user, profile = _seed_user(db_session, role="member", password=None)
+        user.google_reauth_at = datetime.now(UTC)
+        db_session.commit()
         client = _make_client(async_db_session, user.id, profile.id, "member")
 
         resp = client.post(
@@ -477,6 +479,23 @@ class TestChangePassword:
         me_resp = client.get("/api/v1/auth/me")
         assert me_resp.status_code == 200
         assert me_resp.json()["has_password"] is True
+
+    @pytest.mark.parametrize("minutes_ago", [None, 11])
+    def test_google_only_without_recent_google_sign_in_is_refused(
+        self, async_db_session, db_session, minutes_ago
+    ):
+        user, profile = _seed_user(db_session, role="member", password=None)
+        if minutes_ago is not None:
+            user.google_reauth_at = datetime.now(UTC) - timedelta(minutes=minutes_ago)
+            db_session.commit()
+        client = _make_client(async_db_session, user.id, profile.id, "member")
+
+        resp = client.post(
+            "/api/v1/auth/me/password",
+            json={"new_password": "brand-new-password"},
+        )
+        assert resp.status_code == 403
+        assert resp.json()["detail"] == "google_reauth_required"
 
     def test_google_only_with_current_rejects_422(self, async_db_session, db_session):
         """Providing current_password on a Google-only account (no password set) → 422."""

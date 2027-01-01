@@ -14,9 +14,10 @@ Public API consumed by server.py:
 
 from __future__ import annotations
 
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Sequence
 from contextlib import asynccontextmanager
 from contextvars import ContextVar
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 import httpx2
@@ -24,6 +25,7 @@ import httpx2
 from fastmcp.exceptions import ToolError
 from fastmcp.server.dependencies import get_access_token
 from sqlalchemy import select
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from snore.auth.actor import ActorContext, AuthMode
@@ -33,8 +35,10 @@ from snore.database.session import session_scope
 
 if TYPE_CHECKING:
     from fastmcp.server.auth.auth import AccessToken, AuthProvider
+    from mcp.server.auth.provider import AccessToken as McpAccessToken
 
 GOOGLE_PROVIDER = "google"  # auth_identities.provider column value for Google OAuth
+GRANT_CLAIM = "snore_grant_id"  # Claim carrying the grant ID into resolve_actor
 
 # Per-request ContextVar holding the resolved actor; None when no request is active.
 _current_actor: ContextVar[ActorContext | None] = ContextVar(
@@ -47,6 +51,7 @@ def make_auth_provider(
     base_url: str,
     google_client_id: str,
     google_client_secret: str,
+    allowed_client_redirect_uris: Sequence[str],
     http_client: httpx2.AsyncClient | None = None,
 ) -> AuthProvider:
     """Construct a GoogleProvider for HTTP transport.
@@ -57,6 +62,8 @@ def make_auth_provider(
                              for loopback addresses (127.x.x.x, ::1, localhost).
         google_client_id:    OAuth client ID (GOOGLE_CLIENT_ID).
         google_client_secret: OAuth client secret (GOOGLE_CLIENT_SECRET).
+        allowed_client_redirect_uris: Redirect URI patterns AI apps may
+                             register; any other registration is refused.
         http_client:         httpx2.AsyncClient for connection pooling to Google
                              endpoints.  When None (default), a long-lived client
                              with a 10s timeout (fastmcp's own default, which it
@@ -84,12 +91,12 @@ def make_auth_provider(
         Connection pooling via the shared ``http_client`` reuses TLS connections
         to Google's endpoints across requests.
 
-    Deployment note:
-        Dynamic client registration accepts any client redirect URI by design
-        (MCP spec pattern, fastmcp ``allowed_client_redirect_uris=None`` default);
-        operators serving untrusted multi-tenant contexts should restrict it.
+    Client registration accepts only *allowed_client_redirect_uris* (fastmcp
+    patterns, where ``http://localhost:*`` matches any port).
     """
     from fastmcp.server.auth.providers.google import GoogleProvider  # noqa: PLC0415
+    from mcp.server.auth.provider import AuthorizationCode  # noqa: PLC0415
+    from mcp.shared.auth import OAuthClientInformationFull, OAuthToken  # noqa: PLC0415
 
     from snore.api.config import (  # noqa: PLC0415
         ConfigError,
@@ -112,11 +119,48 @@ def make_auth_provider(
     _client = (
         http_client if http_client is not None else httpx2.AsyncClient(timeout=10.0)
     )
-    return GoogleProvider(
+
+    class _GrantBindingGoogleProvider(GoogleProvider):
+        """GoogleProvider that ties each grant to the account's session version.
+
+        The grant ID is the upstream token ID, which fastmcp keeps through
+        refresh-token rotation and replaces only on a new authorization.
+        """
+
+        async def exchange_authorization_code(
+            self,
+            client: OAuthClientInformationFull,
+            authorization_code: AuthorizationCode,
+        ) -> OAuthToken:
+            tokens = await super().exchange_authorization_code(
+                client, authorization_code
+            )
+            access = await self.load_access_token(tokens.access_token)
+            if access is not None:
+                await record_grant(access)
+            return tokens
+
+        async def load_access_token(self, token: str) -> McpAccessToken | None:  # type: ignore[override]
+            access = await super().load_access_token(token)
+            if access is None:
+                return None
+            mapping = await self._jti_mapping_store.get(
+                key=self.jwt_issuer.verify_token(token)["jti"]
+            )
+            if mapping is None:
+                return None
+            access.claims = {
+                **(access.claims or {}),
+                GRANT_CLAIM: mapping.upstream_token_id,
+            }
+            return access
+
+    return _GrantBindingGoogleProvider(
         client_id=google_client_id,
         client_secret=google_client_secret,
         base_url=base_url,
         http_client=_client,
+        allowed_client_redirect_uris=list(allowed_client_redirect_uris),
     )
 
 
@@ -151,7 +195,7 @@ async def resolve_actor(db: AsyncSession, token: AccessToken) -> ActorContext:
     Raises:
         fastmcp.exceptions.ToolError: On any identity-resolution failure.
     """
-    sub = token.claims.get("sub")
+    sub = (token.claims or {}).get("sub")
     if not sub or not isinstance(sub, str):
         raise ToolError(
             "Authentication token is missing the required 'sub' claim. "
@@ -172,6 +216,18 @@ async def resolve_actor(db: AsyncSession, token: AccessToken) -> ActorContext:
     user = await db.get(models.User, identity.user_id)
     if user is not None and user.disabled_at is not None:
         raise ToolError("This account is disabled. Contact your administrator.")
+    if user is not None and user.totp_enabled_at is None:
+        raise ToolError(
+            "Turn on two-step sign-in (TOTP) in the SNORE web app before "
+            "connecting an AI app."
+        )
+    if user is not None and await _grant_for(token, user.id) != (
+        user.id,
+        user.session_version,
+    ):
+        raise ToolError(
+            "This connection to SNORE has ended. Reconnect the app to SNORE."
+        )
 
     try:
         actor = await ActorContextFactory(db).make(
@@ -183,6 +239,50 @@ async def resolve_actor(db: AsyncSession, token: AccessToken) -> ActorContext:
         ) from exc
 
     return actor
+
+
+async def record_grant(token: McpAccessToken) -> None:
+    """Bind a newly issued grant to its account's current session version."""
+    sub = (token.claims or {}).get("sub")
+    async with session_scope() as db:
+        user_id = (
+            await db.execute(
+                select(models.AuthIdentity.user_id).where(
+                    models.AuthIdentity.provider == GOOGLE_PROVIDER,
+                    models.AuthIdentity.subject == sub,
+                )
+            )
+        ).scalar_one_or_none()
+    if user_id is not None:
+        await _grant_for(token, user_id)
+
+
+async def _grant_for(token: McpAccessToken, user_id: int) -> tuple[int, int]:
+    """The (user ID, session version) *token*'s grant is bound to.
+
+    The binding is normally written when the grant is issued
+    (``record_grant``); a grant issued before grant tracking existed is bound
+    at its first use.  Written in its own short write transaction, and never
+    overwritten, so concurrent first uses agree.
+    """
+    grant_id = (token.claims or {}).get(GRANT_CLAIM)
+    if not isinstance(grant_id, str) or not grant_id:
+        raise ToolError("Authentication token is not recognised. Reconnect the app.")
+    async with session_scope(immediate=True) as db:
+        await db.execute(
+            sqlite_insert(models.McpGrant)
+            .values(
+                grant_id=grant_id,
+                user_id=user_id,
+                session_version=select(models.User.session_version)
+                .where(models.User.id == user_id)
+                .scalar_subquery(),
+                created_at=datetime.now(UTC),
+            )
+            .on_conflict_do_nothing()
+        )
+        grant = await db.get_one(models.McpGrant, grant_id)
+        return grant.user_id, grant.session_version
 
 
 def current_actor() -> ActorContext:

@@ -29,7 +29,7 @@ import time
 import uuid
 
 from collections.abc import Generator
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import httpx
@@ -58,6 +58,8 @@ _REAL_MAKE_AUTH_PROVIDER = _mcp_embed_mod._make_mcp_auth_provider
 # The module-scoped server owns the global DB engine for the module's lifetime;
 # cleanup_database() mid-module would dispose the shared engine.
 # ---------------------------------------------------------------------------
+
+_TOTP_ON = datetime(2026, 1, 1, tzinfo=UTC)  # MCP requires TOTP
 
 
 @pytest.fixture(autouse=True)
@@ -88,6 +90,7 @@ def _mint_token(key_pair: RSAKeyPair, sub: str, expires_in: int = 3600) -> str:
         subject=sub,
         expires_in_seconds=expires_in,
         audience=_TEST_AUDIENCE,
+        additional_claims={"snore_grant_id": f"grant-{sub}"},
     )
 
 
@@ -108,6 +111,7 @@ def _seed_sync(db_path: str) -> None:
     db = factory()
     try:
         user = User(
+            totp_enabled_at=_TOTP_ON,
             canonical_email=f"member_{uuid.uuid4().hex[:6]}@test.example",
             role="member",
         )

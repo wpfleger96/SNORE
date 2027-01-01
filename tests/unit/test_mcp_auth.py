@@ -5,18 +5,21 @@ from __future__ import annotations
 import uuid
 
 from collections.abc import AsyncGenerator
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
 
-from snore.auth.actor import ActorContext, AuthMode, Role
-from snore.database import models
-
 # ---------------------------------------------------------------------------
 # Fixtures
 # ---------------------------------------------------------------------------
+from snore.api.mcp_embed import MCP_CLIENT_REDIRECT_URIS  # noqa: E402
+from snore.auth.actor import ActorContext, AuthMode, Role
+from snore.database import models
+
+_TOTP_ON = datetime(2026, 1, 1, tzinfo=UTC)  # MCP requires TOTP
 
 
 @pytest.fixture()
@@ -49,6 +52,7 @@ async def seeded_db(_db: Any) -> dict[str, Any]:
 
     async with session_scope() as db:
         user = models.User(
+            totp_enabled_at=_TOTP_ON,
             canonical_email=f"auth_{uuid.uuid4().hex[:8]}@example.com",
             role="admin",
         )
@@ -90,6 +94,7 @@ async def seeded_demo_user(_db: Any) -> dict[str, Any]:
 
     async with session_scope() as db:
         user = models.User(
+            totp_enabled_at=_TOTP_ON,
             canonical_email=f"demo_{uuid.uuid4().hex[:8]}@example.com",
             role="demo",
         )
@@ -125,6 +130,7 @@ async def seeded_disabled_user(_db: Any) -> dict[str, Any]:
 
     async with session_scope() as db:
         user = models.User(
+            totp_enabled_at=_TOTP_ON,
             canonical_email=f"disabled_{uuid.uuid4().hex[:8]}@example.com",
             role="member",
             disabled_at=datetime.now(UTC),
@@ -152,7 +158,7 @@ async def seeded_disabled_user(_db: Any) -> dict[str, Any]:
 def _fake_token(claims: dict[str, Any]) -> Any:
     """Build a minimal AccessToken-like object with the given claims dict."""
     token = MagicMock()
-    token.claims = claims
+    token.claims = {"snore_grant_id": "grant-1", **claims}
     return token
 
 
@@ -278,6 +284,7 @@ class TestResolveActorErrors:
 
         async with session_scope() as db:
             user = models.User(
+                totp_enabled_at=_TOTP_ON,
                 canonical_email=f"tombstone_{uuid.uuid4().hex[:8]}@example.com",
                 role="member",
             )
@@ -329,6 +336,7 @@ class TestResolveActorErrors:
 
         async with session_scope() as db:
             user = models.User(
+                totp_enabled_at=_TOTP_ON,
                 canonical_email=f"github_{uuid.uuid4().hex[:8]}@example.com",
                 role="member",
             )
@@ -461,6 +469,7 @@ class TestMakeAuthProvider:
 
         with pytest.raises(ValueError, match="SNORE_PUBLIC_BASE_URL"):
             make_auth_provider(
+                allowed_client_redirect_uris=MCP_CLIENT_REDIRECT_URIS,
                 base_url="   ",
                 google_client_id="client-id",
                 google_client_secret="secret",
@@ -471,6 +480,7 @@ class TestMakeAuthProvider:
 
         with pytest.raises(ValueError, match="GOOGLE_CLIENT_ID"):
             make_auth_provider(
+                allowed_client_redirect_uris=MCP_CLIENT_REDIRECT_URIS,
                 base_url="https://example.com",
                 google_client_id="",
                 google_client_secret="secret",
@@ -481,6 +491,7 @@ class TestMakeAuthProvider:
 
         with pytest.raises(ValueError, match="GOOGLE_CLIENT_SECRET"):
             make_auth_provider(
+                allowed_client_redirect_uris=MCP_CLIENT_REDIRECT_URIS,
                 base_url="https://example.com",
                 google_client_id="client-id",
                 google_client_secret="",
@@ -491,6 +502,7 @@ class TestMakeAuthProvider:
 
         with pytest.raises(ValueError, match="SNORE_PUBLIC_BASE_URL"):
             make_auth_provider(
+                allowed_client_redirect_uris=MCP_CLIENT_REDIRECT_URIS,
                 base_url="http://example.com",
                 google_client_id="client-id",
                 google_client_secret="secret",
@@ -502,6 +514,7 @@ class TestMakeAuthProvider:
         from snore.mcp.auth import make_auth_provider  # noqa: PLC0415
 
         provider = make_auth_provider(
+            allowed_client_redirect_uris=MCP_CLIENT_REDIRECT_URIS,
             base_url="http://127.0.0.1:8321",
             google_client_id="valid-client-id",
             google_client_secret="valid-client-secret",
@@ -514,6 +527,7 @@ class TestMakeAuthProvider:
         from snore.mcp.auth import make_auth_provider  # noqa: PLC0415
 
         provider = make_auth_provider(
+            allowed_client_redirect_uris=MCP_CLIENT_REDIRECT_URIS,
             base_url="https://mcp.example.com",
             google_client_id="valid-client-id",
             google_client_secret="valid-client-secret",
@@ -526,6 +540,7 @@ class TestMakeAuthProvider:
         from snore.mcp.auth import make_auth_provider  # noqa: PLC0415
 
         provider = make_auth_provider(
+            allowed_client_redirect_uris=MCP_CLIENT_REDIRECT_URIS,
             base_url="https://example.com",
             google_client_id="valid-client-id",
             google_client_secret="valid-client-secret",
@@ -551,6 +566,7 @@ class TestMakeAuthProvider:
             raise httpx2.ConnectError("unreachable", request=request)
 
         provider = make_auth_provider(
+            allowed_client_redirect_uris=MCP_CLIENT_REDIRECT_URIS,
             base_url="https://example.com",
             google_client_id="valid-client-id",
             google_client_secret="valid-client-secret",
@@ -584,6 +600,7 @@ class TestMakeAuthProvider:
             return httpx2.Response(404)
 
         provider = make_auth_provider(
+            allowed_client_redirect_uris=MCP_CLIENT_REDIRECT_URIS,
             base_url="https://example.com",
             google_client_id="valid-client-id",
             google_client_secret="valid-client-secret",
@@ -596,3 +613,101 @@ class TestMakeAuthProvider:
         assert token.subject == "google-sub-123"
         assert token.claims["sub"] == "google-sub-123"
         assert token.claims["name"] == "Test User"
+
+
+# ---------------------------------------------------------------------------
+# Grant lifetime and client allow-list
+# ---------------------------------------------------------------------------
+
+
+async def _set_user(user_id: int, **values: Any) -> None:
+    from sqlalchemy import update  # noqa: PLC0415
+
+    from snore.database.session import session_scope  # noqa: PLC0415
+
+    async with session_scope() as db:
+        await db.execute(
+            update(models.User).where(models.User.id == user_id).values(**values)
+        )
+
+
+async def _resolve(sub: str, grant_id: str = "grant-1") -> ActorContext:
+    from snore.database.session import session_scope  # noqa: PLC0415
+    from snore.mcp.auth import resolve_actor  # noqa: PLC0415
+
+    async with session_scope() as db:
+        return await resolve_actor(
+            db, _fake_token({"sub": sub, "snore_grant_id": grant_id})
+        )
+
+
+class TestGrantLifetime:
+    async def test_grant_without_totp_is_refused(
+        self, seeded_db: dict[str, Any]
+    ) -> None:
+        from fastmcp.exceptions import ToolError  # noqa: PLC0415
+
+        await _set_user(seeded_db["user_id"], totp_enabled_at=None)
+        with pytest.raises(ToolError, match="two-step"):
+            await _resolve(seeded_db["sub"])
+
+    @pytest.mark.parametrize("reenable", [False, True])
+    async def test_grant_ends_when_session_version_changes(
+        self, seeded_db: dict[str, Any], reenable: bool
+    ) -> None:
+        from fastmcp.exceptions import ToolError  # noqa: PLC0415
+
+        user_id = seeded_db["user_id"]
+        await _resolve(seeded_db["sub"])
+        await _set_user(user_id, session_version=models.User.session_version + 1)
+        if reenable:
+            await _set_user(user_id, session_version=models.User.session_version + 1)
+        with pytest.raises(ToolError, match="has ended"):
+            await _resolve(seeded_db["sub"])
+
+        assert (await _resolve(seeded_db["sub"], grant_id="grant-2")).user_id == user_id
+
+    async def test_grant_without_grant_claim_is_refused(
+        self, seeded_db: dict[str, Any]
+    ) -> None:
+        from fastmcp.exceptions import ToolError  # noqa: PLC0415
+
+        from snore.database.session import session_scope  # noqa: PLC0415
+        from snore.mcp.auth import resolve_actor  # noqa: PLC0415
+
+        token = _fake_token({"sub": seeded_db["sub"]})
+        token.claims.pop("snore_grant_id")
+        async with session_scope() as db:
+            with pytest.raises(ToolError):
+                await resolve_actor(db, token)
+
+
+class TestClientRedirectAllowList:
+    @pytest.mark.parametrize(
+        "uri",
+        [
+            "https://claude.ai/api/mcp/auth_callback",
+            "http://localhost:54321/callback",
+            "http://127.0.0.1:8080/callback",
+            "https://chatgpt.com/connector_platform_oauth_redirect",
+            "https://chatgpt.com/connector/oauth/abc123",
+        ],
+    )
+    def test_vendor_callback_is_allowed(self, uri: str) -> None:
+        from fastmcp.server.auth.redirect_validation import validate_redirect_uri  # noqa: PLC0415
+
+        assert validate_redirect_uri(uri, list(MCP_CLIENT_REDIRECT_URIS))
+
+    @pytest.mark.parametrize(
+        "uri",
+        [
+            "https://evil.example/callback",
+            "http://localhost.evil.example:80/callback",
+            "https://claude.ai.evil.example/api/mcp/auth_callback",
+            "http://localhost:54321/other",
+        ],
+    )
+    def test_other_callback_is_refused(self, uri: str) -> None:
+        from fastmcp.server.auth.redirect_validation import validate_redirect_uri  # noqa: PLC0415
+
+        assert not validate_redirect_uri(uri, list(MCP_CLIENT_REDIRECT_URIS))

@@ -187,6 +187,21 @@ describe('AccountView — password form', () => {
         )
     })
 
+    it('test_google_reauth_required_offers_google_sign_in', async () => {
+        vi.mocked(getMe).mockResolvedValue(ME_WITHOUT_PASSWORD)
+        vi.mocked(changePassword).mockRejectedValueOnce(new Error('google_reauth_required'))
+
+        const wrapper = await mountAndLoad()
+        await wrapper.find('#new-password').setValue('newpass123')
+        await wrapper.find('#confirm-password').setValue('newpass123')
+        await wrapper.findAll('.stacked-form')[0].trigger('submit')
+        await flushPromises()
+
+        expect(wrapper.find('[role="alert"]').text()).toContain('signing in with Google')
+        const link = wrapper.findAll('a').find((a) => a.text() === 'Confirm with Google')
+        expect(link?.attributes('href')).toBe('/api/v1/auth/google/connect')
+    })
+
     it('test_changePassword_rejection_shows_error_and_suppresses_success', async () => {
         vi.mocked(changePassword).mockRejectedValueOnce(new Error('Unauthorized'))
 

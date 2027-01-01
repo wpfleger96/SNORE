@@ -67,6 +67,8 @@ from snore.mcp.server import make_server
 # global engine mid-flight and break subsequent actor_scope() calls.
 # ---------------------------------------------------------------------------
 
+_TOTP_ON = datetime(2026, 1, 1, tzinfo=UTC)  # MCP requires TOTP
+
 
 @pytest.fixture(autouse=True)
 def reset_database_state() -> None:
@@ -107,6 +109,7 @@ def _mint_token(
         subject=sub,
         expires_in_seconds=expires_in,
         audience=audience,
+        additional_claims={"snore_grant_id": f"grant-{sub}"},
     )
 
 
@@ -180,7 +183,9 @@ def _add_all_users(db: OrmSession) -> None:
 
     # ---- User A: single profile, device "MfrA", data on 2024-01-10 ----
     user_a = User(
-        canonical_email=f"ua_{uuid.uuid4().hex[:6]}@test.example", role="member"
+        totp_enabled_at=_TOTP_ON,
+        canonical_email=f"ua_{uuid.uuid4().hex[:6]}@test.example",
+        role="member",
     )
     db.add(user_a)
     db.flush()
@@ -193,7 +198,9 @@ def _add_all_users(db: OrmSession) -> None:
 
     # ---- User B: single profile, device "MfrB", data on 2024-02-15 ----
     user_b = User(
-        canonical_email=f"ub_{uuid.uuid4().hex[:6]}@test.example", role="member"
+        totp_enabled_at=_TOTP_ON,
+        canonical_email=f"ub_{uuid.uuid4().hex[:6]}@test.example",
+        role="member",
     )
     db.add(user_b)
     db.flush()
@@ -206,6 +213,7 @@ def _add_all_users(db: OrmSession) -> None:
 
     # ---- Disabled user: has an auth identity but disabled_at is set ----
     user_dis = User(
+        totp_enabled_at=_TOTP_ON,
         canonical_email=f"ud_{uuid.uuid4().hex[:6]}@test.example",
         role="member",
         disabled_at=datetime(2024, 1, 1, tzinfo=UTC),
@@ -221,7 +229,9 @@ def _add_all_users(db: OrmSession) -> None:
     # Only the second profile has a device + session; the first has none.
     # This proves the second profile is selected (not the first or the fallback).
     user_2p = User(
-        canonical_email=f"u2p_{uuid.uuid4().hex[:6]}@test.example", role="member"
+        totp_enabled_at=_TOTP_ON,
+        canonical_email=f"u2p_{uuid.uuid4().hex[:6]}@test.example",
+        role="member",
     )
     db.add(user_2p)
     db.flush()

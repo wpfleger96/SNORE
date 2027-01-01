@@ -2170,7 +2170,9 @@ class TestGoogleConnect:
             count = (
                 await db.execute(sel(func.count()).select_from(models.AuthIdentity))
             ).scalar_one()
+            user = await db.get_one(models.User, user_id)
         assert count == 1, f"Expected exactly 1 identity row, found {count}"
+        assert user.google_reauth_at is not None
 
         await cleanup_database()
 
