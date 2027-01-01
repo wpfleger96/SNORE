@@ -66,7 +66,7 @@ def _build_logging_config(
     expressed as a dictConfig class string.
 
     Args:
-        verbose: If True, set console to DEBUG level
+        verbose: If True, set the file log to DEBUG (INFO otherwise)
 
     Returns:
         Dictionary suitable for logging.config.dictConfig()
