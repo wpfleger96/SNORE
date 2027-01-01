@@ -12,10 +12,12 @@ provides defence-in-depth for future parser changes.
 
 from __future__ import annotations
 
+import multiprocessing
 import zipfile
 
 from collections.abc import Callable, Iterator
 from datetime import date
+from multiprocessing.connection import Connection
 from pathlib import Path
 from typing import IO
 from xml.etree.ElementTree import iterparse
@@ -27,6 +29,12 @@ from snore.parsers.apple_health.type_handlers import parse_xml_record
 # compressed upload cap can expand to an arbitrarily large XML stream (zip bomb),
 # monopolising the serial import worker for hours.  Raise early if exceeded.
 MAX_DECOMPRESSED_BYTES = 10 * 1024**3
+
+# How far the parsing child process may grow past its size at startup. Real
+# exports stream in well under this; anything needing more fails its own import
+# instead of exhausting the server's memory.
+PARSE_MEMORY_LIMIT_BYTES = 512 * 1024**2
+_CHILD_BATCH_SIZE = 500
 
 
 class _DTDStripper:
@@ -145,21 +153,25 @@ def iter_records(
     try:
         stream = _DTDStripper(raw_stream, max_bytes=MAX_DECOMPRESSED_BYTES)
         yielded = 0
-        for _event, elem in iterparse(stream, events=("end",)):
-            if elem.tag != "Record":
-                elem.clear()
+        depth = 0
+        root = None
+        for event, elem in iterparse(stream, events=("start", "end")):
+            if event == "start":
+                if root is None:
+                    root = elem
+                depth += 1
                 continue
-
-            hk_type = elem.get("type", "")
-            record = parse_xml_record(elem)
-
+            depth -= 1
+            record = parse_xml_record(elem) if elem.tag == "Record" else None
+            if elem.tag == "Record" and record is None and skip_counter is not None:
+                hk_type = elem.get("type", "")
+                skip_counter[hk_type] = skip_counter.get(hk_type, 0) + 1
+            # Detach each finished child of the root, Record or not, so memory
+            # stays flat however many elements the export holds.
+            if depth == 1 and root is not None:
+                root.clear()
             if record is None:
-                if skip_counter is not None:
-                    skip_counter[hk_type] = skip_counter.get(hk_type, 0) + 1
-                elem.clear()
                 continue
-
-            elem.clear()
 
             if date_from is not None and record.night_date < date_from:
                 continue
@@ -172,3 +184,87 @@ def iter_records(
                 return
     finally:
         cleanup()
+
+
+def _parse_in_child(
+    conn: Connection,
+    source: Path,
+    date_from: date | None,
+    date_to: date | None,
+    limit: int | None,
+    memory_limit: int,
+) -> None:
+    """Child-process body for ``iter_records_isolated``: stream records over *conn*."""
+    try:
+        import resource  # noqa: PLC0415  (POSIX only)
+
+        # Measured from the current size: imported libraries reserve far more
+        # address space than they use, so a fixed cap would mostly cap them.
+        with open("/proc/self/statm") as statm:
+            startup_bytes = int(statm.read().split()[0]) * resource.getpagesize()
+        cap = startup_bytes + memory_limit
+        resource.setrlimit(resource.RLIMIT_AS, (cap, cap))
+    except (ImportError, ValueError, OSError):
+        pass  # No /proc or address-space limit here (macOS, Windows).
+    skip_counter: dict[str, int] = {}
+    batch: list[RawHealthRecord] = []
+    try:
+        for record in iter_records(source, date_from, date_to, limit, skip_counter):
+            batch.append(record)
+            if len(batch) >= _CHILD_BATCH_SIZE:
+                conn.send(("records", batch))
+                batch = []
+        conn.send(("records", batch))
+        conn.send(("done", skip_counter))
+    except MemoryError:
+        conn.send(("error", "Apple Health export needs more memory than allowed"))
+    except Exception as exc:
+        conn.send(("error", str(exc)))
+    finally:
+        conn.close()
+
+
+def iter_records_isolated(
+    source: Path,
+    date_from: date | None = None,
+    date_to: date | None = None,
+    limit: int | None = None,
+    skip_counter: dict[str, int] | None = None,
+    memory_limit: int = PARSE_MEMORY_LIMIT_BYTES,
+) -> Iterator[RawHealthRecord]:
+    """``iter_records`` run in a separate, memory-capped process.
+
+    Same arguments and output as ``iter_records``. If parsing fails or the
+    child grows more than *memory_limit* past its startup size or dies, raises ``ValueError`` here and the
+    calling process is unaffected.
+    """
+    ctx = multiprocessing.get_context("spawn")
+    receiver, sender = ctx.Pipe(duplex=False)
+    proc = ctx.Process(
+        target=_parse_in_child,
+        args=(sender, source, date_from, date_to, limit, memory_limit),
+        daemon=True,
+    )
+    proc.start()
+    sender.close()
+    try:
+        while True:
+            try:
+                kind, payload = receiver.recv()
+            except EOFError:
+                raise ValueError(
+                    "Apple Health export could not be read: the parser stopped unexpectedly"
+                ) from None
+            if kind == "records":
+                yield from payload
+            elif kind == "done":
+                if skip_counter is not None:
+                    skip_counter.update(payload)
+                return
+            else:
+                raise ValueError(payload)
+    finally:
+        receiver.close()
+        if proc.is_alive():
+            proc.terminate()
+        proc.join()

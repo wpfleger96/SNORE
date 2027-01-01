@@ -77,7 +77,7 @@ class HealthImportService:
             )
 
         skip_counter: dict[str, int] = {}
-        records_iter = xml_reader.iter_records(
+        records_iter = xml_reader.iter_records_isolated(
             path,
             date_from=date_from,
             date_to=date_to,

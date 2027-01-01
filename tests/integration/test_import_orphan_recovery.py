@@ -184,3 +184,30 @@ async def test_recovery_with_empty_table_is_noop(tmp_path):
 
     finally:
         await cleanup_database()
+
+
+async def test_interrupted_import_is_resumed_only_once(tmp_path):
+    """A spool interrupted again after its restart resume is not resumed a third time."""
+    await init_database(str(tmp_path / "resume_once.db"))
+    spool = tmp_path / "spool"
+    spool.mkdir()
+
+    def _running(job_id: str) -> ImportJobRecord:
+        record = _make_record(job_id, "running")
+        record.spool_dir_path = str(spool)
+        record.target_profile_id = 1
+        return record
+
+    try:
+        async with session_scope(immediate=True) as db:
+            db.add(_running("first_run"))
+        first = await _recover_orphaned_import_jobs()
+
+        async with session_scope(immediate=True) as db:
+            db.add(_running("resumed_run"))
+        second = await _recover_orphaned_import_jobs()
+
+        assert [c[0] for c in first] == [spool]
+        assert second == []
+    finally:
+        await cleanup_database()
