@@ -73,7 +73,7 @@ def _build_logging_config(
     """
     user_config = _get_user_logging_config()
     file_enabled = user_config.get("enabled", True)
-    file_level = user_config.get("level", "DEBUG").upper()
+    file_level = user_config.get("level", "DEBUG" if verbose else "INFO").upper()
     max_bytes = user_config.get("max_size_mb", 10) * 1024 * 1024
     backup_count = user_config.get("backup_count", DEFAULT_LOG_BACKUP_COUNT)
 
@@ -86,6 +86,12 @@ def _build_logging_config(
             "file": {"format": "%(asctime)s - %(name)s - %(levelname)s - %(message)s"},
         },
         "handlers": {},
+        # Query and HTTP client debug lines carry SQL parameters and request
+        # bodies, so they stay out of the log unless something goes wrong.
+        "loggers": {
+            "aiosqlite": {"level": "WARNING"},
+            "httpcore": {"level": "WARNING"},
+        },
         "root": {
             "level": "DEBUG",
             "handlers": [],

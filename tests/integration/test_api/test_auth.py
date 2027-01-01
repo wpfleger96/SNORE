@@ -13,6 +13,7 @@ Tests (all named exactly as in the plan checklist):
 
 from __future__ import annotations
 
+import logging
 import uuid
 
 from datetime import UTC, datetime, timedelta
@@ -150,6 +151,34 @@ class TestLockout:
             assert "Authentication failed" in resp.json()["detail"]
         finally:
             store.record_success(email, ip)
+
+    def test_failed_login_logged_without_credentials(
+        self, async_db_session, monkeypatch, caplog
+    ):
+        """A refused sign-in logs a fixed outcome code and the client address,
+        never the email or the submitted password."""
+        _multiuser_env(monkeypatch)
+        set_config(
+            load_config(auth_mode_override="multiuser", bind_host_override="127.0.0.1")
+        )
+        email = f"nobody_{uuid.uuid4().hex[:6]}@example.com"
+        client = make_test_client(async_db_session)
+        try:
+            with caplog.at_level(logging.WARNING, logger="snore.api.routers.auth"):
+                resp = client.post(
+                    "/api/v1/auth/login",
+                    json={"email": email, "password": "secret-guess-123"},
+                    headers={"origin": "http://127.0.0.1:8000"},
+                )
+            assert resp.status_code == 401
+            lines = [r.getMessage() for r in caplog.records]
+            assert any(
+                "auth_failure outcome=unknown_account client_ip=" in m for m in lines
+            )
+            assert not any(email in m or "secret-guess-123" in m for m in lines)
+        finally:
+            for ip in ("127.0.0.1", "testclient"):
+                get_lockout_store().record_success(email, ip)
 
     def test_lockout_cleared_after_success(self):
         """A successful authentication clears the lockout state."""

@@ -20,6 +20,8 @@ Security controls
 
 from __future__ import annotations
 
+import logging
+
 from datetime import UTC, datetime
 from typing import Annotated
 
@@ -109,6 +111,19 @@ class AuthStatusResponse(BaseModel):
     totp_enrollment_required: bool = False
 
 
+logger = logging.getLogger(__name__)
+
+
+def _auth_failed(outcome: str, ip: str) -> HTTPException:
+    """Log a refused sign-in and return the generic 401 to raise.
+
+    ``outcome`` is a fixed code for alerting; the line never carries the
+    email address or any submitted credential.
+    """
+    logger.warning("auth_failure outcome=%s client_ip=%s", outcome, ip)
+    return HTTPException(status_code=401, detail="Authentication failed")
+
+
 @router.post("/login", response_model=LoginResponse)
 async def login(
     request: Request,
@@ -134,12 +149,12 @@ async def login(
         validate_password_bytes(body.password)
     except ValueError:
         await dummy_verify_async()
-        raise HTTPException(status_code=401, detail="Authentication failed") from None
+        raise _auth_failed("password_too_long", ip) from None
 
     # Check lockout before the user lookup.
     if lockout.is_locked(canonical, ip):
         # Return a generic 401 — don't reveal that it's specifically a lockout.
-        raise HTTPException(status_code=401, detail="Authentication failed")
+        raise _auth_failed("locked", ip)
 
     # Look up user.
     user_row = (
@@ -156,17 +171,17 @@ async def login(
         # Unknown email or password-less account → dummy verify + generic error.
         await dummy_verify_async()
         lockout.record_failure(canonical, ip)
-        raise HTTPException(status_code=401, detail="Authentication failed")
+        raise _auth_failed("unknown_account", ip)
 
     if user_row.disabled_at is not None:
         await dummy_verify_async()
         lockout.record_failure(canonical, ip)
-        raise HTTPException(status_code=401, detail="Authentication failed")
+        raise _auth_failed("disabled_account", ip)
 
     ok, new_hash = await verify_password_async(user_row.password_hash, body.password)
     if not ok:
         lockout.record_failure(canonical, ip)
-        raise HTTPException(status_code=401, detail="Authentication failed")
+        raise _auth_failed("bad_password", ip)
 
     lockout.record_success(canonical, ip)
 
@@ -255,11 +270,11 @@ async def login_totp(
 
     user_id = decode_totp_pending_token(cfg.session_secret, body.pending_token)
     if user_id is None:
-        raise HTTPException(status_code=401, detail="Authentication failed")
+        raise _auth_failed("bad_pending_token", ip)
 
     # Reject already-consumed tokens — prevents replay within the 5-minute window.
     if is_token_consumed(body.pending_token):
-        raise HTTPException(status_code=401, detail="Authentication failed")
+        raise _auth_failed("reused_pending_token", ip)
 
     user = await db.get(models.User, user_id)
     if (
@@ -268,17 +283,17 @@ async def login_totp(
         or user.totp_secret is None
         or user.totp_enabled_at is None
     ):
-        raise HTTPException(status_code=401, detail="Authentication failed")
+        raise _auth_failed("unknown_account", ip)
 
     if lockout.is_locked(user.canonical_email, ip):
-        raise HTTPException(status_code=401, detail="Authentication failed")
+        raise _auth_failed("locked", ip)
 
     code = body.code.strip()
     ok, matched_step = await verify_totp_or_recovery(db, user, code)
 
     if not ok:
         lockout.record_failure(user.canonical_email, ip)
-        raise HTTPException(status_code=401, detail="Authentication failed")
+        raise _auth_failed("bad_totp", ip)
 
     if matched_step is not None:
         user.totp_last_used_step = matched_step
