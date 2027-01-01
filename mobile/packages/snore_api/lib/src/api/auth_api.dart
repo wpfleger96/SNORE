@@ -1474,7 +1474,7 @@ class AuthApi {
   }
 
   /// Logout
-  /// Clear the session cookie.  From a device (the app&#39;s web view or a bearer request) this is a full app sign-out: the device token is revoked, so its next native request gets 401.
+  /// Sign the account out everywhere and clear the session cookie.  Bumping &#x60;&#x60;session_version&#x60;&#x60; ends every browser session, app device token and AI app connection on the account.  The shared demo account is exempt, so one visitor signing out doesn&#39;t sign out the others.
   ///
   /// Parameters:
   /// * [cancelToken] - A [CancelToken] that can be used to cancel the operation
