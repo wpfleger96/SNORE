@@ -203,6 +203,7 @@ export 'package:snore_api/src/model/time_at_pressure.dart';
 export 'package:snore_api/src/model/totp_challenge_request.dart';
 export 'package:snore_api/src/model/totp_confirm_request.dart';
 export 'package:snore_api/src/model/totp_disable_request.dart';
+export 'package:snore_api/src/model/totp_login_response.dart';
 export 'package:snore_api/src/model/totp_regenerate_request.dart';
 export 'package:snore_api/src/model/totp_reset_request.dart';
 export 'package:snore_api/src/model/totp_setup_response.dart';

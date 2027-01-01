@@ -18,6 +18,7 @@ from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 import httpx
+import pyotp
 import pytest
 
 from sqlalchemy import select, update
@@ -27,7 +28,12 @@ from snore.api.config import load_config, set_config
 from snore.auth import device_tokens
 from snore.database import models
 from tests.integration.test_api.conftest import _multiuser_env
-from tests.integration.test_api.test_device_tokens import ORIGIN, Api, _seed_user
+from tests.integration.test_api.test_device_tokens import (
+    ORIGIN,
+    Api,
+    _seed_user,
+    _update_user,
+)
 
 VERIFIER = "app-verifier-" + "x" * 43  # fixed: test ids embed CHALLENGE
 CHALLENGE = device_tokens.s256_challenge(VERIFIER)
@@ -137,12 +143,21 @@ def sheet(api: Api, monkeypatch: pytest.MonkeyPatch) -> Sheet:
     return Sheet(api, monkeypatch)
 
 
-async def _email(user_id: int) -> str:
+async def _linked_email(user_id: int, sub: str = "google-sub-1") -> str:
+    """Link Google account ``sub`` to the user, as the account page does; return their email."""
     from snore.database.session import session_scope  # noqa: PLC0415
 
     async with session_scope() as db:
         user = await db.get(models.User, user_id)
         assert user is not None
+        db.add(
+            models.AuthIdentity(
+                user_id=user_id,
+                provider="google",
+                subject=sub,
+                email=user.canonical_email,
+            )
+        )
         return user.canonical_email
 
 
@@ -197,7 +212,7 @@ class TestMobileLogin:
         self, api: Api, sheet: Sheet
     ) -> None:
         _, user_id, (profile_id,) = await _seed_user()
-        code = await _mobile_login_code(sheet, await _email(user_id))
+        code = await _mobile_login_code(sheet, await _linked_email(user_id))
 
         resp = await _exchange(api, code)
         assert resp.status_code == 200, resp.text
@@ -220,7 +235,7 @@ class TestMobileLogin:
     ) -> None:
         _, user_id, _ = await _seed_user()
         state, pre_auth = await sheet.start("/google/login")
-        resp = await sheet.callback(state, pre_auth, email=await _email(user_id))
+        resp = await sheet.callback(state, pre_auth, email=await _linked_email(user_id))
         assert resp.headers["location"] == "/dashboard"
         assert "snore_session" in resp.cookies
 
@@ -272,7 +287,7 @@ class TestMobileLogin:
             f"/google/login?client=mobile&app_challenge={CHALLENGE}"
         )
         await _end_attempts(how)
-        resp = await sheet.callback(state, pre_auth, email=await _email(user_id))
+        resp = await sheet.callback(state, pre_auth, email=await _linked_email(user_id))
         assert app_params(resp) == {"error": "expired"}
 
     @pytest.mark.parametrize("how", ["expired", "used"])
@@ -291,7 +306,7 @@ class TestMobileLogin:
     ) -> None:
         email, user_id, _ = await _seed_user()
         browser = await api.login(email)
-        code = await _mobile_login_code(sheet, await _email(user_id))
+        code = await _mobile_login_code(sheet, await _linked_email(user_id))
         resp = await _exchange(api, code, cookie=browser)
         assert resp.status_code == 200, resp.text
         cleared = http.cookies.SimpleCookie(resp.headers["set-cookie"])
@@ -305,7 +320,7 @@ class TestMobileLogin:
             f"/google/login?client=mobile&app_challenge={CHALLENGE}"
         )
         resp = await sheet.callback(
-            state, "a-different-browser", email=await _email(user_id)
+            state, "a-different-browser", email=await _linked_email(user_id)
         )
         assert app_params(resp) == {"error": "failed"}
 
@@ -336,7 +351,7 @@ class TestMobileLogin:
         self, api: Api, sheet: Sheet
     ) -> None:
         _, user_id, _ = await _seed_user()
-        code = await _mobile_login_code(sheet, await _email(user_id))
+        code = await _mobile_login_code(sheet, await _linked_email(user_id))
         assert (
             await _exchange(api, code, verifier=secrets.token_urlsafe(48))
         ).status_code == 401
@@ -346,7 +361,7 @@ class TestMobileLogin:
 
     async def test_exchange_rejects_reused_code(self, api: Api, sheet: Sheet) -> None:
         _, user_id, _ = await _seed_user()
-        code = await _mobile_login_code(sheet, await _email(user_id))
+        code = await _mobile_login_code(sheet, await _linked_email(user_id))
         assert (await _exchange(api, code)).status_code == 200
         assert (await _exchange(api, code)).status_code == 401
 
@@ -354,7 +369,7 @@ class TestMobileLogin:
         from snore.database.session import session_scope  # noqa: PLC0415
 
         _, user_id, _ = await _seed_user()
-        code = await _mobile_login_code(sheet, await _email(user_id))
+        code = await _mobile_login_code(sheet, await _linked_email(user_id))
         async with session_scope() as db:
             await db.execute(
                 update(models.MobileAuthGrant).values(
@@ -385,7 +400,7 @@ class TestMobileLogin:
         from snore.database.session import session_scope  # noqa: PLC0415
 
         _, user_id, _ = await _seed_user()
-        code = await _mobile_login_code(sheet, await _email(user_id))
+        code = await _mobile_login_code(sheet, await _linked_email(user_id))
         async with session_scope() as db:
             await db.execute(
                 update(models.User)
@@ -398,7 +413,7 @@ class TestMobileLogin:
         self, api: Api, sheet: Sheet
     ) -> None:
         _, user_id, _ = await _seed_user()
-        code = await _mobile_login_code(sheet, await _email(user_id))
+        code = await _mobile_login_code(sheet, await _linked_email(user_id))
         api.client.cookies.clear()
         resp = await api.client.post(
             "/api/v1/auth/device-tokens/exchange",
@@ -415,7 +430,7 @@ class TestMobileLogin:
         _, user_id, _ = await _seed_user()
         sheet = Sheet(api, pytest.MonkeyPatch())
         try:
-            code = await _mobile_login_code(sheet, await _email(user_id))
+            code = await _mobile_login_code(sheet, await _linked_email(user_id))
         finally:
             sheet.monkeypatch.undo()
 
@@ -431,6 +446,87 @@ class TestMobileLogin:
         assert (await api.call("GET", "/status", cookie=cookie)).json()[
             "totp_enrollment_required"
         ] is True
+
+
+async def _totp_user() -> tuple[int, str]:
+    """A Google-linked user with TOTP turned on; return ``(user_id, secret)``."""
+    _, user_id, _ = await _seed_user()
+    secret = pyotp.random_base32()
+    await _update_user(user_id, totp_secret=secret, totp_enabled_at=datetime.now(UTC))
+    return user_id, secret
+
+
+async def _google_to_totp_step(sheet: Sheet, user_id: int, query: str = "") -> str:
+    """Sign in with Google; assert it stops at the TOTP step; return the pending cookie."""
+    state, pre_auth = await sheet.start(f"/google/login{query}")
+    resp = await sheet.callback(state, pre_auth, email=await _linked_email(user_id))
+    assert resp.status_code == 302, resp.text
+    assert resp.headers["location"] == "/login?totp=google"
+    assert "snore_session" not in resp.cookies
+    return resp.cookies["snore_totp_pending"]
+
+
+async def _submit_totp(api: Api, pending: str, code: str) -> httpx.Response:
+    api.client.cookies.clear()
+    return await api.client.post(
+        "/api/v1/auth/login/totp",
+        headers={"origin": ORIGIN, "cookie": f"snore_totp_pending={pending}"},
+        json={"code": code},
+    )
+
+
+class TestGoogleSignInWithTotp:
+    async def test_web_google_sign_in_needs_totp_code_before_session(
+        self, api: Api, sheet: Sheet
+    ) -> None:
+        user_id, secret = await _totp_user()
+        pending = await _google_to_totp_step(sheet, user_id)
+
+        resp = await _submit_totp(api, pending, pyotp.TOTP(secret).now())
+        assert resp.status_code == 200, resp.text
+        assert "app_redirect" not in resp.json()
+        cookie = api.set_cookie(resp)
+        assert cookie is not None
+        status = (await api.call("GET", "/status", cookie=cookie)).json()
+        assert status["user"]["id"] == user_id
+        assert 'snore_totp_pending=""' in resp.headers["set-cookie"]
+
+    async def test_google_sign_in_wrong_totp_code_gets_no_session(
+        self, api: Api, sheet: Sheet
+    ) -> None:
+        user_id, _ = await _totp_user()
+        pending = await _google_to_totp_step(sheet, user_id)
+
+        resp = await _submit_totp(api, pending, "000000")
+        assert resp.status_code == 401
+        assert "snore_session" not in resp.cookies
+
+    async def test_google_totp_step_without_pending_cookie_is_rejected(
+        self, api: Api
+    ) -> None:
+        resp = await api.call("POST", "/login/totp", json={"code": "123456"})
+        assert resp.status_code == 401
+
+    async def test_mobile_google_sign_in_returns_code_only_after_totp(
+        self, api: Api, sheet: Sheet
+    ) -> None:
+        user_id, secret = await _totp_user()
+        pending = await _google_to_totp_step(
+            sheet, user_id, f"?client=mobile&app_challenge={CHALLENGE}"
+        )
+
+        resp = await _submit_totp(api, pending, pyotp.TOTP(secret).now())
+        assert resp.status_code == 200, resp.text
+        assert "snore_session" not in resp.cookies
+        location = urlparse(resp.json()["app_redirect"])
+        assert f"{location.scheme}://{location.netloc}{location.path}" == (
+            "io.pfleger.snore://auth/callback"
+        )
+        code = parse_qs(location.query)["code"][0]
+
+        token = (await _exchange(api, code)).json()["token"]
+        status = (await api.call("GET", "/status", bearer=token)).json()
+        assert status["user"]["id"] == user_id
 
 
 class TestMobileConnect:

@@ -10,14 +10,13 @@ class _$TotpChallengeRequest extends TotpChallengeRequest {
   @override
   final String code;
   @override
-  final String pendingToken;
+  final String? pendingToken;
 
   factory _$TotpChallengeRequest(
           [void Function(TotpChallengeRequestBuilder)? updates]) =>
       (TotpChallengeRequestBuilder()..update(updates))._build();
 
-  _$TotpChallengeRequest._({required this.code, required this.pendingToken})
-      : super._();
+  _$TotpChallengeRequest._({required this.code, this.pendingToken}) : super._();
   @override
   TotpChallengeRequest rebuild(
           void Function(TotpChallengeRequestBuilder) updates) =>
@@ -97,8 +96,7 @@ class TotpChallengeRequestBuilder
         _$TotpChallengeRequest._(
           code: BuiltValueNullFieldError.checkNotNull(
               code, r'TotpChallengeRequest', 'code'),
-          pendingToken: BuiltValueNullFieldError.checkNotNull(
-              pendingToken, r'TotpChallengeRequest', 'pendingToken'),
+          pendingToken: pendingToken,
         );
     replace(_$result);
     return _$result;

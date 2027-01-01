@@ -127,12 +127,17 @@ export function useAuth() {
         return { totpRequired: false }
     }
 
-    async function submitTotp(code: string): Promise<void> {
-        const token = totpPendingToken.value
-        if (!token) throw new Error('No pending TOTP challenge')
-        await submitTotpChallenge({ pending_token: token, code: code.trim().toLowerCase() })
+    // Returns the phone app's callback URL when the code finishes an app sign-in.
+    // Without a pending token (after Google sign-in) the server reads its cookie.
+    async function submitTotp(code: string): Promise<string | null> {
+        const result = await submitTotpChallenge({
+            pending_token: totpPendingToken.value,
+            code: code.trim().toLowerCase(),
+        })
         totpPendingToken.value = null
+        if (result.app_redirect) return result.app_redirect
         await refreshStatus()
+        return null
     }
 
     function clearTotpChallenge(): void {

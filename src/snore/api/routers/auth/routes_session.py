@@ -24,6 +24,7 @@ import logging
 
 from datetime import UTC, datetime
 from typing import Annotated
+from urllib.parse import urlencode
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
@@ -37,14 +38,17 @@ from snore.api.constants import NO_STORE
 from snore.api.deps import DbDep, ImmediateDbDep, WriteScopeDep
 from snore.api.guards import RequireAuth
 from snore.api.routers.auth._common import (
+    APP_CALLBACK,
     EMAIL_MAX_LEN,
     PASSWORD_MAX_CHARS,
+    TOTP_PENDING_COOKIE,
+    TOTP_PENDING_COOKIE_PATH,
     SessionTicket,
     apply_session_cookie,
     opportunistic_purge_oauth_attempts,
     reissue_session,
 )
-from snore.api.schemas import MessageResponse
+from snore.api.schemas import MessageResponse, TotpLoginResponse
 from snore.auth import device_tokens
 from snore.auth.actor import ActorContext, Role
 from snore.auth.emails import normalize_email
@@ -80,7 +84,8 @@ class LoginResponse(BaseModel):
 
 
 class TotpChallengeRequest(BaseModel):
-    pending_token: Annotated[str, StringConstraints(max_length=512)]
+    # Omitted after a Google sign-in, whose token arrives in a cookie instead.
+    pending_token: Annotated[str, StringConstraints(max_length=512)] | None = None
     code: Annotated[str, StringConstraints(max_length=32)]
 
 
@@ -251,29 +256,33 @@ async def _recheck_user(db: AsyncSession, checked: models.User, ip: str) -> mode
     return user
 
 
-@router.post("/login/totp", response_model=MessageResponse)
+@router.post("/login/totp", response_model=TotpLoginResponse)
 async def login_totp(
     request: Request,
     body: TotpChallengeRequest,
     db: ImmediateDbDep,
 ) -> JSONResponse:
-    """Complete a TOTP second-factor challenge issued by POST /login.
+    """Complete a TOTP second-factor challenge issued by POST /login or Google.
 
-    The ``pending_token`` must be the value returned by a successful password
-    verification within the last 5 minutes.  Accepts a 6-digit TOTP code or a
-    10-char lowercase hex recovery code.  All failures return the same generic
+    The pending token comes from the body (password sign-in) or from the
+    cookie Google's callback sets, and must be under 5 minutes old.  When it
+    carries the phone app's challenge, the response holds ``app_redirect``
+    with a sign-in code instead of setting a session cookie.  Accepts a
+    6-digit TOTP code or a 10-char lowercase hex recovery code.  All failures return the same generic
     401 to prevent oracle attacks.
     """
     cfg = get_config()
     lockout = get_lockout_store()
     ip = get_client_ip(request)
 
-    user_id = decode_totp_pending_token(cfg.session_secret, body.pending_token)
-    if user_id is None:
+    pending_token = body.pending_token or request.cookies.get(TOTP_PENDING_COOKIE, "")
+    decoded = decode_totp_pending_token(cfg.session_secret, pending_token)
+    if decoded is None:
         raise _auth_failed("bad_pending_token", ip)
+    user_id, app_challenge = decoded
 
     # Reject already-consumed tokens — prevents replay within the 5-minute window.
-    if is_token_consumed(body.pending_token):
+    if is_token_consumed(pending_token):
         raise _auth_failed("reused_pending_token", ip)
 
     user = await db.get(models.User, user_id)
@@ -299,9 +308,7 @@ async def login_totp(
         user.totp_last_used_step = matched_step
 
     lockout.record_success(user.canonical_email, ip)
-    consume_pending_token(
-        body.pending_token
-    )  # single-use: prevent replay within window
+    consume_pending_token(pending_token)  # single-use: prevent replay within window
     user.last_login_at = datetime.now(UTC)
 
     factory = ActorContextFactory(db)
@@ -311,15 +318,32 @@ async def login_totp(
         mode=cfg.auth_mode,
     )
 
-    response = JSONResponse(
-        content={"message": "Logged in"},
-        headers=NO_STORE,
-    )
-    apply_session_cookie(
-        response,
-        cfg,
-        SessionTicket(actor.user_id, actor.profile_id, user.session_version),
-    )
+    if app_challenge is not None:
+        # A phone-app Google sign-in: no session cookie; the app exchanges
+        # this code, with the verifier only it holds, for a device token.
+        login_code = await device_tokens.issue_grant(
+            db,
+            kind="login_code",
+            user_id=actor.user_id,
+            profile_id=actor.profile_id,
+            app_challenge=app_challenge,
+            ttl=device_tokens.LOGIN_CODE_TTL,
+        )
+        response = JSONResponse(
+            content={
+                "message": "Logged in",
+                "app_redirect": f"{APP_CALLBACK}?{urlencode({'code': login_code})}",
+            },
+            headers=NO_STORE,
+        )
+    else:
+        response = JSONResponse(content={"message": "Logged in"}, headers=NO_STORE)
+        apply_session_cookie(
+            response,
+            cfg,
+            SessionTicket(actor.user_id, actor.profile_id, user.session_version),
+        )
+    response.delete_cookie(TOTP_PENDING_COOKIE, path=TOTP_PENDING_COOKIE_PATH)
     return response
 
 

@@ -117,10 +117,9 @@ class User(Base):
     preferences: Mapped[dict[str, Any]] = mapped_column(
         ValidatedJSONWithDefault, nullable=True, default=dict
     )
-    # Set to True when the user explicitly unlinks Google; blocks the email
-    # auto-link path in resolve_login so the next "Sign in with Google" cannot
-    # silently re-establish a severed identity.  Cleared to False when the user
-    # deliberately re-links via the invite-signup flow.
+    # Set to True when the user explicitly unlinks Google; cleared when they
+    # re-link from the account page.  Google sign-in never links by email, so
+    # nothing reads it.
     google_link_disabled: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default="0"
     )

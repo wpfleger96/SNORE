@@ -599,9 +599,8 @@ export interface paths {
          *     session cookie for someone else.  The device must still be live and
          *     writable, and the outcome redirects to the app.
          *
-         *     Demo role is blocked (403, or a ticket rejection).  Admin accounts are
-         *     allowed — this is the intended path for admins, who are deliberately
-         *     excluded from the email auto-link path in ``resolve_login``.
+         *     Demo role is blocked (403, or a ticket rejection).  This is the only way
+         *     to link Google to an existing account, admins included.
          *
          *     Why GET is CSRF-safe: a forged GET can only *start* a flow bound to the
          *     victim's ``user_id``; completing it requires Google claims whose verified
@@ -770,10 +769,12 @@ export interface paths {
         put?: never
         /**
          * Login Totp
-         * @description Complete a TOTP second-factor challenge issued by POST /login.
+         * @description Complete a TOTP second-factor challenge issued by POST /login or Google.
          *
-         *     The ``pending_token`` must be the value returned by a successful password
-         *     verification within the last 5 minutes.  Accepts a 6-digit TOTP code or a
+         *     The pending token comes from the body (password sign-in) or from the
+         *     cookie Google's callback sets, and must be under 5 minutes old.  When it
+         *     carries the phone app's challenge, the response holds ``app_redirect``
+         *     with a sign-in code instead of setting a session cookie.  Accepts a 6-digit TOTP code or a
          *     10-char lowercase hex recovery code.  All failures return the same generic
          *     401 to prevent oracle attacks.
          */
@@ -7755,7 +7756,7 @@ export interface components {
             /** Code */
             code: string
             /** Pending Token */
-            pending_token: string
+            pending_token?: string | null
         }
         /** TotpConfirmRequest */
         TotpConfirmRequest: {
@@ -7768,6 +7769,13 @@ export interface components {
             code: string
             /** Password */
             password: string
+        }
+        /** TotpLoginResponse */
+        TotpLoginResponse: {
+            /** App Redirect */
+            app_redirect?: string | null
+            /** Message */
+            message: string
         }
         /** TotpRegenerateRequest */
         TotpRegenerateRequest: {
@@ -9229,7 +9237,7 @@ export interface operations {
                     [name: string]: unknown
                 }
                 content: {
-                    'application/json': components['schemas']['MessageResponse']
+                    'application/json': components['schemas']['TotpLoginResponse']
                 }
             }
             /** @description Validation Error */

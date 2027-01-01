@@ -450,9 +450,8 @@ class TestGoogleCallbackUnknownSubject:
     async def test_google_callback_unknown_subject_no_provisioning(
         self, temp_db, monkeypatch
     ):
-        """Valid flow, no auth_identity for the sub, and no user with the
-        Google email (the auto-link fallback finds nothing) → failure, no
-        user created, no identity linked."""
+        """Valid flow, no auth_identity for the sub → failure, no user
+        created, no identity linked."""
         _multiuser_env(monkeypatch)
         cfg = load_config(
             auth_mode_override="multiuser", bind_host_override="127.0.0.1"
@@ -526,11 +525,11 @@ class TestGoogleCallbackUnknownSubject:
 
 
 # ---------------------------------------------------------------------------
-# Verified-email auto-link on Google login
+# Google login signs in only an already-linked identity
 # ---------------------------------------------------------------------------
 
 
-class TestGoogleLoginAutoLink:
+class TestGoogleLoginRequiresLinkedIdentity:
     async def _seed_password_user(
         self, db: AsyncSession, email: str, disabled: bool = False
     ) -> int:
@@ -576,9 +575,11 @@ class TestGoogleLoginAutoLink:
             )
 
     @pytest.mark.asyncio
-    async def test_password_user_auto_linked_and_logged_in(self, temp_db, monkeypatch):
-        """A password-invite user with no Google identity signs in with Google:
-        the verified email matches, an identity row is created, session issued."""
+    async def test_unlinked_user_with_matching_email_rejected(
+        self, temp_db, monkeypatch
+    ):
+        """A user with no Google identity signs in with a Google account whose
+        verified email matches: generic 400, nothing linked, attempt kept."""
         _multiuser_env(monkeypatch)
         cfg = load_config(
             auth_mode_override="multiuser", bind_host_override="127.0.0.1"
@@ -598,7 +599,7 @@ class TestGoogleLoginAutoLink:
         sub = f"google-sub-{uuid.uuid4().hex[:8]}"
 
         async with session_scope() as db:
-            user_id = await self._seed_password_user(db, "user@example.com")
+            await self._seed_password_user(db, "user@example.com")
             attempt = await _make_oauth_attempt(
                 db, nonce=nonce, browser_session_hash=_hash(pre_auth_value)
             )
@@ -613,24 +614,19 @@ class TestGoogleLoginAutoLink:
             pre_auth_value=pre_auth_value,
         )
 
-        assert resp.status_code == 302, f"Expected 302, got {resp.status_code}"
-        assert resp.headers.get("location") == "/dashboard"
-        assert "snore_session" in resp.cookies
+        assert resp.status_code == 400
+        assert "snore_session" not in resp.cookies
 
-        # Exactly one identity row, linked to the seeded user.
         async with session_scope() as db:
             from sqlalchemy import select as sel
 
             identities = (await db.execute(sel(models.AuthIdentity))).scalars().all()
-        assert len(identities) == 1
-        assert identities[0].user_id == user_id
-        assert identities[0].provider == "google"
-        assert identities[0].subject == sub
+        assert identities == []
 
         await cleanup_database()
 
     @pytest.mark.asyncio
-    async def test_disabled_user_not_auto_linked(self, temp_db, monkeypatch):
+    async def test_disabled_user_rejected(self, temp_db, monkeypatch):
         """Matching email but disabled account → generic 400, no identity row,
         and the whole window-2 transaction (including the attempt consume)
         rolls back."""
@@ -697,125 +693,10 @@ class TestGoogleLoginAutoLink:
         await cleanup_database()
 
     @pytest.mark.asyncio
-    async def test_auto_link_replay_blocked(self, temp_db, monkeypatch):
-        """Replaying the state after a successful auto-link → 400, still
-        exactly one identity row."""
-        _multiuser_env(monkeypatch)
-        cfg = load_config(
-            auth_mode_override="multiuser", bind_host_override="127.0.0.1"
-        )
-        set_config(cfg)
-
-        from snore.database.session import (
-            cleanup_database,
-            init_database,
-            session_scope,
-        )
-
-        await init_database(str(temp_db))
-
-        pre_auth_value = uuid.uuid4().hex
-        nonce = uuid.uuid4().hex
-
-        async with session_scope() as db:
-            await self._seed_password_user(db, "user@example.com")
-            attempt = await _make_oauth_attempt(
-                db, nonce=nonce, browser_session_hash=_hash(pre_auth_value)
-            )
-            state = attempt.state
-
-        first = await self._run_login_callback(
-            monkeypatch,
-            sub="google-sub-replay",
-            email="user@example.com",
-            state=state,
-            nonce=nonce,
-            pre_auth_value=pre_auth_value,
-        )
-        assert first.status_code == 302
-
-        replay = await self._run_login_callback(
-            monkeypatch,
-            sub="google-sub-replay",
-            email="user@example.com",
-            state=state,
-            nonce=nonce,
-            pre_auth_value=pre_auth_value,
-        )
-        assert replay.status_code == 400
-        assert "snore_session" not in replay.cookies
-
-        async with session_scope() as db:
-            from sqlalchemy import func
-            from sqlalchemy import select as sel
-
-            identity_count = (
-                await db.execute(sel(func.count()).select_from(models.AuthIdentity))
-            ).scalar_one()
-        assert identity_count == 1
-
-        await cleanup_database()
-
-    @pytest.mark.asyncio
-    async def test_auto_link_normalizes_email_case(self, temp_db, monkeypatch):
-        """The auto-link match canonicalizes the Google email (lower + strip),
-        and the identity row stores the raw claim value."""
-        _multiuser_env(monkeypatch)
-        cfg = load_config(
-            auth_mode_override="multiuser", bind_host_override="127.0.0.1"
-        )
-        set_config(cfg)
-
-        from snore.database.session import (
-            cleanup_database,
-            init_database,
-            session_scope,
-        )
-
-        await init_database(str(temp_db))
-
-        pre_auth_value = uuid.uuid4().hex
-        nonce = uuid.uuid4().hex
-        raw_claim_email = "  User@Example.COM "
-
-        async with session_scope() as db:
-            user_id = await self._seed_password_user(db, "user@example.com")
-            attempt = await _make_oauth_attempt(
-                db, nonce=nonce, browser_session_hash=_hash(pre_auth_value)
-            )
-            state = attempt.state
-
-        resp = await self._run_login_callback(
-            monkeypatch,
-            sub="google-sub-mixed-case",
-            email=raw_claim_email,
-            state=state,
-            nonce=nonce,
-            pre_auth_value=pre_auth_value,
-        )
-
-        assert resp.status_code == 302, (
-            f"Mixed-case verified email must still match, got {resp.status_code}"
-        )
-        assert "snore_session" in resp.cookies
-
-        async with session_scope() as db:
-            from sqlalchemy import select as sel
-
-            identities = (await db.execute(sel(models.AuthIdentity))).scalars().all()
-        assert len(identities) == 1
-        assert identities[0].user_id == user_id
-        # The stored identity email is the raw claim, not the canonical form.
-        assert identities[0].email == raw_claim_email
-
-        await cleanup_database()
-
-    @pytest.mark.asyncio
-    async def test_admin_user_not_auto_linked(self, temp_db, monkeypatch):
+    async def test_admin_user_rejected(self, temp_db, monkeypatch):
         """Matching email but role=admin → generic 400, no identity row.
 
-        Mailbox possession alone must not grant admin access; admins link
-        Google deliberately via an invite addressed to their email.
+        Admins, like everyone, link Google from the signed-in account page.
         """
         _multiuser_env(monkeypatch)
         cfg = load_config(
@@ -1139,13 +1020,13 @@ class TestGoogleSignupCreatesUser:
 # ---------------------------------------------------------------------------
 
 
-class TestGoogleSignupLinksExistingEmail:
+class TestGoogleSignupRejectsExistingEmail:
     @pytest.mark.asyncio
-    async def test_google_signup_existing_email_links_identity(
+    async def test_google_signup_existing_email_rejected_invite_kept(
         self, temp_db, monkeypatch
     ):
         """User with the same canonical email already exists (password account)
-        → identity linked, no duplicate user created."""
+        → generic 400, nothing linked, invite left unredeemed."""
         _multiuser_env(monkeypatch)
         cfg = load_config(
             auth_mode_override="multiuser", bind_host_override="127.0.0.1"
@@ -1164,7 +1045,6 @@ class TestGoogleSignupLinksExistingEmail:
         google_sub = f"gsub_{uuid.uuid4().hex[:8]}"
         pre_auth_value = uuid.uuid4().hex
         nonce = uuid.uuid4().hex
-        existing_user_id: int
 
         async with session_scope() as db:
             # Create pre-existing password-based account.
@@ -1180,7 +1060,6 @@ class TestGoogleSignupLinksExistingEmail:
             db.add(profile)
             await db.flush()
             user.default_profile_id = profile.id
-            existing_user_id = user.id
 
             admin = models.User(
                 canonical_email="admin@test.com", role="admin", session_version=0
@@ -1196,6 +1075,7 @@ class TestGoogleSignupLinksExistingEmail:
             )
             db.add(invite)
             await db.flush()
+            invite_id = invite.id
             attempt = await _make_oauth_attempt(
                 db,
                 kind="signup",
@@ -1224,37 +1104,16 @@ class TestGoogleSignupLinksExistingEmail:
                 headers={"cookie": f"snore_pre_auth={pre_auth_value}"},
             )
 
-        assert resp.status_code == 302
-        assert "snore_session" in resp.cookies
+        assert resp.status_code == 400
+        assert "snore_session" not in resp.cookies
 
-        # No duplicate user; identity linked to the existing user.
         async with session_scope() as db:
-            from sqlalchemy import func
             from sqlalchemy import select as sel
 
-            user_count = (
-                await db.execute(
-                    sel(func.count())
-                    .select_from(models.User)
-                    .where(models.User.canonical_email == email.lower())
-                )
-            ).scalar_one()
-            assert user_count == 1, f"Expected 1 user, found {user_count}"
-
-            identity = (
-                (
-                    await db.execute(
-                        sel(models.AuthIdentity).where(
-                            models.AuthIdentity.provider == "google",
-                            models.AuthIdentity.subject == google_sub,
-                        )
-                    )
-                )
-                .scalars()
-                .first()
-            )
-            assert identity is not None
-            assert identity.user_id == existing_user_id
+            identities = (await db.execute(sel(models.AuthIdentity))).scalars().all()
+            invite_row = await db.get(models.Invite, invite_id)
+        assert identities == []
+        assert invite_row is not None and invite_row.redeemed_at is None
 
         await cleanup_database()
 
@@ -1932,7 +1791,7 @@ class TestGoogleConnect:
 
     @pytest.mark.asyncio
     async def test_happy_path_admin(self, temp_db, monkeypatch):
-        """Admin connect succeeds — the motivating case; auto-link excludes admins."""
+        """Admin connect succeeds."""
         _multiuser_env(monkeypatch)
         cfg = load_config(
             auth_mode_override="multiuser", bind_host_override="127.0.0.1"

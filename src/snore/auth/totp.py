@@ -192,7 +192,9 @@ def _make_pending_signer(secret: str) -> TimestampSigner:
     return TimestampSigner(secret, salt=TOTP_PENDING_SALT)
 
 
-def encode_totp_pending_token(secret: str, user_id: int) -> str:
+def encode_totp_pending_token(
+    secret: str, user_id: int, app_challenge: str | None = None
+) -> str:
     """Produce a time-limited signed token embedding *user_id* and a random nonce.
 
     The payload is ``"{user_id}:{nonce}"`` where *nonce* is 8 random hex bytes.
@@ -204,26 +206,30 @@ def encode_totp_pending_token(secret: str, user_id: int) -> str:
     Args:
         secret:   SNORE session secret (``AppConfig.session_secret``).
         user_id:  ID of the user completing enrollment.
+        app_challenge: The phone app's PKCE challenge, when the second factor
+                  finishes a Google sign-in started by the app.
 
     Returns:
         An opaque URL-safe string valid for ``TOTP_PENDING_MAX_AGE`` seconds.
     """
     payload = f"{user_id}:{secrets.token_hex(8)}"
+    if app_challenge is not None:
+        payload += f":{app_challenge}"
     return _make_pending_signer(secret).sign(payload).decode()
 
 
-def decode_totp_pending_token(secret: str, token: str) -> int | None:
-    """Validate and decode a pending TOTP token, returning the user ID.
+def decode_totp_pending_token(secret: str, token: str) -> tuple[int, str | None] | None:
+    """Validate and decode a pending TOTP token.
 
-    The signed payload is ``"{user_id}:{nonce}"``; only the user ID is returned.
-    The nonce is discarded after signature verification.
+    The signed payload is ``"{user_id}:{nonce}"``, optionally followed by
+    ``":{app_challenge}"``.  The nonce is discarded after verification.
 
     Args:
         secret:  SNORE session secret used to sign the token.
         token:   Token produced by ``encode_totp_pending_token``.
 
     Returns:
-        The embedded user ID as an ``int`` if the token is valid and unexpired;
+        ``(user_id, app_challenge)`` if the token is valid and unexpired;
         ``None`` on ``BadSignature``, ``SignatureExpired``, or ``ValueError``.
     """
     try:
@@ -232,8 +238,8 @@ def decode_totp_pending_token(secret: str, token: str) -> int | None:
             .unsign(token.encode(), max_age=TOTP_PENDING_MAX_AGE)
             .decode()
         )
-        user_id_str, _, _ = raw.partition(":")
-        return int(user_id_str)
+        user_id_str, _nonce, *challenge = raw.split(":", 2)
+        return int(user_id_str), (challenge[0] if challenge else None)
     except (BadSignature, SignatureExpired, ValueError):
         return None
 

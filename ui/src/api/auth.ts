@@ -6,6 +6,7 @@ type LoginRequest = components['schemas']['LoginRequest']
 type LoginResponse = components['schemas']['LoginResponse']
 type MessageResponse = components['schemas']['MessageResponse']
 type TotpChallengeRequest = components['schemas']['TotpChallengeRequest']
+type TotpLoginResponse = components['schemas']['TotpLoginResponse']
 type ActiveProfileRequest = components['schemas']['ActiveProfileRequest']
 type InviteLookupRequest = components['schemas']['InviteLookupRequest']
 type InviteInfoResponse = components['schemas']['InviteInfoResponse']
@@ -29,7 +30,7 @@ export const loginUser = apiPost<LoginResponse, [body: LoginRequest]>('/auth/log
     data: body,
 }))
 
-export const submitTotpChallenge = apiPost<MessageResponse, [body: TotpChallengeRequest]>(
+export const submitTotpChallenge = apiPost<TotpLoginResponse, [body: TotpChallengeRequest]>(
     '/auth/login/totp',
     (body) => ({ data: body }),
 )
