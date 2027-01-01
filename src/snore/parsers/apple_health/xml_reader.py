@@ -15,7 +15,7 @@ from __future__ import annotations
 import multiprocessing
 import zipfile
 
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator, Iterator
 from datetime import date
 from multiprocessing.connection import Connection
 from pathlib import Path
@@ -35,6 +35,7 @@ MAX_DECOMPRESSED_BYTES = 10 * 1024**3
 # instead of exhausting the server's memory.
 PARSE_MEMORY_LIMIT_BYTES = 512 * 1024**2
 _CHILD_BATCH_SIZE = 500
+_OUT_OF_MEMORY_MESSAGE = "Apple Health export needs more memory than allowed"
 
 
 class _DTDStripper:
@@ -217,9 +218,12 @@ def _parse_in_child(
         conn.send(("records", batch))
         conn.send(("done", skip_counter))
     except MemoryError:
-        conn.send(("error", "Apple Health export needs more memory than allowed"))
+        batch.clear()  # Free memory so the error message can be sent.
+        conn.send(("error", _OUT_OF_MEMORY_MESSAGE))
     except Exception as exc:
-        conn.send(("error", str(exc)))
+        # expat reports its own allocation failure as a ParseError.
+        out_of_memory = str(exc).startswith("out of memory")
+        conn.send(("error", _OUT_OF_MEMORY_MESSAGE if out_of_memory else str(exc)))
     finally:
         conn.close()
 
@@ -231,7 +235,7 @@ def iter_records_isolated(
     limit: int | None = None,
     skip_counter: dict[str, int] | None = None,
     memory_limit: int = PARSE_MEMORY_LIMIT_BYTES,
-) -> Iterator[RawHealthRecord]:
+) -> Generator[RawHealthRecord]:
     """``iter_records`` run in a separate, memory-capped process.
 
     Same arguments and output as ``iter_records``. If parsing fails or the

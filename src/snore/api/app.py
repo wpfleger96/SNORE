@@ -4,6 +4,7 @@ import importlib.resources
 import logging
 import os
 import resource
+import shutil
 import uuid
 
 from collections.abc import AsyncIterator, Awaitable, Callable, MutableMapping
@@ -569,6 +570,10 @@ def _cleanup_stale_upload_spool_dirs(
 
 
 _RESTART_ERROR_MESSAGE = "Server restarted while job was in progress"
+_ABANDONED_ERROR_MESSAGE = (
+    "Import stopped: the server restarted during it again after a retry,"
+    " so it was not retried. Try uploading the file again."
+)
 
 
 async def _recover_orphaned_import_jobs() -> list[tuple[Path, int, int | None, str]]:
@@ -621,6 +626,7 @@ async def _recover_orphaned_import_jobs() -> list[tuple[Path, int, int | None, s
                     )
                 ).scalars()
             )
+            abandoned: list[str] = []
             for spool_path_str, profile_id, owner_user_id, job_type_str in rows:
                 if spool_path_str is None:  # excluded by the is_not(None) filter
                     continue
@@ -630,6 +636,8 @@ async def _recover_orphaned_import_jobs() -> list[tuple[Path, int, int | None, s
                         " interrupted by a restart after a previous resume",
                         spool_path_str,
                     )
+                    abandoned.append(spool_path_str)
+                    shutil.rmtree(spool_path_str, ignore_errors=True)
                     continue
                 spool_path = Path(spool_path_str)
                 if profile_id is not None and spool_path.exists():
@@ -637,6 +645,19 @@ async def _recover_orphaned_import_jobs() -> list[tuple[Path, int, int | None, s
                         (spool_path, profile_id, owner_user_id, job_type_str)
                     )
 
+            await db.execute(
+                update(models.ImportJobRecord)
+                .where(
+                    models.ImportJobRecord.state.in_(non_terminal),
+                    models.ImportJobRecord.spool_dir_path.in_(abandoned),
+                )
+                .values(
+                    state=JobState.FAILED.value,
+                    error_message=_ABANDONED_ERROR_MESSAGE,
+                    finished_at=now,
+                    updated_at=now,
+                )
+            )
             result = await db.execute(
                 update(models.ImportJobRecord)
                 .where(models.ImportJobRecord.state.in_(non_terminal))

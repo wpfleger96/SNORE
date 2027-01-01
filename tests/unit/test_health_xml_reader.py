@@ -478,5 +478,5 @@ class TestIsolatedReader:
                     f.write(block)
                 f.write(f"{closing}</HealthData>".encode())
 
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="needs more memory than allowed"):
             list(iter_records_isolated(source))

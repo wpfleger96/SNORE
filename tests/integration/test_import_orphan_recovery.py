@@ -207,7 +207,19 @@ async def test_interrupted_import_is_resumed_only_once(tmp_path):
             db.add(_running("resumed_run"))
         second = await _recover_orphaned_import_jobs()
 
+        async with session_scope() as db:
+            resumed = (
+                await db.execute(
+                    select(ImportJobRecord).where(
+                        ImportJobRecord.job_id == "resumed_run"
+                    )
+                )
+            ).scalar_one()
+
         assert [c[0] for c in first] == [spool]
         assert second == []
+        assert not spool.exists()
+        assert resumed.state == "failed"
+        assert "not retried" in (resumed.error_message or "")
     finally:
         await cleanup_database()
