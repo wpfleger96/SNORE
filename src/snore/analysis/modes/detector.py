@@ -107,7 +107,7 @@ class EventDetector:
         Returns:
             List of deduplicated and merged apnea events
         """
-        logger.info(f"{self.config.name}: Running multi-strategy detection")
+        logger.debug(f"{self.config.name}: Running multi-strategy detection")
 
         all_events = []
 
@@ -124,7 +124,7 @@ class EventDetector:
         amplitude_events = self._detect_apneas(breaths, flow_data, sample_rate)
         all_events.extend(amplitude_events)
 
-        logger.info(
+        logger.debug(
             f"{self.config.name}: Combined {len(all_events)} events from all strategies"
         )
 
@@ -239,7 +239,7 @@ class EventDetector:
             logger.warning("No breaths provided for apnea detection")
             return []
 
-        logger.info(
+        logger.debug(
             f"{self.config.name}: Detecting apneas (threshold={self.config.apnea_threshold * 100}%, "
             f"validation={self.config.apnea_validation_threshold * 100}%)"
         )
@@ -341,7 +341,7 @@ class EventDetector:
         ma = sum(1 for a in apneas if a.event_type == "MA")
         ua = sum(1 for a in apneas if a.event_type == "UA")
 
-        logger.info(
+        logger.debug(
             f"{self.config.name}: Detected {len(apneas)} apneas: {oa} OA, {ca} CA, {ma} MA, {ua} UA"
         )
 
@@ -390,7 +390,7 @@ class EventDetector:
             return []
 
         if self.config.hypopnea_mode == HypopneaMode.DISABLED:
-            logger.info(f"{self.config.name}: Hypopnea detection disabled")
+            logger.debug(f"{self.config.name}: Hypopnea detection disabled")
             return []
 
         has_spo2 = spo2_data is not None
@@ -402,17 +402,17 @@ class EventDetector:
                 HypopneaMode.AASM_4PCT,
             ):
                 if self.config.hypopnea_flow_only_fallback:
-                    logger.info(
+                    logger.debug(
                         f"{self.config.name}: No SpO2 data, falling back to flow-only hypopnea detection"
                     )
                     actual_mode = HypopneaMode.FLOW_ONLY
                 else:
-                    logger.info(
+                    logger.debug(
                         f"{self.config.name}: Skipping hypopnea detection - no SpO2 data and fallback disabled"
                     )
                     return []
 
-        logger.info(
+        logger.debug(
             f"{self.config.name}: Detecting hypopneas (mode: {actual_mode.value})"
         )
 
@@ -563,7 +563,7 @@ class EventDetector:
         # this same call.
         _mark_breaths_in_events(breaths, hypopneas)
 
-        logger.info(f"{self.config.name}: Detected {len(hypopneas)} hypopneas")
+        logger.debug(f"{self.config.name}: Detected {len(hypopneas)} hypopneas")
 
         return hypopneas
 
@@ -604,7 +604,7 @@ class EventDetector:
         if not breaths or len(breaths) < 3:
             return []
 
-        logger.info(f"{self.config.name}: Detecting RERA events")
+        logger.debug(f"{self.config.name}: Detecting RERA events")
 
         baselines = np.zeros(len(breaths))
         reductions = np.zeros(len(breaths))
@@ -730,7 +730,7 @@ class EventDetector:
 
             i += 1
 
-        logger.info(f"{self.config.name}: Detected {len(reras)} RERA events")
+        logger.debug(f"{self.config.name}: Detected {len(reras)} RERA events")
 
         return reras
 
@@ -782,7 +782,7 @@ class EventDetector:
                 )
 
         if events:
-            logger.info(f"{self.config.name}: Detected {len(events)} gap-based apneas")
+            logger.debug(f"{self.config.name}: Detected {len(events)} gap-based apneas")
 
         return events
 
@@ -848,7 +848,7 @@ class EventDetector:
                 )
 
         if events:
-            logger.info(
+            logger.debug(
                 f"{self.config.name}: Detected {len(events)} near-zero flow apneas"
             )
 

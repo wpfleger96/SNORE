@@ -195,7 +195,7 @@ async def login(
     if user_row.totp_secret is not None and user_row.totp_enabled_at is not None:
         if new_hash is not None:
             async with write_scope() as wdb:
-                user = await _recheck_user(wdb, user_row)
+                user = await _recheck_user(wdb, user_row, ip)
                 user.password_hash = new_hash
         return JSONResponse(
             content={
@@ -208,7 +208,7 @@ async def login(
         )
 
     async with write_scope() as wdb:
-        user = await _recheck_user(wdb, user_row)
+        user = await _recheck_user(wdb, user_row, ip)
         if new_hash is not None:
             # Transparent upgrade of an outdated hash.
             user.password_hash = new_hash
@@ -233,7 +233,7 @@ async def login(
     return response
 
 
-async def _recheck_user(db: AsyncSession, checked: models.User) -> models.User:
+async def _recheck_user(db: AsyncSession, checked: models.User, ip: str) -> models.User:
     """Re-read ``checked`` under the write lock; refuse if it changed since the check.
 
     ``checked`` is the row the password was verified against on the read
@@ -247,7 +247,7 @@ async def _recheck_user(db: AsyncSession, checked: models.User) -> models.User:
         or user.session_version != checked.session_version
         or user.disabled_at is not None
     ):
-        raise HTTPException(status_code=401, detail="Authentication failed")
+        raise _auth_failed("account_changed", ip)
     return user
 
 
