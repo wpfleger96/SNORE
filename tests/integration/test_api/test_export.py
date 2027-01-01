@@ -1,3 +1,4 @@
+import asyncio
 import csv
 import io
 import json
@@ -12,6 +13,7 @@ from unittest.mock import patch
 import httpx
 import pytest
 
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -195,7 +197,7 @@ class TestTempExportResponse:
         payload = tmpdir / "snore_export_csv.zip"
         payload.write_bytes(b"x" * 10)
         response = export_router._TempExportResponse(
-            tmpdir, payload, "application/zip", "snore_export_csv.zip"
+            tmpdir, 1, payload, "application/zip", "snore_export_csv.zip"
         )
 
         async def receive() -> dict[str, str]:
@@ -214,6 +216,88 @@ class TestTempExportResponse:
         with pytest.raises(OSError, match="client went away"):
             await response(scope, receive, send)
         assert not tmpdir.exists()
+
+
+class TestExportLimits:
+    async def _client(
+        self, async_db_session: AsyncSession, role: Role
+    ) -> httpx.AsyncClient:
+        profile = await _make_profile(async_db_session)
+        await async_db_session.commit()
+        actor = ActorContext(
+            user_id=profile.user_id,
+            profile_id=profile.id,
+            role=role,
+            mode=AuthMode.MULTIUSER,
+        )
+        app = make_test_client(async_db_session, actor=actor).app
+        return httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://test"
+        )
+
+    async def test_demo_waveform_csv_export_is_refused(self, async_db_session):
+        async with await self._client(async_db_session, Role.DEMO) as client:
+            refused = await client.get("/api/v1/export/csv?include_waveforms=true")
+            with patch(
+                "snore.api.routers.export.ExportService.export_csv",
+                _make_fake_csv_export,
+            ):
+                plain = await client.get("/api/v1/export/csv")
+
+        assert refused.status_code == 403
+        assert plain.status_code == 200
+
+    async def test_second_concurrent_export_is_refused_until_first_finishes(
+        self, async_db_session
+    ):
+        started = asyncio.Event()
+        release = asyncio.Event()
+        refusal: list[int] = []
+
+        async def _slow_export(
+            self: object, db: object, output: Path, **kwargs: object
+        ) -> None:
+            started.set()
+            await release.wait()
+            await _make_fake_csv_export(self, db, output)
+
+        async with await self._client(async_db_session, Role.MEMBER) as client:
+            with patch(
+                "snore.api.routers.export.ExportService.export_csv",
+                _slow_export,
+            ):
+                first = asyncio.create_task(client.get("/api/v1/export/csv"))
+                await started.wait()
+                # The test's single shared DB session can't serve two overlapping
+                # requests, so claim the same user's slot directly.
+                user_id = next(iter(export_router._active_exports))
+                with pytest.raises(HTTPException) as exc_info:
+                    with export_router._export_slot(user_id):
+                        pass
+                refusal.append(exc_info.value.status_code)
+                release.set()
+                first_response = await first
+                third = await client.get("/api/v1/export/csv")
+
+        assert refusal == [429]
+        assert first_response.status_code == 200
+        assert third.status_code == 200
+
+    async def test_failed_export_frees_the_slot(self, async_db_session):
+        async with await self._client(async_db_session, Role.MEMBER) as client:
+            with patch(
+                "snore.api.routers.export.ExportService.export_csv",
+                _failing_csv_export,
+            ):
+                with pytest.raises(RuntimeError):
+                    await client.get("/api/v1/export/csv")
+            with patch(
+                "snore.api.routers.export.ExportService.export_csv",
+                _make_fake_csv_export,
+            ):
+                retry = await client.get("/api/v1/export/csv")
+
+        assert retry.status_code == 200
 
 
 class TestExportJson:

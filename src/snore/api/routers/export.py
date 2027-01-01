@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import shutil
 import tempfile
+import threading
 
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -21,8 +22,19 @@ from snore.services.export_service import ExportService
 router = APIRouter()
 
 
+# Users with an export being built or streamed. Each export can take tens of
+# seconds and hundreds of MB of temp disk, so a user gets one at a time.
+_active_exports: set[int] = set()
+_active_exports_lock = threading.Lock()
+
+
+def _release_export(user_id: int) -> None:
+    with _active_exports_lock:
+        _active_exports.discard(user_id)
+
+
 class _TempExportResponse(FileResponse):
-    """Serve an export file, then remove its temp dir however the response ends.
+    """Serve an export file, then remove its temp dir and free the user's slot.
 
     Cleanup runs in ``__call__``'s ``finally`` rather than a ``BackgroundTask``
     because Starlette skips background tasks when the client disconnects
@@ -30,29 +42,45 @@ class _TempExportResponse(FileResponse):
     """
 
     def __init__(
-        self, tmpdir: Path, path: Path, media_type: str, filename: str
+        self, tmpdir: Path, user_id: int, path: Path, media_type: str, filename: str
     ) -> None:
         super().__init__(path, media_type=media_type, filename=filename)
         self.tmpdir = tmpdir
+        self.user_id = user_id
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         try:
             await super().__call__(scope, receive, send)
         finally:
             await asyncio.to_thread(shutil.rmtree, self.tmpdir, ignore_errors=True)
+            _release_export(self.user_id)
 
 
 @contextmanager
-def _export_tmpdir() -> Iterator[Path]:
-    """Temp dir for one export; removed if building the export fails.
+def _export_slot(user_id: int) -> Iterator[Path]:
+    """Claim the user's single export slot and a temp dir for one export.
 
-    On success, ownership passes to the ``_TempExportResponse`` that streams it.
+    Raises 429 while the user has another export running. If building the
+    export fails, the temp dir is removed and the slot freed; on success,
+    ownership of both passes to the ``_TempExportResponse`` that streams it.
     """
-    tmpdir = Path(tempfile.mkdtemp())
+    with _active_exports_lock:
+        if user_id in _active_exports:
+            raise HTTPException(
+                status_code=429,
+                detail="An export is already running. Wait for it to finish.",
+            )
+        _active_exports.add(user_id)
+    try:
+        tmpdir = Path(tempfile.mkdtemp())
+    except BaseException:
+        _release_export(user_id)
+        raise
     try:
         yield tmpdir
     except BaseException:
         shutil.rmtree(tmpdir, ignore_errors=True)
+        _release_export(user_id)
         raise
 
 
@@ -65,8 +93,13 @@ async def export_csv(
     device: str | None = Query(default=None),
     include_waveforms: bool = Query(default=False),
 ) -> FileResponse:
+    if include_waveforms and not actor.can_write:
+        raise HTTPException(
+            status_code=403,
+            detail="Waveform export is not available for the demo account",
+        )
     svc = ExportService(actor.profile_id)
-    with _export_tmpdir() as tmpdir:
+    with _export_slot(actor.user_id) as tmpdir:
         # The service writes several CSV files into a directory; ship them as one zip.
         output_dir = tmpdir / "export"
         await svc.export_csv(
@@ -86,7 +119,11 @@ async def export_csv(
         # Only the zip is needed while streaming; don't hold both copies on disk.
         await asyncio.to_thread(shutil.rmtree, output_dir)
         return _TempExportResponse(
-            tmpdir, Path(archive), "application/zip", "snore_export_csv.zip"
+            tmpdir,
+            actor.user_id,
+            Path(archive),
+            "application/zip",
+            "snore_export_csv.zip",
         )
 
 
@@ -99,7 +136,7 @@ async def export_json(
     device: str | None = Query(default=None),
 ) -> FileResponse:
     svc = ExportService(actor.profile_id)
-    with _export_tmpdir() as tmpdir:
+    with _export_slot(actor.user_id) as tmpdir:
         output = tmpdir / "export.json"
         await svc.export_json(
             db,
@@ -109,7 +146,7 @@ async def export_json(
             device_serial=device,
         )
         return _TempExportResponse(
-            tmpdir, output, "application/json", "snore_export.json"
+            tmpdir, actor.user_id, output, "application/json", "snore_export.json"
         )
 
 
@@ -129,7 +166,7 @@ def export_raw(
     # client-supplied, to prevent cross-profile file access.
     backup_root = DEFAULT_RAW_BACKUP_DIR / str(actor.profile_id)
     svc = ExportService(actor.profile_id, backup_root=backup_root)
-    with _export_tmpdir() as tmpdir:
+    with _export_slot(actor.user_id) as tmpdir:
         try:
             result = svc.export_raw(
                 tmpdir / "snore_export_raw.zip",
@@ -143,5 +180,9 @@ def export_raw(
                 status_code=400, detail="Invalid device serial"
             ) from None
         return _TempExportResponse(
-            tmpdir, result.output_path, "application/zip", "snore_export_raw.zip"
+            tmpdir,
+            actor.user_id,
+            result.output_path,
+            "application/zip",
+            "snore_export_raw.zip",
         )
