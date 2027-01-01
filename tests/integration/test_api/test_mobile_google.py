@@ -461,7 +461,7 @@ async def _google_to_totp_step(sheet: Sheet, user_id: int, query: str = "") -> s
     state, pre_auth = await sheet.start(f"/google/login{query}")
     resp = await sheet.callback(state, pre_auth, email=await _linked_email(user_id))
     assert resp.status_code == 302, resp.text
-    assert resp.headers["location"] == "/login?totp=google"
+    assert resp.headers["location"] == "/?totp=google"
     assert "snore_session" not in resp.cookies
     return resp.cookies["snore_totp_pending"]
 

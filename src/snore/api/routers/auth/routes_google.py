@@ -146,7 +146,7 @@ def _totp_step_redirect(
     the phone app's challenge travels inside it so the sign-in code is issued
     only after a correct second factor.
     """
-    response = RedirectResponse(url="/login?totp=google", status_code=302)
+    response = RedirectResponse(url="/?totp=google", status_code=302)
     response.set_cookie(
         TOTP_PENDING_COOKIE,
         encode_totp_pending_token(cfg.session_secret, user_id, app_challenge),
