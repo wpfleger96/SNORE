@@ -28,7 +28,7 @@ from typing import Annotated
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, StringConstraints
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from snore.api.client_ip import get_client_ip
@@ -46,7 +46,7 @@ from snore.api.routers.auth._common import (
 )
 from snore.api.schemas import MessageResponse
 from snore.auth import device_tokens
-from snore.auth.actor import ActorContext
+from snore.auth.actor import ActorContext, Role
 from snore.auth.emails import normalize_email
 from snore.auth.factory import ActorContextFactory
 from snore.auth.lockout import get_lockout_store
@@ -328,15 +328,22 @@ async def logout(
     request: Request,
     db: DbDep,
 ) -> JSONResponse:
-    """Clear the session cookie.
+    """Sign the account out everywhere and clear the session cookie.
 
-    From a device (the app's web view or a bearer request) this is a full app
-    sign-out: the device token is revoked, so its next native request gets 401.
+    Bumping ``session_version`` ends every browser session, app device token
+    and AI app connection on the account.  The shared demo account is exempt,
+    so one visitor signing out doesn't sign out the others.
     """
     cfg = get_config()
     actor: ActorContext | None = getattr(request.state, "actor", None)
     if actor is not None and actor.device_token_id is not None:
         await device_tokens.revoke(db, actor.device_token_id)
+    if cfg.is_multiuser and actor is not None and actor.role is not Role.DEMO:
+        await db.execute(
+            update(models.User)
+            .where(models.User.id == actor.user_id)
+            .values(session_version=models.User.session_version + 1)
+        )
     response = JSONResponse(content={"message": "Logged out"}, headers=NO_STORE)
     if cfg.is_multiuser:
         clear_session_cookie(response, secure=cfg.secure_cookie)

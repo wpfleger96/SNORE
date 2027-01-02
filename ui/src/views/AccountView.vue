@@ -91,6 +91,13 @@
                     </div>
 
                     <p v-if="passwordError" role="alert" class="form-error">{{ passwordError }}</p>
+                    <a
+                        v-if="needsGoogleReauth"
+                        class="connect-google-btn self-start"
+                        :href="embedded ? undefined : '/api/v1/auth/google/connect'"
+                        @click="embedded && postToApp({ type: 'connect_google' })"
+                        >Confirm with Google</a
+                    >
                     <p v-if="passwordSuccess" class="form-success">{{ passwordSuccess }}</p>
 
                     <Button type="submit" class="self-start" :disabled="isDemo || passwordSaving">
@@ -647,11 +654,13 @@ const confirmPassword = ref('')
 const passwordSaving = ref(false)
 const passwordError = ref<string | null>(null)
 const passwordSuccess = ref<string | null>(null)
+const needsGoogleReauth = ref(false)
 
 async function savePassword() {
     if (isDemo.value) return
     passwordError.value = null
     passwordSuccess.value = null
+    needsGoogleReauth.value = false
     if (!newPassword.value) {
         passwordError.value = 'New password cannot be empty'
         return
@@ -673,7 +682,12 @@ async function savePassword() {
         newPassword.value = ''
         confirmPassword.value = ''
     } catch (e: unknown) {
-        passwordError.value = e instanceof Error ? e.message : 'Failed to change password'
+        needsGoogleReauth.value = e instanceof Error && e.message === 'google_reauth_required'
+        passwordError.value = needsGoogleReauth.value
+            ? 'Confirm it is you by signing in with Google, then set your password within 10 minutes.'
+            : e instanceof Error
+              ? e.message
+              : 'Failed to change password'
     } finally {
         passwordSaving.value = false
     }

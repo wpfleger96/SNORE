@@ -37,6 +37,23 @@ MCP_PATH = "/mcp"
 # mcp SDK's DEFAULT_SESSION_IDLE_TIMEOUT (30 min).  fastmcp passes None to the SDK
 # unless told otherwise, which disables reaping, so set it explicitly.
 MCP_SESSION_IDLE_TIMEOUT_SECONDS = 30 * 60
+
+# The AI apps that may connect, by the OAuth redirect URIs their vendors
+# document.  Adding an app is one more line here.  A ``*`` port matches any
+# port and a ``*`` path segment one non-empty segment; queries are refused
+# (``snore.mcp.auth.redirect_uri_matches``).
+MCP_CLIENT_REDIRECT_URIS = (
+    # Claude on the web, Desktop and mobile:
+    # https://claude.com/docs/connectors/building/authentication
+    "https://claude.ai/api/mcp/auth_callback",
+    # Claude Code, a loopback callback on a port that changes per session:
+    # https://code.claude.com/docs/en/mcp
+    "http://localhost:*/callback",
+    "http://127.0.0.1:*/callback",
+    # ChatGPT: https://developers.openai.com/apps-sdk/build/auth
+    "https://chatgpt.com/connector_platform_oauth_redirect",
+    "https://chatgpt.com/connector/oauth/*",
+)
 _MCP_PATH_PREFIX = MCP_PATH + "/"
 
 # Root-level OAuth flow paths registered by fastmcp 4.0.11 GoogleProvider /
@@ -116,4 +133,5 @@ def _make_mcp_auth_provider(cfg: AppConfig) -> AuthProvider:
         base_url=cfg.public_base_url,
         google_client_id=cfg.google_client_id,
         google_client_secret=cfg.google_client_secret,
+        allowed_client_redirect_uris=MCP_CLIENT_REDIRECT_URIS,
     )

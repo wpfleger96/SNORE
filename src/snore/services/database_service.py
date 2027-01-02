@@ -45,6 +45,7 @@ _DATA_RESET_SKIP = frozenset(
         "totp_recovery_codes",
         "device_tokens",
         "mobile_auth_grants",
+        "mcp_grants",
     }
 )
 

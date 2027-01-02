@@ -137,8 +137,10 @@ async def resolve_connect(
     them).
 
     Success is idempotent: if ``(google, sub)`` is already linked to this
-    user, the call returns without error.  No session cookie is issued; the
-    caller already holds a valid session.
+    user, the call returns without error and records the fresh Google sign-in
+    in ``google_reauth_at``, which a Google-only account needs before setting
+    a password.  No session cookie is issued; the caller already holds a
+    valid session.
     """
     sub = str(claims["sub"])
     email_raw = str(claims.get("email", ""))
@@ -166,6 +168,7 @@ async def resolve_connect(
     )
     if identity is not None:
         if identity.user_id == user_id:
+            user.google_reauth_at = datetime.now(UTC)
             return  # idempotent success
         raise TxFailure()
 

@@ -133,6 +133,9 @@ class User(Base):
     totp_enabled_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     # Last successfully verified time-step — used for replay prevention.
     totp_last_used_step: Mapped[int | None] = mapped_column(Integer)
+    # When the user last re-confirmed their linked Google account; a Google-only
+    # account may set a password only shortly after this.
+    google_reauth_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
 
     profiles = relationship(
         "Profile",
@@ -166,6 +169,22 @@ class User(Base):
 
     def __repr__(self) -> str:
         return f"<User(id={self.id}, email={self.canonical_email}, role={self.role})>"
+
+
+class McpGrant(Base):
+    """An AI app's OAuth grant, bound to the account's session version.
+
+    Keyed by the MCP OAuth server's upstream token ID, which survives token
+    refreshes.  A grant stops working once ``users.session_version`` moves on
+    (sign-out, password change, TOTP reset, disable), and stays dead after.
+    """
+
+    __tablename__ = "mcp_grants"
+
+    grant_id: Mapped[str] = mapped_column(String(255), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    session_version: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utc_now)
 
 
 class AuthIdentity(Base):
