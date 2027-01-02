@@ -4,6 +4,7 @@ import importlib.resources
 import logging
 import os
 import resource
+import shutil
 import uuid
 
 from collections.abc import AsyncIterator, Awaitable, Callable, MutableMapping
@@ -568,13 +569,22 @@ def _cleanup_stale_upload_spool_dirs(
         logger.info("Removed %d stale upload spool dir(s)", cleaned)
 
 
+_RESTART_ERROR_MESSAGE = "Server restarted while job was in progress"
+_ABANDONED_ERROR_MESSAGE = (
+    "Import stopped: the server restarted during it again after a retry,"
+    " so it was not retried. Try uploading the file again."
+)
+
+
 async def _recover_orphaned_import_jobs() -> list[tuple[Path, int, int | None, str]]:
     """Mark orphaned import jobs as failed; return resume candidates.
 
     Jobs in PENDING_UPLOAD, PENDING, or RUNNING state at startup are orphans
     from a previous server run.  All are marked failed.  Those whose spool
     directory still exists on disk are returned as resume candidates — the
-    caller can re-enqueue them as new import jobs.
+    caller can re-enqueue them as new import jobs.  A spool that was already
+    resumed once after a restart is not resumed again, so an import that
+    takes the server down cannot do so on every start.
 
     Returns 4-tuples of (spool_path, profile_id, owner_user_id, job_type_str).
     """
@@ -605,8 +615,29 @@ async def _recover_orphaned_import_jobs() -> list[tuple[Path, int, int | None, s
                     )
                 )
             ).all()
+            already_resumed = set(
+                (
+                    await db.execute(
+                        select(models.ImportJobRecord.spool_dir_path).where(
+                            models.ImportJobRecord.state == JobState.FAILED.value,
+                            models.ImportJobRecord.error_message
+                            == _RESTART_ERROR_MESSAGE,
+                        )
+                    )
+                ).scalars()
+            )
+            abandoned: list[str] = []
             for spool_path_str, profile_id, owner_user_id, job_type_str in rows:
                 if spool_path_str is None:  # excluded by the is_not(None) filter
+                    continue
+                if spool_path_str in already_resumed:
+                    logger.warning(
+                        "Startup: not resuming import spool %s again; it was"
+                        " interrupted by a restart after a previous resume",
+                        spool_path_str,
+                    )
+                    abandoned.append(spool_path_str)
+                    shutil.rmtree(spool_path_str, ignore_errors=True)
                     continue
                 spool_path = Path(spool_path_str)
                 if profile_id is not None and spool_path.exists():
@@ -614,12 +645,25 @@ async def _recover_orphaned_import_jobs() -> list[tuple[Path, int, int | None, s
                         (spool_path, profile_id, owner_user_id, job_type_str)
                     )
 
+            await db.execute(
+                update(models.ImportJobRecord)
+                .where(
+                    models.ImportJobRecord.state.in_(non_terminal),
+                    models.ImportJobRecord.spool_dir_path.in_(abandoned),
+                )
+                .values(
+                    state=JobState.FAILED.value,
+                    error_message=_ABANDONED_ERROR_MESSAGE,
+                    finished_at=now,
+                    updated_at=now,
+                )
+            )
             result = await db.execute(
                 update(models.ImportJobRecord)
                 .where(models.ImportJobRecord.state.in_(non_terminal))
                 .values(
                     state=JobState.FAILED.value,
-                    error_message="Server restarted while job was in progress",
+                    error_message=_RESTART_ERROR_MESSAGE,
                     finished_at=now,
                     updated_at=now,
                 )
@@ -678,7 +722,7 @@ async def _recover_orphaned_analysis_jobs() -> set[int]:
                 .where(models.AnalysisJobRecord.state == AnalysisJobState.RUNNING.value)
                 .values(
                     state=AnalysisJobState.FAILED.value,
-                    error_message="Server restarted while job was in progress",
+                    error_message=_RESTART_ERROR_MESSAGE,
                     finished_at=now,
                     updated_at=now,
                 )

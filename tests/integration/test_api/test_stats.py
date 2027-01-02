@@ -658,6 +658,11 @@ class TestStatsRecords:
         assert response.status_code == 200
         assert response.json() == {}
 
+    @pytest.mark.parametrize("top_n", [0, 51])
+    def test_records_top_n_out_of_range_is_rejected(self, api_client, top_n):
+        response = api_client.get(f"/api/v1/stats/records?top_n={top_n}")
+        assert response.status_code == 422
+
     def test_records_wire_shape(self, api_client, db_session, test_device):
         """Only metrics with a qualifying day appear; pairs serialize as [date, value]."""
         for i, ahi in enumerate([1.0, 4.5]):

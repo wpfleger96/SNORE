@@ -63,9 +63,9 @@
             <ErrorState v-if="devicesError" :message="devicesError" :retry="reloadDevices" />
         </div>
 
-        <div v-if="format === 'csv' || format === 'raw'" class="section-card">
+        <div v-if="(format === 'csv' && canWrite) || format === 'raw'" class="section-card">
             <h2>Options</h2>
-            <div v-if="format === 'csv'" class="option-row">
+            <div v-if="format === 'csv' && canWrite" class="option-row">
                 <Toggle
                     :model-value="includeWaveforms"
                     @update:model-value="
@@ -132,6 +132,7 @@ import { Download, Loader2, AlertTriangle, Check } from '@lucide/vue'
 import { getDevices } from '@/api/devices'
 import { deviceFilterOptions } from '@/utils/deviceOptions'
 import { exportCsv, exportJson, exportRaw, downloadBlob } from '@/api/export'
+import { useAuth } from '@/composables/useAuth'
 import type { CsvExportParams, RawExportParams, ExportParams } from '@/api/export'
 import { apiPath, isEmbedded, postToApp } from '@/utils/embedded'
 import { useApiLoad } from '@/composables/useApiLoad'
@@ -159,6 +160,8 @@ const toDate = ref('')
 // reka-ui reserves '' for clearing the selection, so "All Devices" is 'all'.
 const device = ref('all')
 const includeWaveforms = ref(false)
+// The server refuses waveform exports for the read-only demo account.
+const { canWrite } = useAuth()
 const trimStr = ref(false)
 const exporting = ref(false)
 const exportResult = ref<{ size: number } | null>(null)
@@ -190,7 +193,7 @@ async function handleExport(): Promise<void> {
         if (device.value !== 'all') baseParams.device = device.value
 
         let params: CsvExportParams | RawExportParams | ExportParams = baseParams
-        if (format.value === 'csv' && includeWaveforms.value) {
+        if (format.value === 'csv' && includeWaveforms.value && canWrite.value) {
             params = { ...baseParams, include_waveforms: true }
         } else if (format.value === 'raw' && trimStr.value && fromDate.value && toDate.value) {
             params = { ...baseParams, trim_str: true }

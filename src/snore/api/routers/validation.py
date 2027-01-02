@@ -55,7 +55,7 @@ async def run_validation(
 @router.post("/fl", response_model=FlValidationReport)
 async def run_fl_validation(
     body: FlValidationRequest,
-    actor: RequireAuth,
+    actor: RequireWritable,
     db: DbDep,
 ) -> FlValidationReport:
     validator = FlowLimitationValidator(db, actor.profile_id)
@@ -68,7 +68,7 @@ async def run_fl_validation(
 @router.post("/rera", response_model=ReraValidationReport)
 async def run_rera_validation(
     body: ReraValidationRequest,
-    actor: RequireAuth,
+    actor: RequireWritable,
     db: DbDep,
 ) -> ReraValidationReport:
     validator = ReraValidator(db, actor.profile_id)
@@ -81,7 +81,7 @@ async def run_rera_validation(
 @router.post("/apple", response_model=AppleCrossValidationReport)
 async def run_apple_cross_validation(
     body: AppleCrossValidationRequest,
-    actor: RequireAuth,
+    actor: RequireWritable,
     db: DbDep,
 ) -> AppleCrossValidationReport:
     validator = AppleCrossValidator(db, actor.profile_id)
@@ -100,7 +100,7 @@ async def run_apple_cross_validation(
 @router.post("/breaths", response_model=BreathTrendsValidationReport)
 async def run_breath_trends_validation(
     body: BreathTrendsValidationRequest,
-    actor: RequireAuth,
+    actor: RequireWritable,
     db: DbDep,
 ) -> BreathTrendsValidationReport:
     validator = BreathTrendsValidator(db, actor.profile_id)

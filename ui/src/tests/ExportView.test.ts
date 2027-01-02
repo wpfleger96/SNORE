@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 
 vi.mock('@/api/devices', () => ({ getDevices: vi.fn() }))
+vi.mock('@/composables/useAuth')
 
 vi.mock('@/api/export', () => ({
     exportCsv: vi.fn(),
@@ -32,7 +33,14 @@ import { chooseSelectOption, openSelect, selectedOptionLabel } from './helpers/s
 import { getDevices } from '@/api/devices'
 import { downloadBlob, exportCsv, exportJson, exportRaw } from '@/api/export'
 import ExportView from '@/views/ExportView.vue'
+import { useAuth } from '@/composables/useAuth'
+import { ref } from 'vue'
+import { makeAuthMock } from './helpers/mockUseAuth'
 import { resetEmbeddedForTests } from '@/utils/embedded'
+
+beforeEach(() => {
+    vi.mocked(useAuth).mockReturnValue(makeAuthMock() as never)
+})
 
 const DEVICE = { manufacturer: 'ResMed', model: 'AirSense 11', serial_number: 'SN1' }
 
@@ -41,6 +49,20 @@ async function clickExport(wrapper: VueWrapper): Promise<void> {
     await button!.trigger('click')
     await flushPromises()
 }
+
+describe('ExportView demo account', () => {
+    afterEach(() => vi.clearAllMocks())
+
+    it('test_demo_account_has_no_waveform_option', async () => {
+        vi.mocked(getDevices).mockResolvedValue([DEVICE] as never)
+        vi.mocked(useAuth).mockReturnValue(makeAuthMock({ canWrite: ref(false) }) as never)
+        const wrapper = mount(ExportView, { attachTo: document.body })
+        await flushPromises()
+
+        expect(wrapper.text()).not.toContain('Include Waveforms')
+        wrapper.unmount()
+    })
+})
 
 describe('ExportView device filter', () => {
     let wrapper: VueWrapper
