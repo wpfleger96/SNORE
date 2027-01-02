@@ -19,7 +19,7 @@ overrides:
   "shadcn-vue>zod": "-"
   "shadcn-vue>zod-to-json-schema": "-"
   # glob GHSA-3g3m-2fjr-6pw4: delete once js-beautify requires glob >=14.0.2.
-  "glob@>=9.0.0 <14.0.2": "^14.0.2"
+  "glob@>=9.0.0 <14.0.2": "^15.0.0"
   # minimatch GHSA-g3hv-75wg-m249: delete once editorconfig,
   # @typescript-eslint/typescript-estree and @ts-morph/common require minimatch 11.
   "minimatch@>=7.0.0 <11.0.1": "^11.0.1"
