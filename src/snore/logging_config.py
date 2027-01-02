@@ -16,8 +16,8 @@ from snore.constants import (
 
 _logging_configured = False
 
-# Set by setup_logging. The root logger is always DEBUG so the file handler
-# captures everything; only this flag reflects the user's --verbose choice,
+# Set by setup_logging. The root logger is always DEBUG and each handler sets
+# its own level (the file log is INFO unless verbose); only this flag reflects the user's --verbose choice,
 # so read it as `logging_config.verbose_mode` (a from-import would freeze the
 # pre-setup value) instead of inspecting logger levels.
 verbose_mode = False
@@ -66,14 +66,14 @@ def _build_logging_config(
     expressed as a dictConfig class string.
 
     Args:
-        verbose: If True, set console to DEBUG level
+        verbose: If True, set the file log to DEBUG (INFO otherwise)
 
     Returns:
         Dictionary suitable for logging.config.dictConfig()
     """
     user_config = _get_user_logging_config()
     file_enabled = user_config.get("enabled", True)
-    file_level = user_config.get("level", "DEBUG").upper()
+    file_level = user_config.get("level", "DEBUG" if verbose else "INFO").upper()
     max_bytes = user_config.get("max_size_mb", 10) * 1024 * 1024
     backup_count = user_config.get("backup_count", DEFAULT_LOG_BACKUP_COUNT)
 
@@ -86,6 +86,12 @@ def _build_logging_config(
             "file": {"format": "%(asctime)s - %(name)s - %(levelname)s - %(message)s"},
         },
         "handlers": {},
+        # Query and HTTP client debug lines carry SQL parameters and request
+        # bodies, so they stay out of the log unless something goes wrong.
+        "loggers": {
+            "aiosqlite": {"level": "WARNING"},
+            "httpcore": {"level": "WARNING"},
+        },
         "root": {
             "level": "DEBUG",
             "handlers": [],
@@ -105,6 +111,15 @@ def _build_logging_config(
         config["root"]["handlers"].append("file")
 
     return config
+
+
+def _plain_formatter(show_time: bool) -> logging.Formatter:
+    """One line per record, for a console that isn't a terminal."""
+    return logging.Formatter(
+        "%(asctime)s %(levelname)s %(name)s: %(message)s"
+        if show_time
+        else "%(levelname)s %(name)s: %(message)s"
+    )
 
 
 def setup_logging(
@@ -138,13 +153,20 @@ def setup_logging(
         config = _build_logging_config(verbose=verbose)
         logging.config.dictConfig(config)
 
-        console_handler = RichHandler(
-            console=err_console,
-            show_time=show_time,
-            show_path=False,
-            markup=False,
-            rich_tracebacks=True,
-        )
+        # Off a terminal (a container's stderr going to journald) Rich would
+        # wrap long records onto several lines, each a separate log event.
+        console_handler: logging.Handler
+        if err_console.is_terminal:
+            console_handler = RichHandler(
+                console=err_console,
+                show_time=show_time,
+                show_path=False,
+                markup=False,
+                rich_tracebacks=True,
+            )
+        else:
+            console_handler = logging.StreamHandler(sys.stderr)
+            console_handler.setFormatter(_plain_formatter(show_time))
         console_handler.setLevel(logging.DEBUG if verbose else logging.INFO)
         logging.getLogger().addHandler(console_handler)
     except Exception as e:

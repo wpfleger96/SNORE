@@ -18,12 +18,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from snore.mcp.schemas import NightRecordsResponse
 from snore.mcp.tools._scaffold import _scope_and_run, tool_error_boundary
 from snore.mcp.validation import parse_open_date_range
-from snore.services.stats_service import StatsService
+from snore.services.stats_service import MAX_TOP_N, StatsService
 
 if TYPE_CHECKING:
     from fastmcp import FastMCP
-
-MAX_TOP_N = 50
 
 
 async def get_records(

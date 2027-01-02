@@ -13,10 +13,11 @@ Tests (all named exactly as in the plan checklist):
 
 from __future__ import annotations
 
+import logging
 import uuid
 
 from datetime import UTC, datetime, timedelta
-from typing import Annotated
+from typing import Annotated, Any
 
 import pytest
 
@@ -150,6 +151,91 @@ class TestLockout:
             assert "Authentication failed" in resp.json()["detail"]
         finally:
             store.record_success(email, ip)
+
+    @staticmethod
+    def _failure_lines(caplog: pytest.LogCaptureFixture) -> list[str]:
+        return [
+            r.getMessage()
+            for r in caplog.records
+            if r.getMessage().startswith("auth_failure ")
+        ]
+
+    def _post(
+        self,
+        async_db_session: Any,
+        monkeypatch: pytest.MonkeyPatch,
+        path: str,
+        body: dict[str, str],
+    ) -> Any:
+        _multiuser_env(monkeypatch)
+        set_config(
+            load_config(auth_mode_override="multiuser", bind_host_override="127.0.0.1")
+        )
+        return make_test_client(async_db_session).post(
+            path, json=body, headers={"origin": "http://127.0.0.1:8000"}
+        )
+
+    def test_failed_login_logged_once_without_credentials(
+        self, async_db_session, monkeypatch, caplog
+    ):
+        """A refused sign-in logs one line with a fixed outcome code and the
+        client address, never the email or the submitted password."""
+        email = f"nobody_{uuid.uuid4().hex[:6]}@example.com"
+        try:
+            with caplog.at_level(logging.WARNING, logger="snore.api.routers.auth"):
+                resp = self._post(
+                    async_db_session,
+                    monkeypatch,
+                    "/api/v1/auth/login",
+                    {"email": email, "password": "secret-guess-123"},
+                )
+            assert resp.status_code == 401
+            lines = self._failure_lines(caplog)
+            assert len(lines) == 1
+            assert lines[0].startswith(
+                "auth_failure outcome=unknown_account client_ip="
+            )
+            assert not any(
+                email in r.getMessage() or "secret-guess-123" in r.getMessage()
+                for r in caplog.records
+            )
+        finally:
+            for ip in ("127.0.0.1", "testclient"):
+                get_lockout_store().record_success(email, ip)
+
+    def test_locked_login_logged_once(self, async_db_session, monkeypatch, caplog):
+        email = f"locked_{uuid.uuid4().hex[:6]}@example.com"
+        store = get_lockout_store()
+        try:
+            for ip in ("127.0.0.1", "testclient"):
+                store.record_failure(email, ip)
+            with caplog.at_level(logging.WARNING, logger="snore.api.routers.auth"):
+                resp = self._post(
+                    async_db_session,
+                    monkeypatch,
+                    "/api/v1/auth/login",
+                    {"email": email, "password": "whatever"},
+                )
+            assert resp.status_code == 401
+            lines = self._failure_lines(caplog)
+            assert len(lines) == 1
+            assert lines[0].startswith("auth_failure outcome=locked client_ip=")
+        finally:
+            for ip in ("127.0.0.1", "testclient"):
+                store.record_success(email, ip)
+
+    def test_failed_totp_step_logged_once(self, async_db_session, monkeypatch, caplog):
+        with caplog.at_level(logging.WARNING, logger="snore.api.routers.auth"):
+            resp = self._post(
+                async_db_session,
+                monkeypatch,
+                "/api/v1/auth/login/totp",
+                {"pending_token": "not-a-token", "code": "123456"},
+            )
+        assert resp.status_code == 401
+        lines = self._failure_lines(caplog)
+        assert len(lines) == 1
+        assert lines[0].startswith("auth_failure outcome=bad_pending_token client_ip=")
 
     def test_lockout_cleared_after_success(self):
         """A successful authentication clears the lockout state."""
