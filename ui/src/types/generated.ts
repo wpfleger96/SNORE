@@ -774,8 +774,8 @@ export interface paths {
          *     The pending token comes from the body (password sign-in) or from the
          *     cookie Google's callback sets, and must be under 5 minutes old.  When it
          *     carries the phone app's challenge, the response holds ``app_redirect``
-         *     with a sign-in code instead of setting a session cookie.  Accepts a 6-digit TOTP code or a
-         *     10-char lowercase hex recovery code.  All failures return the same generic
+         *     with a sign-in code instead of setting a session cookie.  Accepts a
+         *     6-digit TOTP code or a 10-char lowercase hex recovery code.  All failures return the same generic
          *     401 to prevent oracle attacks.
          */
         post: operations['login_totp']
@@ -796,10 +796,11 @@ export interface paths {
         put?: never
         /**
          * Logout
-         * @description Clear the session cookie.
+         * @description Sign the account out everywhere and clear the session cookie.
          *
-         *     From a device (the app's web view or a bearer request) this is a full app
-         *     sign-out: the device token is revoked, so its next native request gets 401.
+         *     Bumping ``session_version`` ends every browser session, app device token
+         *     and AI app connection on the account.  The shared demo account is exempt,
+         *     so one visitor signing out doesn't sign out the others.
          */
         post: operations['logout']
         delete?: never
@@ -1623,8 +1624,8 @@ export interface paths {
          *     the database.  In-memory jobs take precedence when both exist for the same
          *     job_id (deduplication).
          *
-         *     Ownership: jobs with owner_user_id=None are visible to any authenticated
-         *     user (local-mode parity); jobs with a set owner are visible only to that owner.
+         *     Ownership: jobs with a set owner are visible only to that owner; jobs with
+         *     owner_user_id=None are visible only in local mode.
          */
         get: operations['list_pipeline_jobs']
         put?: never
