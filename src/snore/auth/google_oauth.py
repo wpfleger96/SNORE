@@ -66,10 +66,10 @@ async def fetch_google_id_token_claims(
     try:
         import httpx2
 
-        from authlib.integrations.httpx_client import (  # type: ignore[import-untyped]
+        from authlib.integrations.httpx_client import (
             AsyncOAuth2Client,
         )
-        from authlib.jose import JsonWebKey  # type: ignore[import-untyped]
+        from authlib.jose import JsonWebKey
         from authlib.jose import jwt as authlib_jwt
 
         async def _fetch_jwks(*, force_refresh: bool = False) -> object:

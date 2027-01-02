@@ -8,6 +8,7 @@ import urllib.request
 
 from dataclasses import dataclass
 from pathlib import Path
+from typing import cast
 
 from packaging.specifiers import InvalidSpecifier, SpecifierSet
 
@@ -187,8 +188,7 @@ def _fetch_requires_python(
             req.add_header("User-Agent", "snore")
             with urllib.request.urlopen(req, timeout=timeout) as response:
                 data = json.loads(response.read().decode())
-            result = data.get("info", {}).get("requires_python")
-            return result
+            return cast(str | None, data.get("info", {}).get("requires_python"))
     except Exception as e:
         logger.debug(
             f"Failed to fetch requires-python for {package_name}=={version}: {e}"

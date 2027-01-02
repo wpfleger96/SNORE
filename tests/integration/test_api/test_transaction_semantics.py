@@ -264,6 +264,8 @@ def _request_scoped_db_uses(app: FastAPI) -> tuple[int, list[str]]:
     """Walk every route as FastAPI serves it, with include-level and app-level
     dependencies merged in, and list each ``get_db`` / ``get_db_immediate`` use
     that is not function scoped.  Returns ``(routes_checked, offenders)``."""
+    from fastapi.routing import iter_route_contexts  # noqa: PLC0415
+
     from snore.api.deps import get_db, get_db_immediate  # noqa: PLC0415
 
     offenders: list[str] = []
@@ -274,13 +276,9 @@ def _request_scoped_db_uses(app: FastAPI) -> tuple[int, list[str]]:
                 offenders.append(f"{label} -> {dep.call.__name__}")
             _walk(label, dep)
 
-    routes = list(app.routes)
     checked = 0
-    while routes:
-        r = routes.pop()
-        if hasattr(r, "effective_candidates"):  # FastAPI's included-router wrapper
-            routes.extend(r.effective_candidates())
-        elif getattr(r, "dependant", None) is not None:
+    for r in iter_route_contexts(app.routes):
+        if getattr(r, "dependant", None) is not None:
             checked += 1
             _walk(f"{sorted(r.methods)} {r.path}", r.dependant)
     return checked, offenders
