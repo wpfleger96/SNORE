@@ -14,11 +14,11 @@ COPY ui/ ./
 RUN pnpm run build
 
 # Stage 2: compile Python dependencies (full image has gcc for native extensions)
-FROM python:3.14 AS python-builder
+FROM python:3.15 AS python-builder
 
 WORKDIR /app
 
-COPY --from=ghcr.io/astral-sh/uv:0.13.15 /uv /uvx /usr/local/bin/
+COPY --from=ghcr.io/astral-sh/uv:0.14.0 /uv /uvx /usr/local/bin/
 
 COPY pyproject.toml uv.lock ./
 RUN --mount=type=cache,target=/root/.cache/uv \
@@ -31,7 +31,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev
 
 # Stage 3: slim runtime — copy the pre-built venv, no compiler needed
-FROM python:3.14-slim AS runtime
+FROM python:3.15-slim AS runtime
 
 WORKDIR /app
 
