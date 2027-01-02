@@ -138,7 +138,7 @@ def _app_redirect(**params: str) -> RedirectResponse:
 
 
 def _totp_step_redirect(
-    cfg: AppConfig, user_id: int, app_challenge: str | None
+    cfg: AppConfig, user: models.User, app_challenge: str | None
 ) -> RedirectResponse:
     """Send a Google sign-in on to SNORE's TOTP step before any session exists.
 
@@ -149,7 +149,9 @@ def _totp_step_redirect(
     response = RedirectResponse(url="/?totp=google", status_code=302)
     response.set_cookie(
         TOTP_PENDING_COOKIE,
-        encode_totp_pending_token(cfg.session_secret, user_id, app_challenge),
+        encode_totp_pending_token(
+            cfg.session_secret, user.id, user.session_version, app_challenge
+        ),
         max_age=TOTP_PENDING_MAX_AGE,
         path=TOTP_PENDING_COOKIE_PATH,
         httponly=True,
@@ -600,7 +602,7 @@ async def google_callback(
                 ticket = await resolve_login(db, cfg, claims)
             user = await db.get(models.User, ticket.user_id)
             if user is not None and user.totp_enabled_at is not None:
-                return _totp_step_redirect(cfg, user.id, attempt_app_challenge)
+                return _totp_step_redirect(cfg, user, attempt_app_challenge)
             if attempt_client == _MOBILE:
                 # No session cookie: the app exchanges this code, with the
                 # verifier only it holds, for a device token.

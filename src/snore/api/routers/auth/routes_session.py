@@ -206,7 +206,7 @@ async def login(
             content={
                 "totp_required": True,
                 "pending_token": encode_totp_pending_token(
-                    cfg.session_secret, user_row.id
+                    cfg.session_secret, user_row.id, user_row.session_version
                 ),
             },
             headers=NO_STORE,
@@ -279,7 +279,7 @@ async def login_totp(
     decoded = decode_totp_pending_token(cfg.session_secret, pending_token)
     if decoded is None:
         raise _auth_failed("bad_pending_token", ip)
-    user_id, app_challenge = decoded
+    user_id, session_version, app_challenge = decoded
 
     # Reject already-consumed tokens — prevents replay within the 5-minute window.
     if is_token_consumed(pending_token):
@@ -293,6 +293,10 @@ async def login_totp(
         or user.totp_enabled_at is None
     ):
         raise _auth_failed("unknown_account", ip)
+
+    # A sign-out everywhere or password change since issue cancels the token.
+    if session_version != user.session_version:
+        raise _auth_failed("stale_pending_token", ip)
 
     if lockout.is_locked(user.canonical_email, ip):
         raise _auth_failed("locked", ip)

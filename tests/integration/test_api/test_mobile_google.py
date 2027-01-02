@@ -30,6 +30,7 @@ from snore.database import models
 from tests.integration.test_api.conftest import _multiuser_env
 from tests.integration.test_api.test_device_tokens import (
     ORIGIN,
+    PASSWORD,
     Api,
     _seed_user,
     _update_user,
@@ -457,9 +458,14 @@ async def _totp_user() -> tuple[int, str]:
 
 
 async def _google_to_totp_step(sheet: Sheet, user_id: int, query: str = "") -> str:
-    """Sign in with Google; assert it stops at the TOTP step; return the pending cookie."""
+    """Link Google, sign in with it, and return the TOTP step's pending cookie."""
+    return await _totp_step(sheet, await _linked_email(user_id), query)
+
+
+async def _totp_step(sheet: Sheet, email: str, query: str = "") -> str:
+    """Sign in with an already-linked Google account; assert it stops at the TOTP step."""
     state, pre_auth = await sheet.start(f"/google/login{query}")
-    resp = await sheet.callback(state, pre_auth, email=await _linked_email(user_id))
+    resp = await sheet.callback(state, pre_auth, email=email)
     assert resp.status_code == 302, resp.text
     assert resp.headers["location"] == "/?totp=google"
     assert "snore_session" not in resp.cookies
@@ -527,6 +533,70 @@ class TestGoogleSignInWithTotp:
         token = (await _exchange(api, code)).json()["token"]
         status = (await api.call("GET", "/status", bearer=token)).json()
         assert status["user"]["id"] == user_id
+
+
+class TestPendingTotpEndsWithSessionVersion:
+    """A sign-out everywhere between the two sign-in steps cancels the first."""
+
+    async def test_web_google_pending_sign_in_refused_after_version_bump(
+        self, api: Api, sheet: Sheet
+    ) -> None:
+        user_id, secret = await _totp_user()
+        email = await _linked_email(user_id)
+        stale = await _totp_step(sheet, email)
+        await _update_user(user_id, session_version=1)
+
+        assert (
+            await _submit_totp(api, stale, pyotp.TOTP(secret).now())
+        ).status_code == 401
+        fresh = await _totp_step(sheet, email)
+        resp = await _submit_totp(api, fresh, pyotp.TOTP(secret).now())
+        assert resp.status_code == 200, resp.text
+        assert api.set_cookie(resp) is not None
+
+    async def test_phone_google_pending_sign_in_refused_after_version_bump(
+        self, api: Api, sheet: Sheet
+    ) -> None:
+        user_id, secret = await _totp_user()
+        email = await _linked_email(user_id)
+        query = f"?client=mobile&app_challenge={CHALLENGE}"
+        stale = await _totp_step(sheet, email, query)
+        await _update_user(user_id, session_version=1)
+
+        resp = await _submit_totp(api, stale, pyotp.TOTP(secret).now())
+        assert resp.status_code == 401
+        assert "app_redirect" not in resp.text
+        fresh = await _totp_step(sheet, email, query)
+        resp = await _submit_totp(api, fresh, pyotp.TOTP(secret).now())
+        assert resp.status_code == 200, resp.text
+        code = parse_qs(urlparse(resp.json()["app_redirect"]).query)["code"][0]
+        assert (await _exchange(api, code)).status_code == 200
+
+    async def test_password_pending_sign_in_refused_after_version_bump(
+        self, api: Api
+    ) -> None:
+        user_id, secret = await _totp_user()
+        email = await _linked_email(user_id)
+
+        async def pending() -> str:
+            resp = await api.call(
+                "POST", "/login", json={"email": email, "password": PASSWORD}
+            )
+            assert resp.json()["totp_required"] is True, resp.text
+            return str(resp.json()["pending_token"])
+
+        stale = await pending()
+        await _update_user(user_id, session_version=1)
+        code = pyotp.TOTP(secret).now()
+        refused = await api.call(
+            "POST", "/login/totp", json={"pending_token": stale, "code": code}
+        )
+        assert refused.status_code == 401
+        resp = await api.call(
+            "POST", "/login/totp", json={"pending_token": await pending(), "code": code}
+        )
+        assert resp.status_code == 200, resp.text
+        assert api.set_cookie(resp) is not None
 
 
 class TestMobileConnect:
