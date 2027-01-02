@@ -208,18 +208,14 @@ class JobStore[J: JobRecordBase[Any]]:
     def list_visible_to(self, owner_user_id: int | None) -> list[J]:
         """Return jobs visible to *owner_user_id*.
 
-        A job owned by None is visible to any caller (local-mode parity); a job
-        with a set owner is visible only to that owner.  When *owner_user_id* is
-        None the caller receives every job.
+        A job with a set owner is visible only to that owner.  A job owned by
+        None is visible to any caller in local mode and to no one in multiuser
+        mode.  When *owner_user_id* is None the caller receives every job.
         """
         jobs = self.snapshot()
         if owner_user_id is None:
             return jobs
-        return [
-            j
-            for j in jobs
-            if j.owner_user_id is None or j.owner_user_id == owner_user_id
-        ]
+        return [j for j in jobs if owner_visible(j.owner_user_id, owner_user_id)]
 
     def cancel(self, job_id: str) -> bool:
         """Cancel a job. Returns True if it existed and was not already terminal.
@@ -436,3 +432,15 @@ def admit_maintenance(name: str) -> Iterator[bool]:
             for other, has_active in _maintenance_activities.items()
             if other != name
         )
+
+
+def owner_visible(job_owner_id: int | None, actor_user_id: int | None) -> bool:
+    """Whether a job owned by *job_owner_id* is visible to *actor_user_id*.
+
+    Ownerless jobs are shared only in local mode, where there is one user.
+    """
+    if job_owner_id is None:
+        from snore.api.config import get_config  # noqa: PLC0415
+
+        return not get_config().is_multiuser
+    return job_owner_id == actor_user_id

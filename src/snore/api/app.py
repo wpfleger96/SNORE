@@ -37,6 +37,7 @@ from snore.api.middleware import (
     AuthMiddleware,
     AuthPathMiddleware,
     RateLimitMiddleware,
+    SecurityHeadersMiddleware,
     TotpEnforcementMiddleware,
 )
 from snore.api.recompute_jobs import shutdown as _shutdown_recompute_jobs
@@ -808,6 +809,7 @@ def _startup_resume_imports(
 async def _startup_resume_analysis(affected_profile_ids: set[int]) -> None:
     """Enqueue gap-fill analysis for profiles that had interrupted analysis."""
     from snore.api import analysis_jobs  # noqa: PLC0415
+    from snore.database import models  # noqa: PLC0415
     from snore.database.session import session_scope  # noqa: PLC0415
     from snore.services.analysis_facade import AnalysisFacade  # noqa: PLC0415
 
@@ -816,6 +818,7 @@ async def _startup_resume_analysis(affected_profile_ids: set[int]) -> None:
             async with session_scope() as db:
                 facade = AnalysisFacade(db, profile_id=profile_id)
                 session_ids = await facade.list_session_ids(only="missing")
+                profile = await db.get(models.Profile, profile_id)
             if not session_ids:
                 logger.debug("Startup: no gap-fill needed for profile %d", profile_id)
                 continue
@@ -823,6 +826,7 @@ async def _startup_resume_analysis(affected_profile_ids: set[int]) -> None:
                 profile_id=profile_id,
                 session_ids=session_ids,
                 source=analysis_jobs.AnalysisJobSource.BATCH,
+                owner_user_id=profile.user_id if profile is not None else None,
             )
             if aj:
                 logger.info(
@@ -882,11 +886,16 @@ def create_app() -> FastAPI:
 
     is_multiuser = cfg.is_multiuser
 
+    # Interactive API docs and the live schema are local-mode only; the web and
+    # mobile clients build from the committed ``ui/openapi.json``.
     app = FastAPI(
         title="SNORE API",
         version=__version__,
         lifespan=lifespan,
         generate_unique_id_function=_operation_id,
+        docs_url=None if is_multiuser else "/docs",
+        redoc_url=None if is_multiuser else "/redoc",
+        openapi_url=None if is_multiuser else "/openapi.json",
     )
 
     # Middleware add order is innermost-first; requests are processed outermost-first.
@@ -1046,6 +1055,7 @@ def create_app() -> FastAPI:
     # (add_middleware is innermost-first, so later calls = outer wrapping.)
     # minimum_size=1000 avoids overhead on tiny payloads.
     app.add_middleware(GZipMiddleware, minimum_size=1000)
+    app.add_middleware(SecurityHeadersMiddleware)
 
     # Mount the embedded MCP sub-app last — after all API and SPA routes so
     # that FastMCP's catch-all OAuth paths do not shadow /api/* or /assets/*.
@@ -1124,11 +1134,15 @@ def _mount_spa(app: FastAPI) -> None:
 
     from snore.api.mcp_embed import is_mcp_path as _is_mcp_path  # noqa: PLC0415
 
+    # Off in multiuser mode, so they must 404 rather than serve the web app.
+    _API_DOC_PATHS = ("/docs", "/redoc", "/openapi.json")
+
     @app.middleware("http")
     async def spa_fallback(request: Request, call_next: object) -> Response:
         response: Response = await call_next(request)  # type: ignore[operator]
+        path = request.url.path
         if response.status_code == 404 and not (
-            request.url.path.startswith("/api/") or _is_mcp_path(request.url.path)
+            path.startswith("/api/") or _is_mcp_path(path) or path in _API_DOC_PATHS
         ):
             stat_result = os.stat(dist / "index.html")
             fallback = FileResponse(dist / "index.html", stat_result=stat_result)

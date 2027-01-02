@@ -13,6 +13,7 @@ from snore.database.models import (
     Day,
     DetectedPattern,
     Device,
+    Profile,
     Session,
 )
 from snore.services.analysis_facade import AnalysisFacade
@@ -508,6 +509,8 @@ class TestStartupGapFill:
 
         enqueue.assert_called_once()
         assert enqueue.call_args.kwargs["session_ids"] == [unanalyzed.id]
+        profile = await async_db_session.get(Profile, device.profile_id)
+        assert enqueue.call_args.kwargs["owner_user_id"] == profile.user_id
 
 
 class TestDeleteStaleVersions:

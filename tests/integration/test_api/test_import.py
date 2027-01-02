@@ -2,6 +2,7 @@ import json
 
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 import httpx2
@@ -154,6 +155,40 @@ class TestImportUpload:
         )
         assert response.status_code == 413
         assert "per-file limit" in response.json()["detail"]
+
+    def test_batch_total_over_upload_limit_returns_413(self, api_client, monkeypatch):
+        """Each chunk fits (multipart overhead included), but a batch's chunks together may not exceed the limit."""
+        monkeypatch.setattr(
+            "snore.api.routers.import_data._get_upload_limits",
+            lambda: (1000, 500, 600),
+        )
+        first = api_client.post(
+            "/api/v1/import",
+            data={"batch_final": "false"},
+            files=[("files", ("a.edf", b"x" * 600, "application/octet-stream"))],
+        )
+        second = api_client.post(
+            "/api/v1/import",
+            data={"batch_id": first.json()["job_id"], "batch_final": "false"},
+            files=[("files", ("b.edf", b"x" * 600, "application/octet-stream"))],
+        )
+
+        assert first.status_code == 202
+        assert second.status_code == 413
+
+    def test_upload_leaving_too_little_free_disk_returns_507(
+        self, api_client, monkeypatch
+    ):
+        monkeypatch.setattr(
+            "snore.api.routers.import_data.shutil.disk_usage",
+            lambda _path: SimpleNamespace(free=1024**2),
+        )
+        response = api_client.post(
+            "/api/v1/import",
+            files=[("files", ("a.edf", b"x" * 10, "application/octet-stream"))],
+        )
+
+        assert response.status_code == 507
 
 
 class TestImportProgress:

@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from snore.metrics import EXPORT_STAT_KEYS
 from snore.services.backup_service import InvalidSerialError
-from snore.services.export_service import ExportService
+from snore.services.export_service import ExportService, _write_csv_rows
 from tests.helpers.str_edf import read_str_header, write_synthetic_str_edf
 
 # ---------------------------------------------------------------------------
@@ -571,3 +571,27 @@ class TestSliceStrEdf:
         assert f.stat().st_size < original_size
         header = f.read_bytes()[:256]
         assert int(header[236:244].decode("ascii").strip()) == 10
+
+
+class TestCsvFormulaCells:
+    def test_text_starting_with_formula_character_is_quoted(
+        self, tmp_path: Path
+    ) -> None:
+        path = tmp_path / "rows.csv"
+        _write_csv_rows(
+            path,
+            [['=HYPERLINK("x")', "+1+1", "@SUM(A1)", "-cmd", "-1.5", 3, "mask"]],
+            mode="w",
+        )
+
+        row = next(csv.reader(path.open(newline="")))
+
+        assert row == [
+            '\'=HYPERLINK("x")',
+            "'+1+1",
+            "'@SUM(A1)",
+            "'-cmd",
+            "-1.5",
+            "3",
+            "mask",
+        ]

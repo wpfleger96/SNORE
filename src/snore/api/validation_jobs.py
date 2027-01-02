@@ -302,8 +302,13 @@ async def _find_matching_run(
     from sqlalchemy import or_, select  # noqa: PLC0415
     from sqlalchemy.orm import defer  # noqa: PLC0415
 
+    from snore.api.config import get_config  # noqa: PLC0415
     from snore.database import models  # noqa: PLC0415
 
+    # Unowned runs are shared only in local mode, matching owner_visible.
+    visible = models.ValidationRun.owner_user_id == owner_user_id
+    if not get_config().is_multiuser:
+        visible = or_(visible, models.ValidationRun.owner_user_id.is_(None))
     stmt = (
         select(models.ValidationRun)
         .where(
@@ -312,10 +317,7 @@ async def _find_matching_run(
             models.ValidationRun.date_from == date_from,
             models.ValidationRun.date_to == date_to,
             models.ValidationRun.state.in_(states),
-            or_(
-                models.ValidationRun.owner_user_id == owner_user_id,
-                models.ValidationRun.owner_user_id.is_(None),
-            ),
+            visible,
         )
         .options(defer(models.ValidationRun.report_json))
         .order_by(models.ValidationRun.created_at.desc())

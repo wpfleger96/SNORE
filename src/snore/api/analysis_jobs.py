@@ -285,7 +285,7 @@ def get_job(job_id: str) -> AnalysisJob | None:
 def list_jobs(owner_user_id: int | None = None) -> list[AnalysisJob]:
     """Return jobs visible to *owner_user_id*.
 
-    A job with owner_user_id=None is visible to any caller (local-mode parity).
+    A job with owner_user_id=None is visible to any caller only in local mode.
     A job with a set owner is visible only to that owner.
     When *owner_user_id* is None the caller receives all jobs.
     """

@@ -49,6 +49,8 @@ from collections.abc import MutableMapping
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
+    from starlette.types import ASGIApp, Receive, Scope, Send
+
     from snore.api.config import AppConfig
 
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
@@ -546,3 +548,34 @@ class TotpEnforcementMiddleware(BaseHTTPMiddleware):
             status_code=403,
             headers={"Cache-Control": "no-store"},
         )
+
+
+_SECURITY_HEADERS = (
+    (b"content-security-policy", b"frame-ancestors 'none'"),
+    (b"x-frame-options", b"DENY"),
+    (b"referrer-policy", b"strict-origin-when-cross-origin"),
+)
+
+
+class SecurityHeadersMiddleware:
+    """Forbid framing and limit referrers on every HTTP response.
+
+    Pure ASGI, so streamed responses (downloads, SSE) pass through unbuffered.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        async def send_with_headers(message: MutableMapping[str, Any]) -> None:
+            if message["type"] == "http.response.start":
+                headers = message.setdefault("headers", [])
+                present = {name.lower() for name, _ in headers}
+                headers.extend(h for h in _SECURITY_HEADERS if h[0] not in present)
+            await send(message)
+
+        await self.app(scope, receive, send_with_headers)
