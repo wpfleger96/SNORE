@@ -23,7 +23,7 @@ import re
 from collections.abc import Callable
 from datetime import date, datetime, timedelta
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import Any, NamedTuple, cast
 
 import numpy as np
 
@@ -1986,10 +1986,9 @@ class ResmedEDFParser(DeviceParser):
         """Find signal name matching any of the patterns."""
         signals = edf.list_signal_labels()
         for pattern in patterns:
-            signal: str
             for signal in signals:
                 if pattern.lower() in signal.lower():
-                    return signal
+                    return cast(str, signal)
         return None
 
     def _find_signal_excluding(
@@ -1998,12 +1997,11 @@ class ResmedEDFParser(DeviceParser):
         """Find signal name matching any of the patterns, excluding already-matched signals."""
         signals = edf.list_signal_labels()
         for pattern in patterns:
-            signal: str
             for signal in signals:
                 if signal in exclude:
                     continue
                 if pattern.lower() in signal.lower():
-                    return signal
+                    return cast(str, signal)
         return None
 
     # Ordered PLD waveform specs. ResMed signal names vary by firmware, e.g.

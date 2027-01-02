@@ -13,10 +13,10 @@ import time
 # Without this, patching httpx2.AsyncClient first causes a metaclass conflict
 # when authlib tries to define AsyncOAuth2Client(…, httpx2.AsyncClient) during
 # the lazy import triggered by mock.patch.
-import authlib.integrations.httpx_client  # type: ignore[import-untyped]  # noqa: F401
+import authlib.integrations.httpx_client  # noqa: F401
 import pytest
 
-from authlib.jose import RSAKey  # type: ignore[import-untyped]
+from authlib.jose import RSAKey
 from authlib.jose import jwt as authlib_jwt  # noqa: F401
 
 from snore.auth import google_oauth

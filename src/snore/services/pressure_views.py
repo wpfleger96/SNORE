@@ -44,6 +44,7 @@ Differences that are deliberate:
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from typing import cast
 
 import numpy as np
 
@@ -150,7 +151,7 @@ def _percentile_99_5(series: Mapping[int, _Series] | None) -> float | None:
 def _bucket_ids(values: np.ndarray) -> np.ndarray:
     """Bucket of each finite pressure in ``values``."""
     position = np.round((values + 0.1) * _BUCKETS_PER_CMH2O, 6)
-    return np.clip(np.floor(position), 0, _MAX_BUCKET).astype(np.intp)
+    return cast(np.ndarray, np.clip(np.floor(position), 0, _MAX_BUCKET).astype(np.intp))
 
 
 def _held_seconds(offsets: np.ndarray, sample_rate: float) -> np.ndarray:

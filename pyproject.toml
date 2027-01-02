@@ -91,6 +91,8 @@ exclude = ["^mobile/"]
 namespace_packages = true
 explicit_package_bases = true
 strict = true
+# authlib ships partial type hints; its JOSE helpers are still unannotated.
+untyped_calls_exclude = ["authlib"]
 
 [[tool.mypy.overrides]]
 module = ["numpy.*", "scipy.*", "mne.*", "pyedflib.*", "plotext.*", "ureg.*", "matplotlib.*"]
