@@ -31,7 +31,7 @@
                 <Brain class="h-4 w-4" />
                 <span>Analysis</span>
             </RouterLink>
-            <RouterLink to="/validation" class="nav-item">
+            <RouterLink v-if="canWrite" to="/validation" class="nav-item">
                 <CheckCircle class="h-4 w-4" />
                 <span>Validation</span>
             </RouterLink>

@@ -13,6 +13,7 @@ from snore.services.schemas import (
     TherapySummary,
     TrendsResponse,
 )
+from snore.services.stats_service import MAX_TOP_N
 
 router = APIRouter()
 
@@ -85,7 +86,7 @@ async def get_data_range(service: StatsServiceDep) -> DataRange:
 async def get_records(
     service: StatsServiceDep,
     days_limit: int | None = Query(default=None, ge=0, le=MAX_DAYS_LIMIT),
-    top_n: int = Query(default=5),
+    top_n: int = Query(default=5, ge=1, le=MAX_TOP_N),
 ) -> RecordsResponse:
     # exclude_unset keeps metrics with no qualifying day omitted rather than null.
     return await service.get_records(days_limit, top_n)

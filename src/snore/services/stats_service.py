@@ -74,6 +74,10 @@ def _period_start_lookup(
     return period_start_of
 
 
+# Upper bound on ranked days per metric, shared by the REST and MCP records endpoints.
+MAX_TOP_N = 50
+
+
 class StatsService(ProfileScopedService):
     """Service for therapy statistics computation and analysis."""
 

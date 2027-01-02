@@ -568,9 +568,9 @@ class DatabaseService(ProfileScopedService):
 
         if include_accounts:
             logger.warning(
-                "Full factory reset committed for caller %s; the bootstrap invite "
+                "Full factory reset committed for user id=%s; the bootstrap invite "
                 "URL is only in the job result and will not be recoverable afterward.",
-                caller_email,
+                actor_user_id,
             )
 
         return tables_cleared, bootstrap_invite_url
