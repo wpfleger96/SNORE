@@ -80,13 +80,26 @@ def test_list_visible_to_none_owner_sees_all():
     assert {j.job_id for j in store.list_visible_to(None)} == {"a", "b", "c"}
 
 
-def test_list_visible_to_owner_sees_own_and_unowned():
+def test_list_visible_to_owner_in_local_mode_sees_own_and_unowned():
     store: JobStore[_FakeJob] = JobStore()
     store.add(_job("a", owner=1))
     store.add(_job("b", owner=2))
     store.add(_job("c", owner=None))  # unowned is visible to everyone
     visible = {j.job_id for j in store.list_visible_to(1)}
     assert visible == {"a", "c"}
+
+
+def test_list_visible_to_owner_in_multiuser_mode_hides_unowned(monkeypatch):
+    monkeypatch.setenv("SNORE_AUTH_MODE", "multiuser")
+    monkeypatch.setenv(
+        "SNORE_SESSION_SECRET", "test-secret-at-least-32-chars-long-abcdef"
+    )
+    monkeypatch.setenv("SNORE_PUBLIC_BASE_URL", "http://127.0.0.1:8000")
+    store: JobStore[_FakeJob] = JobStore()
+    store.add(_job("a", owner=1))
+    store.add(_job("b", owner=2))
+    store.add(_job("c", owner=None))
+    assert {j.job_id for j in store.list_visible_to(1)} == {"a"}
 
 
 # ---------------------------------------------------------------------------

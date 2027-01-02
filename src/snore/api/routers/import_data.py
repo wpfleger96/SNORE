@@ -41,6 +41,7 @@ from snore.api.jobs import (
     owned_or_404,
     terminal_records_query,
 )
+from snore.api.jobs.core import owner_visible
 from snore.api.schemas import (
     HealthImportResultSummary,
     ImportResultSummary,
@@ -96,6 +97,13 @@ local_only_router = APIRouter()
 
 # Chunk size for the off-event-loop file copy.
 _COPY_CHUNK = 65536  # 64 KiB
+# Uploads are refused when they would leave less than this free on the spool
+# disk, so imports can never fill the disk the database lives on.
+MIN_FREE_DISK_BYTES = 1024**3
+
+
+def _dir_size(path: Path) -> int:
+    return sum(f.stat().st_size for f in path.rglob("*") if f.is_file())
 
 
 class _FileSizeExceeded(Exception):
@@ -477,6 +485,7 @@ async def import_files(
             if not uploads:
                 raise HTTPException(status_code=422, detail="No files provided")
 
+            incoming_bytes = sum(f.size or 0 for f in uploads)
             if import_type == "health":
                 # Health imports require exactly one file; the per-upload ceiling
                 # applies (real exports exceed the per-file CPAP cap of 256 MiB).
@@ -505,22 +514,36 @@ async def import_files(
                         ),
                     )
                 # Defense-in-depth: also check post-spool total size (catches absent/lying CL).
-                total_size = sum(f.size or 0 for f in uploads)
-                if total_size > max_upload_bytes:
+                # A batch's earlier chunks count toward the same limit.
+                spooled = (
+                    await asyncio.to_thread(_dir_size, job.temp_dir)
+                    if _is_continuation and job.temp_dir is not None
+                    else 0
+                )
+                if spooled + incoming_bytes > max_upload_bytes:
                     raise HTTPException(
                         status_code=413,
                         detail=f"Total upload size exceeds {max_upload_bytes // (1024**2)} MiB limit",
                     )
+
+            from snore.api.config import get_config  # noqa: PLC0415
+
+            spool_base = get_config().upload_spool_dir
+            spool_base.mkdir(parents=True, exist_ok=True)
+            if (
+                shutil.disk_usage(spool_base).free - incoming_bytes
+                < MIN_FREE_DISK_BYTES
+            ):
+                raise HTTPException(
+                    status_code=507,
+                    detail="Not enough free disk space on the server for this upload",
+                )
 
             # ── staging directory ─────────────────────────────────────
             if _is_continuation:
                 assert job.temp_dir is not None
                 tmp_path = job.temp_dir
             else:
-                from snore.api.config import get_config  # noqa: PLC0415
-
-                spool_base = get_config().upload_spool_dir
-                spool_base.mkdir(parents=True, exist_ok=True)
                 tmp_path = spool_base / uuid.uuid4().hex
                 tmp_path.mkdir()
                 job.temp_dir = tmp_path
@@ -813,8 +836,8 @@ async def list_pipeline_jobs(
     the database.  In-memory jobs take precedence when both exist for the same
     job_id (deduplication).
 
-    Ownership: jobs with owner_user_id=None are visible to any authenticated
-    user (local-mode parity); jobs with a set owner are visible only to that owner.
+    Ownership: jobs with a set owner are visible only to that owner; jobs with
+    owner_user_id=None are visible only in local mode.
     """
     from snore.api import analysis_jobs as aj_module  # noqa: PLC0415
 
@@ -829,7 +852,7 @@ async def list_pipeline_jobs(
             aj = aj_module.get_job(analysis_id)
             if aj is not None:
                 # Defensive: analysis jobs always inherit import job owner.
-                if aj.owner_user_id is not None and aj.owner_user_id != actor.user_id:
+                if not owner_visible(aj.owner_user_id, actor.user_id):
                     aj = None
             if aj is not None:
                 linked = LinkedAnalysisSummary(

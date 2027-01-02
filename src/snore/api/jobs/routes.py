@@ -15,6 +15,8 @@ from typing import Any
 from fastapi import HTTPException
 from sqlalchemy import Select, or_, select
 
+from snore.api.jobs.core import owner_visible
+
 
 def terminal_records_query(
     model: Any,
@@ -23,21 +25,20 @@ def terminal_records_query(
 ) -> Select[Any]:
     """Build the historical-records query: terminal rows visible to the actor.
 
-    Visibility mirrors the in-memory filter (the actor's own rows plus unowned
-    ones).  The terminal-only ``state`` filter is deliberate: non-terminal rows
+    Visibility mirrors the in-memory filter (the actor's own rows, plus unowned
+    ones in local mode).  The terminal-only ``state`` filter is deliberate: non-terminal rows
     are in-flight jobs whose live state lives in memory, so a persisted
     non-terminal row without an in-memory twin is an orphan that must not surface
     as a phantom "forever running" entry.  Newest-first, capped at 50.
     """
+    from snore.api.config import get_config  # noqa: PLC0415
+
+    visible = model.owner_user_id == owner_user_id
+    if not get_config().is_multiuser:
+        visible = or_(visible, model.owner_user_id.is_(None))
     return (
         select(model)
-        .where(
-            or_(
-                model.owner_user_id == owner_user_id,
-                model.owner_user_id.is_(None),
-            ),
-            model.state.in_(list(terminal_states)),
-        )
+        .where(visible, model.state.in_(list(terminal_states)))
         .order_by(model.created_at.desc())
         .limit(50)
     )
@@ -74,13 +75,10 @@ def owned_or_404[J](
     """Return *job* if the actor may see it, else raise 404.
 
     404 (never 403) for a missing or foreign job so no information leaks about
-    other users' job ids.  A job with ``owner_user_id=None`` is visible to any
-    actor (local-mode parity).
+    other users' job ids.  A job with ``owner_user_id=None`` is visible only
+    in local mode.
     """
-    if job is None or (
-        job.owner_user_id is not None  # type: ignore[attr-defined]
-        and job.owner_user_id != actor_user_id  # type: ignore[attr-defined]
-    ):
+    if job is None or not owner_visible(job.owner_user_id, actor_user_id):  # type: ignore[attr-defined]
         raise HTTPException(status_code=404, detail=not_found_detail)
     return job
 

@@ -4,6 +4,7 @@ import importlib.resources
 import logging
 import os
 import resource
+import shutil
 import uuid
 
 from collections.abc import AsyncIterator, Awaitable, Callable, MutableMapping
@@ -36,6 +37,7 @@ from snore.api.middleware import (
     AuthMiddleware,
     AuthPathMiddleware,
     RateLimitMiddleware,
+    SecurityHeadersMiddleware,
     TotpEnforcementMiddleware,
 )
 from snore.api.recompute_jobs import shutdown as _shutdown_recompute_jobs
@@ -568,13 +570,22 @@ def _cleanup_stale_upload_spool_dirs(
         logger.info("Removed %d stale upload spool dir(s)", cleaned)
 
 
+_RESTART_ERROR_MESSAGE = "Server restarted while job was in progress"
+_ABANDONED_ERROR_MESSAGE = (
+    "Import stopped: the server restarted during it again after a retry,"
+    " so it was not retried. Try uploading the file again."
+)
+
+
 async def _recover_orphaned_import_jobs() -> list[tuple[Path, int, int | None, str]]:
     """Mark orphaned import jobs as failed; return resume candidates.
 
     Jobs in PENDING_UPLOAD, PENDING, or RUNNING state at startup are orphans
     from a previous server run.  All are marked failed.  Those whose spool
     directory still exists on disk are returned as resume candidates — the
-    caller can re-enqueue them as new import jobs.
+    caller can re-enqueue them as new import jobs.  A spool that was already
+    resumed once after a restart is not resumed again, so an import that
+    takes the server down cannot do so on every start.
 
     Returns 4-tuples of (spool_path, profile_id, owner_user_id, job_type_str).
     """
@@ -605,8 +616,29 @@ async def _recover_orphaned_import_jobs() -> list[tuple[Path, int, int | None, s
                     )
                 )
             ).all()
+            already_resumed = set(
+                (
+                    await db.execute(
+                        select(models.ImportJobRecord.spool_dir_path).where(
+                            models.ImportJobRecord.state == JobState.FAILED.value,
+                            models.ImportJobRecord.error_message
+                            == _RESTART_ERROR_MESSAGE,
+                        )
+                    )
+                ).scalars()
+            )
+            abandoned: list[str] = []
             for spool_path_str, profile_id, owner_user_id, job_type_str in rows:
                 if spool_path_str is None:  # excluded by the is_not(None) filter
+                    continue
+                if spool_path_str in already_resumed:
+                    logger.warning(
+                        "Startup: not resuming import spool %s again; it was"
+                        " interrupted by a restart after a previous resume",
+                        spool_path_str,
+                    )
+                    abandoned.append(spool_path_str)
+                    shutil.rmtree(spool_path_str, ignore_errors=True)
                     continue
                 spool_path = Path(spool_path_str)
                 if profile_id is not None and spool_path.exists():
@@ -614,12 +646,25 @@ async def _recover_orphaned_import_jobs() -> list[tuple[Path, int, int | None, s
                         (spool_path, profile_id, owner_user_id, job_type_str)
                     )
 
+            await db.execute(
+                update(models.ImportJobRecord)
+                .where(
+                    models.ImportJobRecord.state.in_(non_terminal),
+                    models.ImportJobRecord.spool_dir_path.in_(abandoned),
+                )
+                .values(
+                    state=JobState.FAILED.value,
+                    error_message=_ABANDONED_ERROR_MESSAGE,
+                    finished_at=now,
+                    updated_at=now,
+                )
+            )
             result = await db.execute(
                 update(models.ImportJobRecord)
                 .where(models.ImportJobRecord.state.in_(non_terminal))
                 .values(
                     state=JobState.FAILED.value,
-                    error_message="Server restarted while job was in progress",
+                    error_message=_RESTART_ERROR_MESSAGE,
                     finished_at=now,
                     updated_at=now,
                 )
@@ -678,7 +723,7 @@ async def _recover_orphaned_analysis_jobs() -> set[int]:
                 .where(models.AnalysisJobRecord.state == AnalysisJobState.RUNNING.value)
                 .values(
                     state=AnalysisJobState.FAILED.value,
-                    error_message="Server restarted while job was in progress",
+                    error_message=_RESTART_ERROR_MESSAGE,
                     finished_at=now,
                     updated_at=now,
                 )
@@ -764,6 +809,7 @@ def _startup_resume_imports(
 async def _startup_resume_analysis(affected_profile_ids: set[int]) -> None:
     """Enqueue gap-fill analysis for profiles that had interrupted analysis."""
     from snore.api import analysis_jobs  # noqa: PLC0415
+    from snore.database import models  # noqa: PLC0415
     from snore.database.session import session_scope  # noqa: PLC0415
     from snore.services.analysis_facade import AnalysisFacade  # noqa: PLC0415
 
@@ -772,6 +818,7 @@ async def _startup_resume_analysis(affected_profile_ids: set[int]) -> None:
             async with session_scope() as db:
                 facade = AnalysisFacade(db, profile_id=profile_id)
                 session_ids = await facade.list_session_ids(only="missing")
+                profile = await db.get(models.Profile, profile_id)
             if not session_ids:
                 logger.debug("Startup: no gap-fill needed for profile %d", profile_id)
                 continue
@@ -779,6 +826,7 @@ async def _startup_resume_analysis(affected_profile_ids: set[int]) -> None:
                 profile_id=profile_id,
                 session_ids=session_ids,
                 source=analysis_jobs.AnalysisJobSource.BATCH,
+                owner_user_id=profile.user_id if profile is not None else None,
             )
             if aj:
                 logger.info(
@@ -838,11 +886,16 @@ def create_app() -> FastAPI:
 
     is_multiuser = cfg.is_multiuser
 
+    # Interactive API docs and the live schema are local-mode only; the web and
+    # mobile clients build from the committed ``ui/openapi.json``.
     app = FastAPI(
         title="SNORE API",
         version=__version__,
         lifespan=lifespan,
         generate_unique_id_function=_operation_id,
+        docs_url=None if is_multiuser else "/docs",
+        redoc_url=None if is_multiuser else "/redoc",
+        openapi_url=None if is_multiuser else "/openapi.json",
     )
 
     # Middleware add order is innermost-first; requests are processed outermost-first.
@@ -1002,6 +1055,7 @@ def create_app() -> FastAPI:
     # (add_middleware is innermost-first, so later calls = outer wrapping.)
     # minimum_size=1000 avoids overhead on tiny payloads.
     app.add_middleware(GZipMiddleware, minimum_size=1000)
+    app.add_middleware(SecurityHeadersMiddleware)
 
     # Mount the embedded MCP sub-app last — after all API and SPA routes so
     # that FastMCP's catch-all OAuth paths do not shadow /api/* or /assets/*.
@@ -1080,11 +1134,15 @@ def _mount_spa(app: FastAPI) -> None:
 
     from snore.api.mcp_embed import is_mcp_path as _is_mcp_path  # noqa: PLC0415
 
+    # Off in multiuser mode, so they must 404 rather than serve the web app.
+    _API_DOC_PATHS = ("/docs", "/redoc", "/openapi.json")
+
     @app.middleware("http")
     async def spa_fallback(request: Request, call_next: object) -> Response:
         response: Response = await call_next(request)  # type: ignore[operator]
+        path = request.url.path
         if response.status_code == 404 and not (
-            request.url.path.startswith("/api/") or _is_mcp_path(request.url.path)
+            path.startswith("/api/") or _is_mcp_path(path) or path in _API_DOC_PATHS
         ):
             stat_result = os.stat(dist / "index.html")
             fallback = FileResponse(dist / "index.html", stat_result=stat_result)

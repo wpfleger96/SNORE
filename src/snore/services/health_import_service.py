@@ -6,6 +6,7 @@ import itertools
 import logging
 
 from collections.abc import Callable, Iterator
+from contextlib import closing
 from datetime import date
 from pathlib import Path
 
@@ -77,7 +78,7 @@ class HealthImportService:
             )
 
         skip_counter: dict[str, int] = {}
-        records_iter = xml_reader.iter_records(
+        records_iter = xml_reader.iter_records_isolated(
             path,
             date_from=date_from,
             date_to=date_to,
@@ -85,14 +86,17 @@ class HealthImportService:
             skip_counter=skip_counter,
         )
 
-        inserted, skipped, nights_recomputed = await self._import_records(
-            records_iter,
-            profile_id,
-            batch_size,
-            dry_run,
-            progress_callback,
-            cancel_predicate,
-        )
+        # Closing the generator stops the parser process at once when the
+        # import ends early (cancelled or failed) instead of at garbage collection.
+        with closing(records_iter):
+            inserted, skipped, nights_recomputed = await self._import_records(
+                records_iter,
+                profile_id,
+                batch_size,
+                dry_run,
+                progress_callback,
+                cancel_predicate,
+            )
 
         return HealthImportResult(
             inserted=inserted,

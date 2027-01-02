@@ -5,6 +5,8 @@ All tests are synchronous — no database access required.
 
 from __future__ import annotations
 
+import sys
+import tracemalloc
 import zipfile
 
 from datetime import date, datetime
@@ -15,7 +17,10 @@ import pytest
 
 from snore.parsers.apple_health.models import RawHealthRecord
 from snore.parsers.apple_health.type_handlers import parse_xml_record
-from snore.parsers.apple_health.xml_reader import iter_records
+from snore.parsers.apple_health.xml_reader import (
+    iter_records,
+    iter_records_isolated,
+)
 
 FIXTURE_XML = Path(__file__).parent.parent / "fixtures" / "health_data" / "export.xml"
 
@@ -381,3 +386,97 @@ class TestBodyMeasurements:
 
         assert parse_xml_record(elem) is None
         assert "unknown unit 'oz'" in caplog.text
+
+
+def _write_export(path: Path, count: int, element: str) -> Path:
+    """Write an export.xml holding *count* copies of *element* under the root."""
+    with path.open("w") as f:
+        f.write("<HealthData>")
+        for _ in range(count):
+            f.write(element)
+        f.write("</HealthData>")
+    return path
+
+
+def _peak_parse_bytes(source: Path) -> int:
+    tracemalloc.start()
+    try:
+        for _ in iter_records(source):
+            pass
+        return tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+
+
+class TestBoundedMemory:
+    """The reader's memory must not grow with the number of elements it reads."""
+
+    @pytest.mark.parametrize(
+        "element",
+        [
+            pytest.param('<Workout workoutActivityType="Walking"/>', id="no_records"),
+            pytest.param(
+                '<Record type="HKQuantityTypeIdentifierStepCount" sourceName="x" '
+                'startDate="2024-01-16 07:00:00 -0500" '
+                'endDate="2024-01-16 07:00:00 -0500" value="12" unit="count"/>',
+                id="unsupported_records",
+            ),
+        ],
+    )
+    def test_many_elements_memory_stays_flat(
+        self, tmp_path: Path, element: str
+    ) -> None:
+        small = _peak_parse_bytes(_write_export(tmp_path / "s.xml", 2_000, element))
+        large = _peak_parse_bytes(_write_export(tmp_path / "l.xml", 100_000, element))
+
+        assert large < small + 2 * 1024**2
+
+
+class TestIsolatedReader:
+    """``iter_records_isolated`` parses in a child process with a memory cap."""
+
+    def test_isolated_matches_in_process_reader(self) -> None:
+        in_process_skips: dict[str, int] = {}
+        isolated_skips: dict[str, int] = {}
+
+        expected = list(iter_records(FIXTURE_XML, skip_counter=in_process_skips))
+        actual = list(iter_records_isolated(FIXTURE_XML, skip_counter=isolated_skips))
+
+        assert actual == expected
+        assert isolated_skips == in_process_skips
+
+    def test_malformed_export_raises_value_error(self, tmp_path: Path) -> None:
+        broken = tmp_path / "export.xml"
+        broken.write_text("<HealthData><Record")
+
+        with pytest.raises(ValueError):
+            list(iter_records_isolated(broken))
+
+    @pytest.mark.skipif(
+        not sys.platform.startswith("linux"),
+        reason="the address-space cap is only enforced on Linux",
+    )
+    @pytest.mark.parametrize(
+        ("opening", "unit", "closing"),
+        [
+            pytest.param("<Note>", "a" * 1024, "</Note>", id="huge_text"),
+            pytest.param('<Note a="', "a" * 1024, '"/>', id="huge_attribute"),
+            pytest.param("", "<Note>", "", id="deep_nesting"),
+        ],
+    )
+    def test_export_over_memory_cap_fails_only_its_import(
+        self, tmp_path: Path, opening: str, unit: str, closing: str
+    ) -> None:
+        # About 1 GiB of XML that compresses to a few MB, so the cap trips
+        # long before the parse could finish.
+        source = tmp_path / "export.zip"
+        block = (unit * (1024**2 // len(unit))).encode()
+        with zipfile.ZipFile(source, "w", zipfile.ZIP_DEFLATED) as zf:
+            with zf.open("export.xml", "w") as f:
+                f.write(f"<HealthData>{opening}".encode())
+                for _ in range(1024):
+                    f.write(block)
+                f.write(f"{closing}</HealthData>".encode())
+
+        with pytest.raises(ValueError, match="needs more memory than allowed"):
+            list(iter_records_isolated(source))

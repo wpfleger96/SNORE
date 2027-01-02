@@ -348,13 +348,11 @@ class DayManager:
                 and abs(device["ahi"] - recount_ahi) > DEVICE_RECOUNT_AHI_WARN_DELTA
             ):
                 logger.warning(
-                    "Day %s (device_id=%s): device AHI %.2f differs from SNORE's "
-                    "recount %.2f by more than %.1f events/h; headlining the "
+                    "Day %s (device_id=%s): device AHI differs from SNORE's "
+                    "recount by more than %.1f events/h; headlining the "
                     "device value",
                     day.date,
                     day.device_id,
-                    device["ahi"],
-                    recount_ahi,
                     DEVICE_RECOUNT_AHI_WARN_DELTA,
                 )
         elif computed is not None and any(v is not None for v in computed.values()):

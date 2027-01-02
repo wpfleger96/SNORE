@@ -261,7 +261,7 @@ class ImportApi {
   }
 
   /// List Pipeline Jobs
-  /// List all pipeline (import) jobs visible to the authenticated actor.  Merges in-memory active/recent jobs with persisted historical records from the database.  In-memory jobs take precedence when both exist for the same job_id (deduplication).  Ownership: jobs with owner_user_id&#x3D;None are visible to any authenticated user (local-mode parity); jobs with a set owner are visible only to that owner.
+  /// List all pipeline (import) jobs visible to the authenticated actor.  Merges in-memory active/recent jobs with persisted historical records from the database.  In-memory jobs take precedence when both exist for the same job_id (deduplication).  Ownership: jobs with a set owner are visible only to that owner; jobs with owner_user_id&#x3D;None are visible only in local mode.
   ///
   /// Parameters:
   /// * [cancelToken] - A [CancelToken] that can be used to cancel the operation

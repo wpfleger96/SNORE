@@ -494,6 +494,35 @@ def test_dedup_miss_on_identity_or_params(init_db):
     _run(_check())
 
 
+def test_dedup_in_multiuser_mode_skips_unowned_run(init_db, monkeypatch):
+    monkeypatch.setenv("SNORE_AUTH_MODE", "multiuser")
+    monkeypatch.setenv(
+        "SNORE_SESSION_SECRET", "test-secret-at-least-32-chars-long-abcdef"
+    )
+    monkeypatch.setenv("SNORE_PUBLIC_BASE_URL", "http://127.0.0.1:8000")
+
+    async def _check() -> None:
+        from snore.database.session import session_scope
+
+        await _seed_run(owner_user_id=None)
+        async with session_scope() as db:
+            assert (
+                await vjobs.find_reusable_run(
+                    db,
+                    profile_id=1,
+                    validator_type="events",
+                    date_from=date(2024, 1, 1),
+                    date_to=date(2024, 1, 7),
+                    engine_identity=_IDENTITY,
+                    validator_params=_PARAMS,
+                    owner_user_id=7,
+                )
+                is None
+            )
+
+    _run(_check())
+
+
 @pytest.mark.parametrize("state", ["failed", "cancelled", "queued", "running"])
 def test_dedup_skips_non_succeeded(init_db, state):
     async def _check() -> None:

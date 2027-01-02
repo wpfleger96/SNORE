@@ -1,8 +1,10 @@
+import asyncio
 import csv
 import io
 import json
 import shutil
 import tempfile
+import threading
 import zipfile
 
 from datetime import date
@@ -195,8 +197,9 @@ class TestTempExportResponse:
         payload = tmpdir / "snore_export_csv.zip"
         payload.write_bytes(b"x" * 10)
         response = export_router._TempExportResponse(
-            tmpdir, payload, "application/zip", "snore_export_csv.zip"
+            tmpdir, 1, payload, "application/zip", "snore_export_csv.zip"
         )
+        export_router._active_exports.add(1)
 
         async def receive() -> dict[str, str]:
             return {"type": "http.disconnect"}
@@ -214,6 +217,123 @@ class TestTempExportResponse:
         with pytest.raises(OSError, match="client went away"):
             await response(scope, receive, send)
         assert not tmpdir.exists()
+        assert 1 not in export_router._active_exports
+
+
+class TestExportLimits:
+    async def _actor(self, async_db_session: AsyncSession, role: Role) -> ActorContext:
+        profile = await _make_profile(async_db_session)
+        await async_db_session.commit()
+        return ActorContext(
+            user_id=profile.user_id,
+            profile_id=profile.id,
+            role=role,
+            mode=AuthMode.MULTIUSER,
+        )
+
+    def _client_for(
+        self, session: AsyncSession, actor: ActorContext
+    ) -> httpx.AsyncClient:
+        app = make_test_client(session, actor=actor).app
+        return httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://test"
+        )
+
+    async def _client(
+        self, async_db_session: AsyncSession, role: Role
+    ) -> httpx.AsyncClient:
+        return self._client_for(
+            async_db_session, await self._actor(async_db_session, role)
+        )
+
+    async def test_demo_waveform_csv_export_is_refused(self, async_db_session):
+        async with await self._client(async_db_session, Role.DEMO) as client:
+            refused = await client.get("/api/v1/export/csv?include_waveforms=true")
+            with patch(
+                "snore.api.routers.export.ExportService.export_csv",
+                _make_fake_csv_export,
+            ):
+                plain = await client.get("/api/v1/export/csv")
+
+        assert refused.status_code == 403
+        assert plain.status_code == 200
+
+    async def test_second_concurrent_export_is_refused_until_first_finishes(
+        self, async_db_session
+    ):
+        started = asyncio.Event()
+        release = asyncio.Event()
+        refusal: list[int] = []
+
+        async def _slow_export(
+            self: object, db: object, output: Path, **kwargs: object
+        ) -> None:
+            started.set()
+            await release.wait()
+            await _make_fake_csv_export(self, db, output)
+
+        actor = await self._actor(async_db_session, Role.MEMBER)
+        # Each request needs its own DB session to overlap with the other.
+        second_session = AsyncSession(async_db_session.bind, expire_on_commit=False)
+        async with (
+            self._client_for(async_db_session, actor) as client,
+            self._client_for(second_session, actor) as second_client,
+        ):
+            with patch(
+                "snore.api.routers.export.ExportService.export_csv",
+                _slow_export,
+            ):
+                first = asyncio.create_task(client.get("/api/v1/export/csv"))
+                await started.wait()
+                second = await second_client.get("/api/v1/export/csv")
+                refusal.append(second.status_code)
+                release.set()
+                first_response = await first
+                third = await client.get("/api/v1/export/csv")
+        await second_session.close()
+
+        assert refusal == [429]
+        assert first_response.status_code == 200
+        assert third.status_code == 200
+
+    async def test_cancelled_raw_export_frees_the_slot(self, async_db_session):
+        started = threading.Event()
+        release = threading.Event()
+
+        def _blocking_raw(self: object, output: Path, **kwargs: object) -> None:
+            started.set()
+            release.wait(timeout=10)
+            raise RuntimeError("stopped")
+
+        async with await self._client(async_db_session, Role.MEMBER) as client:
+            with patch(
+                "snore.api.routers.export.ExportService.export_raw", _blocking_raw
+            ):
+                request = asyncio.create_task(client.get("/api/v1/export/raw"))
+                await asyncio.to_thread(started.wait, 10)
+                assert export_router._active_exports
+                request.cancel()
+                with pytest.raises(asyncio.CancelledError):
+                    await request
+                release.set()
+
+        assert not export_router._active_exports
+
+    async def test_failed_export_frees_the_slot(self, async_db_session):
+        async with await self._client(async_db_session, Role.MEMBER) as client:
+            with patch(
+                "snore.api.routers.export.ExportService.export_csv",
+                _failing_csv_export,
+            ):
+                with pytest.raises(RuntimeError):
+                    await client.get("/api/v1/export/csv")
+            with patch(
+                "snore.api.routers.export.ExportService.export_csv",
+                _make_fake_csv_export,
+            ):
+                retry = await client.get("/api/v1/export/csv")
+
+        assert retry.status_code == 200
 
 
 class TestExportJson:
@@ -234,6 +354,15 @@ class TestExportJson:
 
 
 class TestExportRaw:
+    def test_raw_without_backup_returns_404(self, api_client):
+        def missing_backup(self, output, **kwargs):
+            raise FileNotFoundError("no backup")
+
+        with patch("snore.api.routers.export.ExportService.export_raw", missing_backup):
+            response = api_client.get("/api/v1/export/raw")
+
+        assert response.status_code == 404
+
     def test_raw_returns_200(self, api_client, tmp_path):
         """Mock ExportService.export_raw to write a dummy zip file."""
         dummy_zip = tmp_path / "dummy.zip"

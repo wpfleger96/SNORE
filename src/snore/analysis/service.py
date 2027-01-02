@@ -521,7 +521,7 @@ class AnalysisService:
                 if np.count_nonzero(valid) >= 2:
                     spo2_timestamps, spo2_values = st[valid], sv[valid]
                 else:
-                    logger.info("SpO2 channel has under two valid readings, skipping")
+                    logger.debug("SpO2 channel has under two valid readings, skipping")
             except Exception as e:
                 logger.warning("Failed to deserialize SpO2 blob: %s", e)
 
@@ -608,16 +608,16 @@ class AnalysisService:
             )
             or 0.0
         )
-        logger.info(
+        logger.debug(
             f"Loaded {len(timestamps)} flow samples at {sample_rate}Hz "
             f"({session_duration_hours:.1f} hours)"
         )
-        logger.info(f"Loaded {len(inputs.machine_events)} machine-flagged events")
+        logger.debug(f"Loaded {len(inputs.machine_events)} machine-flagged events")
 
         breaths = self.breath_segmenter.segment_breaths(
             timestamps, flow_values, sample_rate
         )
-        logger.info(f"Segmented {len(breaths)} breaths")
+        logger.debug(f"Segmented {len(breaths)} breaths")
 
         if not breaths:
             raise ValueError(f"No breaths segmented for session {session_id}")
@@ -646,7 +646,9 @@ class AnalysisService:
                 breath_shape_by_number[breath.breath_number] = shape
 
         flow_analysis = self.flow_classifier.analyze_session(breath_features)
-        logger.info(f"Flow limitation index: {flow_analysis.flow_limitation_index:.3f}")
+        logger.debug(
+            f"Flow limitation index: {flow_analysis.flow_limitation_index:.3f}"
+        )
 
         # Map breath_number → FlowPattern for per-breath ComputedBreath assembly.
         flow_pattern_by_number: dict[int, Any] = {
@@ -693,7 +695,7 @@ class AnalysisService:
                     if session_duration_hours > 0
                     else 0.0
                 )
-                logger.info(
+                logger.debug(
                     f"Pulse changes: {pulse_change_count} total, "
                     f"{pulse_change_index:.1f} per hour"
                 )
@@ -717,7 +719,7 @@ class AnalysisService:
                     spo2_data=spo2_data,
                 )
                 mode_results[mode_name] = mode_result
-                logger.info(
+                logger.debug(
                     f"Mode '{mode_name}': Detected {mode_result.apnea_count} apneas, "
                     f"{mode_result.hypopnea_count} hypopneas, AHI={mode_result.ahi:.1f}"
                 )
@@ -812,7 +814,7 @@ class AnalysisService:
             ValueError: If session not found or has no waveform data
         """
         modes_list = list(modes) if modes is not None else [DEFAULT_MODE]
-        logger.info(
+        logger.debug(
             f"Starting analysis for session {session_id} with modes: {modes_list}"
         )
         start_time = time.time()
@@ -826,7 +828,7 @@ class AnalysisService:
         computation = self.compute_analysis(inputs)
 
         processing_time_ms = int((time.time() - start_time) * 1000)
-        logger.info(f"Analysis complete in {processing_time_ms}ms")
+        logger.debug(f"Analysis complete in {processing_time_ms}ms")
 
         if store_results:
             await self.store_result(computation, processing_time_ms)
@@ -1000,7 +1002,7 @@ class AnalysisService:
                     ) from exc
                 raise
 
-        logger.info(
+        logger.debug(
             f"Stored analysis result {analysis.id} with {len(computation.breaths)} breath rows"
         )
         return analysis.id

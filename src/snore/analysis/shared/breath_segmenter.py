@@ -135,12 +135,12 @@ class BreathSegmenter:
                     tv_history.pop(0)
 
         if len(breaths) > 0:
-            logger.info(
+            logger.debug(
                 f"Segmented {len(breaths)} valid breaths "
                 f"(avg duration: {np.mean([b.duration for b in breaths]):.2f}s)"
             )
         else:
-            logger.info("Segmented 0 valid breaths")
+            logger.debug("Segmented 0 valid breaths")
 
         return breaths
 

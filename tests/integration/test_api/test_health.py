@@ -30,6 +30,15 @@ class TestHealthEndpoint:
         assert resp.status_code == 200
         assert resp.json() == {"status": "ok"}
 
+    def test_responses_forbid_framing_and_limit_referrer(self) -> None:
+        from snore.api.app import create_app
+
+        resp = TestClient(create_app()).get("/health")
+
+        assert resp.headers["content-security-policy"] == "frame-ancestors 'none'"
+        assert resp.headers["x-frame-options"] == "DENY"
+        assert resp.headers["referrer-policy"] == "strict-origin-when-cross-origin"
+
     def test_health_absent_from_openapi_schema(self) -> None:
         """/health must not appear in the OpenAPI schema (include_in_schema=False)."""
         from snore.api.app import create_app
@@ -257,6 +266,26 @@ class TestSPAFallback:
             "<html><body>SNORE SPA</body></html>", encoding="utf-8"
         )
         return tmp_path
+
+    @pytest.mark.parametrize("path", ["/docs", "/redoc", "/openapi.json"])
+    def test_api_docs_not_served_in_multiuser_mode(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, path: str
+    ) -> None:
+        """With the web app built, the docs paths still 404 instead of serving it."""
+        import snore.api.app as _app_module
+
+        dist = self._make_dist(tmp_path)
+        monkeypatch.setattr(_app_module, "_resolve_spa_dist", lambda: dist)
+        monkeypatch.setenv("SNORE_AUTH_MODE", "multiuser")
+        monkeypatch.setenv(
+            "SNORE_SESSION_SECRET", "test-secret-at-least-32-chars-long-abcdef"
+        )
+        monkeypatch.setenv("SNORE_PUBLIC_BASE_URL", "http://127.0.0.1:8000")
+        from snore.api.app import create_app
+
+        resp = TestClient(create_app()).get(path)
+
+        assert resp.status_code == 404
 
     def test_root_returns_spa_index_html(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
