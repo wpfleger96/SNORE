@@ -65,7 +65,10 @@ from snore.api.constants import NO_STORE
 from snore.api.deps import ImmediateDbDep, get_actor, get_raw_session
 from snore.api.guards import require_writable
 from snore.api.routers.auth._common import (
+    APP_CALLBACK,
     TOKEN_MAX_LEN,
+    TOTP_PENDING_COOKIE,
+    TOTP_PENDING_COOKIE_PATH,
     issue_session_redirect,
     opportunistic_purge_oauth_attempts,
 )
@@ -82,6 +85,7 @@ from snore.auth.google_oauth import OAuthError, fetch_google_id_token_claims
 from snore.auth.invite import invite_valid_clauses
 from snore.auth.invite_tokens import hash_invite_token
 from snore.auth.lockout import get_invite_lockout_store
+from snore.auth.totp import TOTP_PENDING_MAX_AGE, encode_totp_pending_token
 from snore.database import models
 
 logger = logging.getLogger(__name__)
@@ -101,10 +105,6 @@ _FlowKind = Literal["login", "signup"]
 FailureReason = Literal["cancelled", "failed", "expired", "invalid_ticket"]
 
 _MOBILE = "mobile"
-# A private-use scheme named after the app's reverse-domain bundle ID, as RFC 8252
-# §7.1 recommends.  ``://`` is kept because the app's sign-in sheet matches the
-# scheme alone.
-_APP_CALLBACK = "io.pfleger.snore://auth/callback"
 # base64url SHA-256 without padding is exactly 43 characters.
 _APP_CHALLENGE_PATTERN = r"^[A-Za-z0-9_-]{43}$"
 
@@ -134,7 +134,31 @@ def _connect_failure_redirect() -> RedirectResponse:
 
 
 def _app_redirect(**params: str) -> RedirectResponse:
-    return RedirectResponse(url=f"{_APP_CALLBACK}?{urlencode(params)}", status_code=302)
+    return RedirectResponse(url=f"{APP_CALLBACK}?{urlencode(params)}", status_code=302)
+
+
+def _totp_step_redirect(
+    cfg: AppConfig, user: models.User, app_challenge: str | None
+) -> RedirectResponse:
+    """Send a Google sign-in on to SNORE's TOTP step before any session exists.
+
+    The pending token rides in an HttpOnly cookie scoped to the TOTP endpoint;
+    the phone app's challenge travels inside it so the sign-in code is issued
+    only after a correct second factor.
+    """
+    response = RedirectResponse(url="/?totp=google", status_code=302)
+    response.set_cookie(
+        TOTP_PENDING_COOKIE,
+        encode_totp_pending_token(
+            cfg.session_secret, user.id, user.session_version, app_challenge
+        ),
+        max_age=TOTP_PENDING_MAX_AGE,
+        path=TOTP_PENDING_COOKIE_PATH,
+        httponly=True,
+        secure=cfg.secure_cookie,
+        samesite="lax",
+    )
+    return response
 
 
 def _flow_failure(
@@ -323,9 +347,8 @@ async def google_connect(
     session cookie for someone else.  The device must still be live and
     writable, and the outcome redirects to the app.
 
-    Demo role is blocked (403, or a ticket rejection).  Admin accounts are
-    allowed — this is the intended path for admins, who are deliberately
-    excluded from the email auto-link path in ``resolve_login``.
+    Demo role is blocked (403, or a ticket rejection).  This is the only way
+    to link Google to an existing account, admins included.
 
     Why GET is CSRF-safe: a forged GET can only *start* a flow bound to the
     victim's ``user_id``; completing it requires Google claims whose verified
@@ -577,6 +600,9 @@ async def google_callback(
                 )
             else:
                 ticket = await resolve_login(db, cfg, claims)
+            user = await db.get(models.User, ticket.user_id)
+            if user is not None and user.totp_enabled_at is not None:
+                return _totp_step_redirect(cfg, user, attempt_app_challenge)
             if attempt_client == _MOBILE:
                 # No session cookie: the app exchanges this code, with the
                 # verifier only it holds, for a device token.

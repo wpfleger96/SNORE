@@ -110,6 +110,11 @@ class MessageResponse(BaseModel):
     message: str
 
 
+class TotpLoginResponse(MessageResponse):
+    # Set only when the TOTP step finishes a phone-app Google sign-in.
+    app_redirect: str | None = None
+
+
 class PaginatedResponse[T](BaseModel):
     items: list[T]
     total: int

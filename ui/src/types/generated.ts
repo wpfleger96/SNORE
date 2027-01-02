@@ -599,9 +599,8 @@ export interface paths {
          *     session cookie for someone else.  The device must still be live and
          *     writable, and the outcome redirects to the app.
          *
-         *     Demo role is blocked (403, or a ticket rejection).  Admin accounts are
-         *     allowed — this is the intended path for admins, who are deliberately
-         *     excluded from the email auto-link path in ``resolve_login``.
+         *     Demo role is blocked (403, or a ticket rejection).  This is the only way
+         *     to link Google to an existing account, admins included.
          *
          *     Why GET is CSRF-safe: a forged GET can only *start* a flow bound to the
          *     victim's ``user_id``; completing it requires Google claims whose verified
@@ -770,11 +769,13 @@ export interface paths {
         put?: never
         /**
          * Login Totp
-         * @description Complete a TOTP second-factor challenge issued by POST /login.
+         * @description Complete a TOTP second-factor challenge issued by POST /login or Google.
          *
-         *     The ``pending_token`` must be the value returned by a successful password
-         *     verification within the last 5 minutes.  Accepts a 6-digit TOTP code or a
-         *     10-char lowercase hex recovery code.  All failures return the same generic
+         *     The pending token comes from the body (password sign-in) or from the
+         *     cookie Google's callback sets, and must be under 5 minutes old.  When it
+         *     carries the phone app's challenge, the response holds ``app_redirect``
+         *     with a sign-in code instead of setting a session cookie.  Accepts a
+         *     6-digit TOTP code or a 10-char lowercase hex recovery code.  All failures return the same generic
          *     401 to prevent oracle attacks.
          */
         post: operations['login_totp']
@@ -795,10 +796,11 @@ export interface paths {
         put?: never
         /**
          * Logout
-         * @description Clear the session cookie.
+         * @description Sign the account out everywhere and clear the session cookie.
          *
-         *     From a device (the app's web view or a bearer request) this is a full app
-         *     sign-out: the device token is revoked, so its next native request gets 401.
+         *     Bumping ``session_version`` ends every browser session, app device token
+         *     and AI app connection on the account.  The shared demo account is exempt,
+         *     so one visitor signing out doesn't sign out the others.
          */
         post: operations['logout']
         delete?: never
@@ -1622,8 +1624,8 @@ export interface paths {
          *     the database.  In-memory jobs take precedence when both exist for the same
          *     job_id (deduplication).
          *
-         *     Ownership: jobs with owner_user_id=None are visible to any authenticated
-         *     user (local-mode parity); jobs with a set owner are visible only to that owner.
+         *     Ownership: jobs with a set owner are visible only to that owner; jobs with
+         *     owner_user_id=None are visible only in local mode.
          */
         get: operations['list_pipeline_jobs']
         put?: never
@@ -7755,7 +7757,7 @@ export interface components {
             /** Code */
             code: string
             /** Pending Token */
-            pending_token: string
+            pending_token?: string | null
         }
         /** TotpConfirmRequest */
         TotpConfirmRequest: {
@@ -7768,6 +7770,13 @@ export interface components {
             code: string
             /** Password */
             password: string
+        }
+        /** TotpLoginResponse */
+        TotpLoginResponse: {
+            /** App Redirect */
+            app_redirect?: string | null
+            /** Message */
+            message: string
         }
         /** TotpRegenerateRequest */
         TotpRegenerateRequest: {
@@ -9229,7 +9238,7 @@ export interface operations {
                     [name: string]: unknown
                 }
                 content: {
-                    'application/json': components['schemas']['MessageResponse']
+                    'application/json': components['schemas']['TotpLoginResponse']
                 }
             }
             /** @description Validation Error */

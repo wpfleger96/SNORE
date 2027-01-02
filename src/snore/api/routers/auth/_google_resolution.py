@@ -88,8 +88,7 @@ def _link_google_identity(
 ) -> None:
     """Add an ``AuthIdentity`` row and clear the ``google_link_disabled`` flag.
 
-    Shared between the invite-signup path (``link_identity_ticket``) and the
-    authenticated connect path (``resolve_connect``).
+    Used only by the authenticated connect path (``resolve_connect``).
     """
     db.add(
         models.AuthIdentity(
@@ -99,24 +98,13 @@ def _link_google_identity(
             email=email_raw,
         )
     )
-    # A deliberate link via Google (invite-signup or account connect page)
-    # clears any previous unlink flag so the auto-link path is restored.
+    # A deliberate link from the account page clears any previous unlink flag.
     user.google_link_disabled = False
     # Audit trail: linking changes who can access the account without a
     # password, so operators need a record of when it happened.
     logger.info(
         "Linked new Google identity to user id=%s (role=%s)", user.id, user.role
     )
-
-
-async def link_identity_ticket(
-    db: AsyncSession, cfg: AppConfig, user: models.User, sub: str, email_raw: str
-) -> SessionTicket:
-    """Link a new Google identity to an existing user and log them in."""
-    if user.disabled_at is not None:
-        raise TxFailure()
-    _link_google_identity(db, user, sub, email_raw)
-    return await ticket_for(db, cfg, user)
 
 
 async def resolve_connect(
@@ -132,9 +120,8 @@ async def resolve_connect(
     failure so the caller rolls back and returns a uniform error redirect.
     The Google account's email must match the user's ``canonical_email`` —
     ``fetch_google_id_token_claims`` already guarantees ``email_verified``
-    is True.  Admins are allowed (the motivating case: the auto-link path
-    excludes admins, so connect is the intentional authenticated path for
-    them).
+    is True.  This is the only path that links Google to an existing
+    account, admins included.
 
     Success is idempotent: if ``(google, sub)`` is already linked to this
     user, the call returns without error and records the fresh Google sign-in
@@ -178,41 +165,15 @@ async def resolve_connect(
 async def resolve_login(
     db: AsyncSession, cfg: AppConfig, claims: dict[str, object]
 ) -> SessionTicket:
-    """Login-kind resolution: linked identity, else verified-email auto-link.
+    """Login-kind resolution: only an already-linked Google identity signs in.
 
-    A user with no Google identity (e.g. created via the password invite
-    flow) is auto-linked when their canonical email matches the Google
-    account's — the same trust link the invite signup path establishes, and
-    safe because ``fetch_google_id_token_claims`` requires
-    ``email_verified is True``.  Never provisions a new account.
-
-    Admin accounts are excluded: control of a matching mailbox alone must
-    not grant admin access.  Admins link Google deliberately via the
-    authenticated connect flow on /account.
+    A Google account is linked to an existing user only from the signed-in
+    account page (``resolve_connect``).  Never provisions a new account.
     """
-    sub = str(claims["sub"])
-    ticket = await linked_user_ticket(db, cfg, sub)
-    if ticket is not None:
-        return ticket
-
-    email_raw = str(claims.get("email", ""))
-    email_canonical = normalize_email(email_raw)
-    if not email_canonical:
+    ticket = await linked_user_ticket(db, cfg, str(claims["sub"]))
+    if ticket is None:
         raise TxFailure()
-    user = (
-        (
-            await db.execute(
-                select(models.User).where(
-                    models.User.canonical_email == email_canonical
-                )
-            )
-        )
-        .scalars()
-        .first()
-    )
-    if user is None or user.role == "admin" or user.google_link_disabled:
-        raise TxFailure()
-    return await link_identity_ticket(db, cfg, user, sub, email_raw)
+    return ticket
 
 
 async def resolve_signup(
@@ -228,7 +189,8 @@ async def resolve_signup(
 
     Resolution order:
     a. Auth identity (google, sub) already exists → login, leave invite.
-    b. User with matching canonical email exists → link identity, consume invite.
+    b. A user with the matching canonical email exists → fail, leave invite;
+       they link Google from their account page instead.
     c. Neither → create user + profile + identity, consume invite.
     """
     sub = str(claims["sub"])
@@ -240,7 +202,16 @@ async def resolve_signup(
     if ticket is not None:
         return ticket
 
-    # Paths b/c: consume invite FIRST — before any account state mutations.
+    # Path b: an existing account with this email is never linked here.
+    existing_user_id = (
+        await db.execute(
+            select(models.User.id).where(models.User.canonical_email == email_canonical)
+        )
+    ).scalar()
+    if existing_user_id is not None:
+        raise TxFailure()
+
+    # Path c: consume invite FIRST — before any account state mutations.
     # Any failure here rolls back the attempt consume too.
     invite_result = await db.execute(
         sa_update(models.Invite)
@@ -249,21 +220,6 @@ async def resolve_signup(
     )
     if int(invite_result.rowcount) == 0:  # type: ignore[attr-defined]
         raise TxFailure()
-
-    # Path b: user with matching email → link identity.
-    existing_user = (
-        (
-            await db.execute(
-                select(models.User).where(
-                    models.User.canonical_email == email_canonical
-                )
-            )
-        )
-        .scalars()
-        .first()
-    )
-    if existing_user is not None:
-        return await link_identity_ticket(db, cfg, existing_user, sub, email_raw)
 
     # Path c: create new user + profile + identity.
     new_user = models.User(

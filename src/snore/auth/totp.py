@@ -30,7 +30,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from snore.database.models import TotpRecoveryCode, User
 
-TOTP_PENDING_SALT = "snore-totp-pending-v1"
+# v2 added session_version; a v1 token no longer verifies.
+TOTP_PENDING_SALT = "snore-totp-pending-v2"
 TOTP_PENDING_MAX_AGE = 300  # seconds
 TOTP_ISSUER = "SNORE"
 TOTP_PERIOD = 30
@@ -192,10 +193,17 @@ def _make_pending_signer(secret: str) -> TimestampSigner:
     return TimestampSigner(secret, salt=TOTP_PENDING_SALT)
 
 
-def encode_totp_pending_token(secret: str, user_id: int) -> str:
-    """Produce a time-limited signed token embedding *user_id* and a random nonce.
+def encode_totp_pending_token(
+    secret: str,
+    user_id: int,
+    session_version: int,
+    app_challenge: str | None = None,
+) -> str:
+    """Produce a time-limited signed token for the second sign-in step.
 
-    The payload is ``"{user_id}:{nonce}"`` where *nonce* is 8 random hex bytes.
+    The payload is ``"{user_id}:{session_version}:{nonce}"`` where *nonce* is
+    8 random hex bytes.  ``session_version`` lets completion refuse a token
+    issued before a sign-out everywhere or password change.
     The nonce makes each token globally unique even when the same user completes
     two password-auth flows within the same second (TimestampSigner has 1-second
     granularity), preventing the consumed-token registry from falsely rejecting a
@@ -204,26 +212,34 @@ def encode_totp_pending_token(secret: str, user_id: int) -> str:
     Args:
         secret:   SNORE session secret (``AppConfig.session_secret``).
         user_id:  ID of the user completing enrollment.
+        session_version: The account's ``session_version`` at issue time.
+        app_challenge: The phone app's PKCE challenge, when the second factor
+                  finishes a Google sign-in started by the app.
 
     Returns:
         An opaque URL-safe string valid for ``TOTP_PENDING_MAX_AGE`` seconds.
     """
-    payload = f"{user_id}:{secrets.token_hex(8)}"
+    payload = f"{user_id}:{session_version}:{secrets.token_hex(8)}"
+    if app_challenge is not None:
+        payload += f":{app_challenge}"
     return _make_pending_signer(secret).sign(payload).decode()
 
 
-def decode_totp_pending_token(secret: str, token: str) -> int | None:
-    """Validate and decode a pending TOTP token, returning the user ID.
+def decode_totp_pending_token(
+    secret: str, token: str
+) -> tuple[int, int, str | None] | None:
+    """Validate and decode a pending TOTP token.
 
-    The signed payload is ``"{user_id}:{nonce}"``; only the user ID is returned.
-    The nonce is discarded after signature verification.
+    The signed payload is ``"{user_id}:{session_version}:{nonce}"``, optionally followed by
+    ``":{app_challenge}"``.  The nonce is discarded after verification.
 
     Args:
         secret:  SNORE session secret used to sign the token.
         token:   Token produced by ``encode_totp_pending_token``.
 
     Returns:
-        The embedded user ID as an ``int`` if the token is valid and unexpired;
+        ``(user_id, session_version, app_challenge)`` if the token is valid
+        and unexpired;
         ``None`` on ``BadSignature``, ``SignatureExpired``, or ``ValueError``.
     """
     try:
@@ -232,8 +248,12 @@ def decode_totp_pending_token(secret: str, token: str) -> int | None:
             .unsign(token.encode(), max_age=TOTP_PENDING_MAX_AGE)
             .decode()
         )
-        user_id_str, _, _ = raw.partition(":")
-        return int(user_id_str)
+        user_id_str, version_str, _nonce, *challenge = raw.split(":", 3)
+        return (
+            int(user_id_str),
+            int(version_str),
+            challenge[0] if challenge else None,
+        )
     except (BadSignature, SignatureExpired, ValueError):
         return None
 

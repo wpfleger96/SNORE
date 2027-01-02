@@ -186,6 +186,7 @@ import 'package:snore_api/src/model/time_at_pressure.dart';
 import 'package:snore_api/src/model/totp_challenge_request.dart';
 import 'package:snore_api/src/model/totp_confirm_request.dart';
 import 'package:snore_api/src/model/totp_disable_request.dart';
+import 'package:snore_api/src/model/totp_login_response.dart';
 import 'package:snore_api/src/model/totp_regenerate_request.dart';
 import 'package:snore_api/src/model/totp_reset_request.dart';
 import 'package:snore_api/src/model/totp_setup_response.dart';
@@ -383,6 +384,7 @@ part 'serializers.g.dart';
   TotpChallengeRequest,
   TotpConfirmRequest,
   TotpDisableRequest,
+  TotpLoginResponse,
   TotpRegenerateRequest,
   TotpResetRequest,
   TotpSetupResponse,

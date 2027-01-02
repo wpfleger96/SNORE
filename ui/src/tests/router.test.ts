@@ -710,3 +710,18 @@ describe('router: reports navigation to the app', () => {
         expect(postToApp).not.toHaveBeenCalled()
     })
 })
+
+describe('workflow: Google sign-in TOTP step', () => {
+    it('test_google_callback_destination_opens_totp_step', async () => {
+        makeAuthMock(false, false)
+        // The URL Google's callback redirects to when the account has TOTP on.
+        await router.push('/?totp=google')
+        expect(router.currentRoute.value.name).toBe('login')
+
+        const LoginView = (await import('@/views/LoginView.vue')).default
+        const wrapper = mount(LoginView, { global: { plugins: [router] } })
+        await flushPromises()
+        expect(wrapper.find('#totp-code').exists()).toBe(true)
+        expect(wrapper.find('input[type="password"]').exists()).toBe(false)
+    })
+})

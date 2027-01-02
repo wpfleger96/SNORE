@@ -85,6 +85,17 @@ async def reissue_session(
     )
 
 
+# The phone app's callback for Google sign-in: a private-use scheme named after
+# the app's reverse-domain bundle ID, as RFC 8252 §7.1 recommends.  ``://`` is
+# kept because the app's sign-in sheet matches the scheme alone.
+APP_CALLBACK = "io.pfleger.snore://auth/callback"
+
+# Carries the pending second-factor token from Google's callback to the TOTP
+# step, so it never appears in a URL.
+TOTP_PENDING_COOKIE = "snore_totp_pending"
+TOTP_PENDING_COOKIE_PATH = "/api/v1/auth/login/totp"
+
+
 def issue_session_redirect(
     cfg: AppConfig, ticket: SessionTicket, url: str = "/dashboard"
 ) -> RedirectResponse:

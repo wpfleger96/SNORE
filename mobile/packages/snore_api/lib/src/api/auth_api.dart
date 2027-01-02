@@ -36,6 +36,7 @@ import 'package:snore_api/src/model/sync_profile_request.dart';
 import 'package:snore_api/src/model/totp_challenge_request.dart';
 import 'package:snore_api/src/model/totp_confirm_request.dart';
 import 'package:snore_api/src/model/totp_disable_request.dart';
+import 'package:snore_api/src/model/totp_login_response.dart';
 import 'package:snore_api/src/model/totp_regenerate_request.dart';
 import 'package:snore_api/src/model/totp_setup_response.dart';
 import 'package:snore_api/src/model/totp_status_response.dart';
@@ -944,7 +945,7 @@ class AuthApi {
   }
 
   /// Google Connect
-  /// Link a Google identity to the authenticated user&#39;s account.  Initiates an OAuth flow that, on callback, links the Google account to the session user.  The Google account&#39;s email must match the user&#39;s &#x60;&#x60;canonical_email&#x60;&#x60; (verified at callback time).  The mobile app&#39;s sign-in sheet has no SNORE session, so it authenticates with a single-use &#x60;&#x60;ticket&#x60;&#x60; from &#x60;&#x60;POST /auth/device-tokens/connect-ticket&#x60;&#x60; instead; the ticket&#39;s user is authoritative even if the sheet also holds a session cookie for someone else.  The device must still be live and writable, and the outcome redirects to the app.  Demo role is blocked (403, or a ticket rejection).  Admin accounts are allowed — this is the intended path for admins, who are deliberately excluded from the email auto-link path in &#x60;&#x60;resolve_login&#x60;&#x60;.  Why GET is CSRF-safe: a forged GET can only *start* a flow bound to the victim&#39;s &#x60;&#x60;user_id&#x60;&#x60;; completing it requires Google claims whose verified email equals the victim&#39;s &#x60;&#x60;canonical_email&#x60;&#x60;, which an attacker&#39;s Google account cannot produce.  The &#x60;&#x60;snore_pre_auth&#x60;&#x60; cookie additionally binds the flow to the initiating browser, matching the existing pattern used by &#x60;&#x60;GET /google/login&#x60;&#x60;.
+  /// Link a Google identity to the authenticated user&#39;s account.  Initiates an OAuth flow that, on callback, links the Google account to the session user.  The Google account&#39;s email must match the user&#39;s &#x60;&#x60;canonical_email&#x60;&#x60; (verified at callback time).  The mobile app&#39;s sign-in sheet has no SNORE session, so it authenticates with a single-use &#x60;&#x60;ticket&#x60;&#x60; from &#x60;&#x60;POST /auth/device-tokens/connect-ticket&#x60;&#x60; instead; the ticket&#39;s user is authoritative even if the sheet also holds a session cookie for someone else.  The device must still be live and writable, and the outcome redirects to the app.  Demo role is blocked (403, or a ticket rejection).  This is the only way to link Google to an existing account, admins included.  Why GET is CSRF-safe: a forged GET can only *start* a flow bound to the victim&#39;s &#x60;&#x60;user_id&#x60;&#x60;; completing it requires Google claims whose verified email equals the victim&#39;s &#x60;&#x60;canonical_email&#x60;&#x60;, which an attacker&#39;s Google account cannot produce.  The &#x60;&#x60;snore_pre_auth&#x60;&#x60; cookie additionally binds the flow to the initiating browser, matching the existing pattern used by &#x60;&#x60;GET /google/login&#x60;&#x60;.
   ///
   /// Parameters:
   /// * [ticket]
@@ -1378,7 +1379,7 @@ class AuthApi {
   }
 
   /// Login Totp
-  /// Complete a TOTP second-factor challenge issued by POST /login.  The &#x60;&#x60;pending_token&#x60;&#x60; must be the value returned by a successful password verification within the last 5 minutes.  Accepts a 6-digit TOTP code or a 10-char lowercase hex recovery code.  All failures return the same generic 401 to prevent oracle attacks.
+  /// Complete a TOTP second-factor challenge issued by POST /login or Google.  The pending token comes from the body (password sign-in) or from the cookie Google&#39;s callback sets, and must be under 5 minutes old.  When it carries the phone app&#39;s challenge, the response holds &#x60;&#x60;app_redirect&#x60;&#x60; with a sign-in code instead of setting a session cookie.  Accepts a 6-digit TOTP code or a 10-char lowercase hex recovery code.  All failures return the same generic 401 to prevent oracle attacks.
   ///
   /// Parameters:
   /// * [totpChallengeRequest]
@@ -1389,9 +1390,9 @@ class AuthApi {
   /// * [onSendProgress] - A [ProgressCallback] that can be used to get the send progress
   /// * [onReceiveProgress] - A [ProgressCallback] that can be used to get the receive progress
   ///
-  /// Returns a [Future] containing a [Response] with a [MessageResponse] as data
+  /// Returns a [Future] containing a [Response] with a [TotpLoginResponse] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<MessageResponse>> loginTotp({
+  Future<Response<TotpLoginResponse>> loginTotp({
     required TotpChallengeRequest totpChallengeRequest,
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
@@ -1441,7 +1442,7 @@ class AuthApi {
       onReceiveProgress: onReceiveProgress,
     );
 
-    MessageResponse? _responseData;
+    TotpLoginResponse? _responseData;
 
     try {
       final rawResponse = _response.data;
@@ -1449,8 +1450,8 @@ class AuthApi {
           ? null
           : _serializers.deserialize(
               rawResponse,
-              specifiedType: const FullType(MessageResponse),
-            ) as MessageResponse;
+              specifiedType: const FullType(TotpLoginResponse),
+            ) as TotpLoginResponse;
     } catch (error, stackTrace) {
       throw DioException(
         requestOptions: _response.requestOptions,
@@ -1461,7 +1462,7 @@ class AuthApi {
       );
     }
 
-    return Response<MessageResponse>(
+    return Response<TotpLoginResponse>(
       data: _responseData,
       headers: _response.headers,
       isRedirect: _response.isRedirect,

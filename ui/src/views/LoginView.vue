@@ -84,7 +84,7 @@
 
 <script setup lang="ts">
 import { ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { Loader2 } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import GoogleSignInButton from '@/components/GoogleSignInButton.vue'
@@ -92,10 +92,12 @@ import { useAuth } from '@/composables/useAuth'
 import { resolveLandingPath } from '@/router'
 
 const router = useRouter()
+const route = useRoute()
 const { login, submitTotp, clearTotpChallenge, demoLogin, demoAvailable, isAuthenticated } =
     useAuth()
 
-const step = ref<'password' | 'totp'>('password')
+// Google sign-in redirects here for the second factor when TOTP is on.
+const step = ref<'password' | 'totp'>(route.query.totp === 'google' ? 'totp' : 'password')
 const email = ref('')
 const password = ref('')
 const totpCode = ref('')
@@ -145,8 +147,12 @@ async function handleTotpSubmit() {
     errorMessage.value = null
     loading.value = true
     try {
-        await submitTotp(totpCode.value)
+        const appRedirect = await submitTotp(totpCode.value)
         totpFailCount.value = 0
+        if (appRedirect) {
+            window.location.href = appRedirect
+            return
+        }
         router.push(await resolveLandingPath())
     } catch (e: unknown) {
         totpFailCount.value++
@@ -171,6 +177,7 @@ async function handleTotpSubmit() {
 
 function handleTotpBack() {
     clearTotpChallenge()
+    if (route.query.totp) router.replace({ query: {} })
     step.value = 'password'
     errorMessage.value = null
     totpCode.value = ''

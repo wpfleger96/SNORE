@@ -167,10 +167,27 @@ describe('useAuth', () => {
         expect(isAuthenticated.value).toBe(true)
     })
 
-    it('submitTotp_withNoPendingToken_throws', async () => {
+    it('submitTotp_afterGoogleSignIn_sendsNoTokenSoServerUsesCookie', async () => {
+        vi.mocked(authApi.submitTotpChallenge).mockResolvedValueOnce({ message: 'Logged in' })
+        vi.mocked(authApi.getAuthStatus).mockResolvedValueOnce(mockStatus)
+        const { submitTotp, isAuthenticated } = useAuth()
+        expect(await submitTotp('123456')).toBeNull()
+        expect(authApi.submitTotpChallenge).toHaveBeenCalledWith({
+            pending_token: null,
+            code: '123456',
+        })
+        expect(isAuthenticated.value).toBe(true)
+    })
+
+    it('submitTotp_phoneAppSignIn_returnsAppRedirect', async () => {
+        const appRedirect = 'io.pfleger.snore://auth/callback?code=abc'
+        vi.mocked(authApi.submitTotpChallenge).mockResolvedValueOnce({
+            message: 'Logged in',
+            app_redirect: appRedirect,
+        })
         const { submitTotp } = useAuth()
-        await expect(submitTotp('123456')).rejects.toThrow('No pending TOTP challenge')
-        expect(authApi.submitTotpChallenge).not.toHaveBeenCalled()
+        expect(await submitTotp('123456')).toBe(appRedirect)
+        expect(authApi.getAuthStatus).not.toHaveBeenCalled()
     })
 
     it('submitTotp_failedAttemptPreservesPendingToken_secondAttemptSucceeds', async () => {
@@ -207,18 +224,25 @@ describe('useAuth', () => {
         })
     })
 
-    it('clearTotpChallenge_clearsPendingToken_subsequentSubmitTotpThrows', async () => {
+    it('clearTotpChallenge_clearsPendingToken_subsequentSubmitSendsNone', async () => {
         vi.mocked(authApi.loginUser).mockResolvedValueOnce({
             message: null,
             totp_required: true,
             pending_token: 'tok-abc',
+        })
+        vi.mocked(authApi.submitTotpChallenge).mockRejectedValueOnce({
+            response: { status: 401 },
         })
 
         const { login, submitTotp, clearTotpChallenge } = useAuth()
         await login('alice@example.com', 'hunter2')
         clearTotpChallenge()
 
-        await expect(submitTotp('123456')).rejects.toThrow('No pending TOTP challenge')
+        await expect(submitTotp('123456')).rejects.toEqual({ response: { status: 401 } })
+        expect(authApi.submitTotpChallenge).toHaveBeenCalledWith({
+            pending_token: null,
+            code: '123456',
+        })
     })
 
     it('logout_clearsAuthState', async () => {

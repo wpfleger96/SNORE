@@ -20,7 +20,7 @@ abstract class TotpChallengeRequest
   String get code;
 
   @BuiltValueField(wireName: r'pending_token')
-  String get pendingToken;
+  String? get pendingToken;
 
   TotpChallengeRequest._();
 
@@ -56,11 +56,13 @@ class _$TotpChallengeRequestSerializer
       object.code,
       specifiedType: const FullType(String),
     );
-    yield r'pending_token';
-    yield serializers.serialize(
-      object.pendingToken,
-      specifiedType: const FullType(String),
-    );
+    if (object.pendingToken != null) {
+      yield r'pending_token';
+      yield serializers.serialize(
+        object.pendingToken,
+        specifiedType: const FullType.nullable(String),
+      );
+    }
   }
 
   @override
@@ -96,8 +98,9 @@ class _$TotpChallengeRequestSerializer
         case r'pending_token':
           final valueDes = serializers.deserialize(
             value,
-            specifiedType: const FullType(String),
-          ) as String;
+            specifiedType: const FullType.nullable(String),
+          ) as String?;
+          if (valueDes == null) continue;
           result.pendingToken = valueDes;
           break;
         default:
